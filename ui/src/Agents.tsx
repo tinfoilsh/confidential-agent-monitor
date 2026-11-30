@@ -755,7 +755,10 @@ export function AgentConnectionAccess(props: {
       0,
     );
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
-  const expandable = () => !singleAction() || rules().length > 0;
+  const effectRows = () =>
+    !owner.isBuiltin(props.connection) && entry().effects.length > 0;
+  const expandable = () =>
+    !singleAction() || rules().length > 0 || effectRows();
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
@@ -873,11 +876,7 @@ export function AgentConnectionAccess(props: {
       >
         <div>
           <Show when={open()}>
-            <Show
-              when={
-                !owner.isBuiltin(props.connection) && entry().effects.length
-              }
-            >
+            <Show when={effectRows()}>
               <div class="access-block">
                 <h4>Effects</h4>
                 <div class="access-actions">
