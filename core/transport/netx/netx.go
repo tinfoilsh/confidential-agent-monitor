@@ -179,11 +179,11 @@ func Relay(ctx context.Context, a, b net.Conn, drain time.Duration) {
 	done := make(chan struct{})
 	go func() { <-fromA; <-fromB; close(done) }()
 	var aClosed, bClosed, drained <-chan struct{}
-	if channel, ok := a.(interface{ Closed() <-chan struct{} }); ok {
-		aClosed = channel.Closed()
+	if channel, ok := a.(interface{ Done() <-chan struct{} }); ok {
+		aClosed = channel.Done()
 	}
-	if channel, ok := b.(interface{ Closed() <-chan struct{} }); ok {
-		bClosed = channel.Closed()
+	if channel, ok := b.(interface{ Done() <-chan struct{} }); ok {
+		bClosed = channel.Done()
 	}
 	select {
 	case <-done:
