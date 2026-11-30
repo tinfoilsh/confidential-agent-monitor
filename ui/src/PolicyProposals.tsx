@@ -53,7 +53,7 @@ const AUDIENCES: { [A in owner.Audience]: string } = {
   team: "My team",
   anyone: "Anyone",
 };
-const LEVEL_NOTES: { [L in owner.GrantLevel]: string } = {
+const LEVEL_NOTES: { [L in owner.Level]: string } = {
   off: "Nothing is allowed.",
   read: "Reads go through; everything else is denied.",
   ask: "Reads go through; everything else asks you first.",
@@ -110,7 +110,7 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
 }
 const itemText = (view: owner.View, item: Item, value: owner.Json) =>
   item.kind === "level"
-    ? (owner.LEVELS[value as owner.GrantLevel] ?? String(value))
+    ? (owner.LEVELS[value as owner.Level] ?? String(value))
     : item.kind === "mode"
       ? (owner.MODES[value as owner.Mode] ?? String(value))
       : item.kind === "audience"
@@ -335,7 +335,7 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                 <Facts items={items} />
                 <For each={items.filter((item) => item.kind === "level")}>
                   {(item) => (
-                    <small>{LEVEL_NOTES[item.leaf.value as owner.GrantLevel]}</small>
+                    <small>{LEVEL_NOTES[item.leaf.value as owner.Level]}</small>
                   )}
                 </For>
               </div>

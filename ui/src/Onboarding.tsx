@@ -16,7 +16,7 @@ import { useMonitor } from "./monitor";
 type Connection = {
   preset: string;
   title: string;
-  level: owner.GrantLevel;
+  level: owner.Level;
   // Signed in to after setup, so this step takes no key.
   signIn?: boolean;
   keyUrl?: string;

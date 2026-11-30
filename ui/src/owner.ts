@@ -7,8 +7,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
-export type Level = "off" | "read" | "ask" | "allow" | "custom";
-export type GrantLevel = Exclude<Level, "custom">;
+export type Level = "off" | "read" | "ask" | "allow";
 export type Mode = "off" | "ask" | "allow";
 export type Audience = "me" | "team" | "anyone";
 export type Trust = "trusted" | "untrusted";
@@ -28,7 +27,7 @@ export type RequestState =
   | "revoked"
   | "outdated";
 export type Access = {
-  level?: GrantLevel;
+  level?: Level;
   actions?: Record<string, Mode>;
   effects?: Record<string, Mode>;
 };
@@ -348,12 +347,12 @@ export type ConnectionAnswers = {
 // What the owner picked at first setup: connections with their credential, if
 // they take one, and how bunkers reach hosts outside those connections.
 export type OnboardingChoices = {
-  connections: { preset: string; level: GrantLevel; credential?: string }[];
-  network: Exclude<GrantLevel, "read">;
+  connections: { preset: string; level: Level; credential?: string }[];
+  network: Exclude<Level, "read">;
   registries: boolean;
 };
 
-export const LEVELS: { [L in GrantLevel]: string } = {
+export const LEVELS: { [L in Level]: string } = {
   off: "No access",
   read: "Read only",
   ask: "Ask",
@@ -1075,7 +1074,7 @@ export const provenance = (s: Setting, holder: Holder = "identities") =>
   `${s.mode}, ${inherited(s, holder) ? "inherited from" : "set by"} ${s.from}`;
 
 export const levelsOf = (c?: Connection) =>
-  (Object.entries(LEVELS) as [GrantLevel, string][]).filter(
+  (Object.entries(LEVELS) as [Level, string][]).filter(
     ([l]) =>
       !["custom_api", "tcp", BUNKERS].includes(c?.preset ?? "") || l !== "read",
   );
@@ -1741,7 +1740,7 @@ function onboardingChanges(
   const add = (
     connection: string,
     preset: string,
-    level: GrantLevel,
+    level: Level,
     credential?: string,
   ) => {
     const fields = setupFields(view, preset);
@@ -1977,7 +1976,7 @@ export const edits = {
     view: View,
     name: string,
     connection: string,
-    level: GrantLevel,
+    level: Level,
     holder?: Holder,
   ): Change[] => [
     ...(connection === BUNKERS && !connections(view)[BUNKERS]
@@ -1994,7 +1993,7 @@ export const edits = {
     name: string,
     connection: string,
     access: {
-      level?: GrantLevel | null;
+      level?: Level | null;
       actions?: { [action: string]: Mode | null };
       effects?: { [effect: string]: Mode | null };
     },
@@ -2135,7 +2134,7 @@ export const edits = {
       api: Partial<ApiSettings>;
       token: string;
       agent?: string;
-      level?: GrantLevel;
+      level?: Level;
       answers: ConnectionAnswers;
     },
   ): { changes: Change[]; credentials: Credentials } {

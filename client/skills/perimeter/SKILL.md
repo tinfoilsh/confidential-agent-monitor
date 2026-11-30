@@ -88,11 +88,9 @@ endpoint or propose a connection that covers it, such as `custom_api`.
    [{"path": ["identities", "my-bunker", "connections", "github", "level"], "value": "ask"}]
    ```
 
-   Levels are `off`, `read`, `ask` and `allow`. A level reported as `custom`
-   means your effects or actions are set individually; propose `effects` or
-   `actions` entries rather than a level to change one of them. Access resolves
-   from the account's `access` through `default_access` and your groups to your
-   own block, the most specific setting winning; the `perimeter` connection skips
+   Levels are `off`, `read`, `ask` and `allow`. Access resolves from the
+   account's `access` through `default_access` and your groups to your own
+   block, the most specific setting winning; the `perimeter` connection skips
    the account block. The account block, groups and group membership belong to the owner. Setup for a new connection
    goes under `["connections", NAME]` with the fields its catalog entry lists.
    A deletion uses `"delete": true` instead of `value`.

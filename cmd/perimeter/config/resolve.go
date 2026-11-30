@@ -31,8 +31,6 @@ const (
 	LevelRead  Level = "read"
 	LevelAsk   Level = "ask"
 	LevelAllow Level = "allow"
-	// A resolution whose effects match no level is reported as custom.
-	LevelCustom Level = "custom"
 )
 
 var accessLevels = []Level{LevelOff, LevelRead, LevelAsk, LevelAllow}
@@ -212,29 +210,25 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
 	t := c.tiersFor(identity, groups, connection)
-	r := Resolved{Reaches: t.reaches, Effects: map[string]Setting{}, Actions: t.actions, Tree: c.tree(connection, t)}
+	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions, Tree: c.tree(connection, t)}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
-	r.Level = r.level()
 	return r
 }
 
-func (r Resolved) level() Level {
-	if !r.Reaches {
-		return LevelOff
-	}
-	for _, level := range accessLevels[1:] {
-		matches := true
-		for e := range Vocabulary {
-			m, _ := levelMode(level, e)
-			matches = matches && (e == "session" || r.Effects[e].Mode == m)
+// The most specific tier with a level decides it; within a tier the most permissive block does.
+func (t tiers) level() Level {
+	for _, tier := range t.blocks {
+		rank := -1
+		for _, b := range tier {
+			rank = max(rank, slices.Index(accessLevels, b.access.Level))
 		}
-		if matches {
-			return level
+		if rank >= 0 {
+			return accessLevels[rank]
 		}
 	}
-	return LevelCustom
+	return LevelOff
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {

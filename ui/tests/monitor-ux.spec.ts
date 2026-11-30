@@ -178,7 +178,7 @@ describe("a connection's action list", () => {
     v.config.resolved = {
       sandbox: {
         search: {
-          reaches: true, level: "custom", effects: {},
+          reaches: true, level: "allow", effects: {},
           tree: [node("use", "Use", "allow", [
             node("use.fetch", "Fetch web pages", "allow"),
             node("use.search", "Search the web", "ask"),

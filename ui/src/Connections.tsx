@@ -922,7 +922,7 @@ export function AddConnection(props: { preset: string }) {
   const [agent, setAgent] = createSignal(
       names().length === 1 ? names()[0] : "",
     ),
-    [level, setLevel] = createSignal<owner.GrantLevel>("ask");
+    [level, setLevel] = createSignal<owner.Level>("ask");
   const add = async (signInKey?: string) => {
     try {
       const connection = name().trim();
@@ -1076,7 +1076,7 @@ export function AddConnection(props: { preset: string }) {
             Access
             <select
               value={level()}
-              onChange={(e) => setLevel(e.currentTarget.value as owner.GrantLevel)}
+              onChange={(e) => setLevel(e.currentTarget.value as owner.Level)}
             >
               <option value="ask">Ask before each request</option>
               <option value="allow">Allow all API requests</option>

@@ -822,18 +822,9 @@ export function AgentConnectionAccess(props: {
             kind="level"
             label={`Access for ${props.title ?? props.connection}`}
             value={entry().level}
-            options={{
-              // The server derives custom; it is never written.
-              ...(entry().level === "custom" && { custom: "Custom" }),
-              ...Object.fromEntries(entry().levels),
-            }}
-            disabled={
-              entry().preset === owner.BUNKERS
-                ? ["custom", "allow"]
-                : ["custom"]
-            }
+            options={Object.fromEntries(entry().levels)}
+            disabled={entry().preset === owner.BUNKERS ? ["allow"] : []}
             onChange={(value) => {
-              if (value === "custom") return;
               if (ownLevel() !== value)
                 return m.edit(
                   owner.edits.setLevel(
