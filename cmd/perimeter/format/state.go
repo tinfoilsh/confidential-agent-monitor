@@ -56,13 +56,11 @@ func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Documen
 	return d, nil
 }
 
-func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64, upgrade func([]byte) ([]byte, error)) (Document, sealedlog.Sealer, bool, error) {
-	var doc Document
-	if len(key) < sealedlog.MinKeyBytes || len(key) > sealedlog.MaxKeyBytes {
-		return doc, sealedlog.Sealer{}, false, sealedlog.ErrKey
+func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64, upgrade func([]byte) ([]byte, error)) (doc Document, sealer sealedlog.Sealer, missing bool, err error) {
+	if len(key) < sealedlog.MinSecretBytes || len(key) > sealedlog.MaxSecretBytes {
+		return doc, sealedlog.Sealer{}, false, sealedlog.ErrInvalidSecret
 	}
 	raw, err := bucket.ReadAll(ctx, documentObject)
-	missing := false
 	if err != nil {
 		if missing, err = documentMissing(ctx, bucket, err); err != nil {
 			return doc, sealedlog.Sealer{}, false, err
@@ -71,7 +69,6 @@ func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64, 
 	if missing && minimum != 0 {
 		return doc, sealedlog.Sealer{}, false, fmt.Errorf("the Perimeter has no saved state, but generation %d was saved", minimum)
 	}
-	var sealer sealedlog.Sealer
 	if missing {
 		sealer, err = sealedlog.NewSealer(key)
 		doc = Document{Version: StateVersion, Labels: map[string]Label{}}

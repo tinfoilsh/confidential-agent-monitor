@@ -47,13 +47,13 @@ var auditLimits = sealedlog.Limits{FlushInterval: time.Minute, WriteTimeout: 30 
 
 var errOwner error = httpError{errors.New("invalid owner secret"), http.StatusUnauthorized}
 
-// When both locks are needed, writes is taken before mu.
+// When both locks are needed, writeMu is taken before mu.
 type state struct {
 	bucket     *blob.Bucket
 	life       context.Context
 	flushing   sync.WaitGroup
 	mu         sync.Mutex
-	writes     sync.Mutex
+	writeMu    sync.Mutex
 	doc        format.Document
 	storageKey []byte
 	hostID     string
@@ -98,9 +98,9 @@ func (s *state) locked(fn func(held)) {
 	fn(held{s})
 }
 
-func withWriteLock[T any](s *state, fn func(format.Document, *settings) (T, error)) (T, error) {
-	s.writes.Lock()
-	defer s.writes.Unlock()
+func writeLocked[T any](s *state, fn func(format.Document, *settings) (T, error)) (T, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	return fn(s.snapshot())
 }
 
@@ -118,9 +118,9 @@ func (s held) matchesStorageKey(key []byte) bool {
 }
 
 func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, error) {
-	s.writes.Lock()
-	defer s.writes.Unlock()
-	if !passphraseKeys && len(key) != sealedlog.KeyBytes {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if !acceptsPassphrase && len(key) != sealedlog.KeyBytes {
 		return false, errOwner
 	}
 	h := held{s}
@@ -143,13 +143,13 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		upgraded, migration, err = migrate.Document(plain)
 		return upgraded, err
 	})
-	if errors.Is(err, sealedlog.ErrKey) {
+	if errors.Is(err, sealedlog.ErrInvalidSecret) {
 		err = errOwner
 	}
 	if err != nil {
 		return false, err
 	}
-	authority, err := ensureTLS(&doc.Keys)
+	authority, err := ensureAuthority(&doc.Keys)
 	if err != nil {
 		return false, err
 	}
@@ -171,7 +171,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		}
 		source = string(file)
 	}
-	plan, err := s.prepareSettings(ctx, s.presetLibrary(ctx, sealer), source, rebuildAll, nil, authority, signer)
+	plan, err := s.prepareSettings(ctx, s.presetLoader(ctx, sealer), source, rebuildAll, nil, authority, signer)
 	if err != nil {
 		return false, err
 	}
@@ -213,14 +213,14 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 }
 
 func (s *state) close() {
-	s.writes.Lock()
-	defer s.writes.Unlock()
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	s.table.Close()
 	s.flushing.Wait()
 }
 
 func (s *state) acceptsStorageKey(key []byte) bool {
-	if len(key) < sealedlog.MinKeyBytes || len(key) > sealedlog.MaxKeyBytes {
+	if len(key) < sealedlog.MinSecretBytes || len(key) > sealedlog.MaxSecretBytes {
 		return false
 	}
 	s.mu.Lock()
@@ -228,7 +228,7 @@ func (s *state) acceptsStorageKey(key []byte) bool {
 	return s.settings.Load() == nil || held{s}.matchesStorageKey(key)
 }
 
-func ensureTLS(keys *format.Keys) (*certificates.Authority, error) {
+func ensureAuthority(keys *format.Keys) (*certificates.Authority, error) {
 	if keys.CACert == "" {
 		created, err := certificates.NewAuthority(caName, caLifetime)
 		if err != nil {

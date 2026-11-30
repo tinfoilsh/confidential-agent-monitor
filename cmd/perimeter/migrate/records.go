@@ -15,7 +15,7 @@ const (
 // Record rewrites an audit or pending record stored before version 5 in the current shape; any other record is returned as it is.
 func Record(line []byte) ([]byte, error) {
 	var old struct {
-		State        string               `json:"state"`
+		State        format.RecordState   `json:"state"`
 		Grant        json.RawMessage      `json:"grant"`
 		Allow        *bool                `json:"allow"`
 		Deny         []string             `json:"deny"`

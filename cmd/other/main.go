@@ -173,21 +173,21 @@ func serve(ctx context.Context, listener net.Listener, host ssh.Signer, ca ssh.P
 	defer stop()
 	var serveErr error
 	sshtransport.Serve(listener, func() ssh.Signer { return host }, sshLimits,
-		func(_ ssh.ConnMetadata, public ssh.PublicKey) (sshtransport.Session, func() error, error) {
+		func(_ ssh.ConnMetadata, public ssh.PublicKey) (sshtransport.Handler, error) {
 			cert, ok := public.(*ssh.Certificate)
 			if !ok {
-				return nil, nil, errCertificate
+				return nil, errCertificate
 			}
 			p, err := certificates.SSHUser(ca, cert)
 			if err != nil {
-				return nil, nil, err
+				return nil, err
 			}
 			return func(conn *ssh.ServerConn, channels <-chan ssh.NewChannel, requests <-chan *ssh.Request) {
 				stop := context.AfterFunc(ctx, func() { conn.Close() })
 				defer stop()
 				defer time.AfterFunc(time.Until(time.Unix(int64(cert.ValidBefore), 0)), func() { conn.Close() }).Stop()
 				sshtransport.ServeDirect(channels, requests, table.Open(p))
-			}, nil, nil
+			}, nil
 		}, func(err error) { serveErr = err })
 	return serveErr
 }

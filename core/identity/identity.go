@@ -28,18 +28,18 @@ type registration struct {
 	end       context.CancelFunc
 }
 
-func (r *Registry) Register(id string, p facts.Principal, exclusive bool) (end func(), err error) {
-	p.Key = id
+func (r *Registry) Register(fingerprint string, p facts.Principal, exclusive bool) (end func(), err error) {
+	p.Key = fingerprint
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	maps.DeleteFunc(r.keys, func(key string, g *registration) bool {
-		taken := exclusive && !g.exclusive && g.Name == p.Name && key != id
+	maps.DeleteFunc(r.keys, func(key string, reg *registration) bool {
+		taken := exclusive && !reg.exclusive && reg.Name == p.Name && key != fingerprint
 		if taken {
-			g.end()
+			reg.end()
 		}
 		return taken
 	})
-	old := r.keys[id]
+	old := r.keys[fingerprint]
 	if !exclusive {
 		if old != nil && old.exclusive {
 			return func() {}, nil
@@ -47,13 +47,13 @@ func (r *Registry) Register(id string, p facts.Principal, exclusive bool) (end f
 		if old != nil && old.Name != p.Name {
 			return nil, errKeyTaken
 		}
-		for _, g := range r.keys {
-			if g.exclusive && g.Name == p.Name {
+		for _, reg := range r.keys {
+			if reg.exclusive && reg.Name == p.Name {
 				return nil, errNameTaken
 			}
 		}
 	}
-	g := old
+	reg := old
 	if old == nil || old.Name != p.Name {
 		if old != nil {
 			old.end()
@@ -62,72 +62,72 @@ func (r *Registry) Register(id string, p facts.Principal, exclusive bool) (end f
 			r.keys = map[string]*registration{}
 		}
 		ctx, end := context.WithCancel(context.Background())
-		g = &registration{ctx: ctx, end: end}
-		r.keys[id] = g
+		reg = &registration{ctx: ctx, end: end}
+		r.keys[fingerprint] = reg
 	}
-	g.Principal, g.exclusive = p, exclusive
-	g.lease++
-	lease := g.lease
+	reg.Principal, reg.exclusive = p, exclusive
+	reg.lease++
+	lease := reg.lease
 	return func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		if r.keys[id] == g && g.lease == lease {
-			g.end()
-			delete(r.keys, id)
+		if r.keys[fingerprint] == reg && reg.lease == lease {
+			reg.end()
+			delete(r.keys, fingerprint)
 		}
 	}, nil
 }
 
-func (r *Registry) Unregister(id string) {
+func (r *Registry) Unregister(fingerprint string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if g := r.keys[id]; g != nil {
-		g.end()
-		delete(r.keys, id)
+	if reg := r.keys[fingerprint]; reg != nil {
+		reg.end()
+		delete(r.keys, fingerprint)
 	}
 }
 
 func (r *Registry) UnregisterShared() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	maps.DeleteFunc(r.keys, func(_ string, g *registration) bool {
-		if !g.exclusive {
-			g.end()
+	maps.DeleteFunc(r.keys, func(_ string, reg *registration) bool {
+		if !reg.exclusive {
+			reg.end()
 		}
-		return !g.exclusive
+		return !reg.exclusive
 	})
 }
 
-func (r *Registry) Lookup(id string) (facts.Principal, bool) {
+func (r *Registry) Lookup(fingerprint string) (facts.Principal, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if g := r.keys[id]; g != nil {
-		return g.Principal, true
+	if reg := r.keys[fingerprint]; reg != nil {
+		return reg.Principal, true
 	}
 	return facts.Principal{}, false
 }
 
-func (r *Registry) Keys(name string) []string {
+func (r *Registry) Fingerprints(name string) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var keys []string
-	for id, g := range r.keys {
-		if g.Name == name {
-			keys = append(keys, id)
+	var fingerprints []string
+	for fingerprint, reg := range r.keys {
+		if reg.Name == name {
+			fingerprints = append(fingerprints, fingerprint)
 		}
 	}
-	slices.Sort(keys)
-	return keys
+	slices.Sort(fingerprints)
+	return fingerprints
 }
 
-func (r *Registry) Hold(ctx context.Context, id string) (context.Context, context.CancelFunc, bool) {
+func (r *Registry) Hold(ctx context.Context, fingerprint string) (context.Context, context.CancelFunc, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	g := r.keys[id]
-	if g == nil {
+	reg := r.keys[fingerprint]
+	if reg == nil {
 		return nil, nil, false
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(g.ctx, cancel)
+	stop := context.AfterFunc(reg.ctx, cancel)
 	return ctx, func() { stop(); cancel() }, true
 }

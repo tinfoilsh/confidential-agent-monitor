@@ -39,7 +39,7 @@ import (
 )
 
 const (
-	Domain             = ".perimeter"
+	DomainSuffix       = ".perimeter"
 	placeholderPrefix  = "tfm_"
 	maxBodyBytes       = 8 << 20
 	maxSignedBodyBytes = 16 << 20
@@ -80,16 +80,14 @@ var parsers = map[string]func(config.ConnectionSpec, *Setup) error{
 	"postgres":    parseEndpoint,
 }
 
-func Registered(protocol string, development bool) bool {
+func Supported(protocol string, development bool) bool {
 	return parsers[protocol] != nil && (development || !slices.Contains(hostProtocols, protocol))
 }
 
-type dialFunc = func(ctx context.Context, network, address string) (net.Conn, error)
-
 const (
-	protocolIdentity = "perimeter"
-	mcpVersion       = "0.1.0"
-	userAgent        = protocolIdentity + "/" + mcpVersion
+	clientName    = "perimeter"
+	clientVersion = "0.1.0"
+	userAgent     = clientName + "/" + clientVersion
 )
 
 // A connector's hint about one request: who sees what it sends, and what its response returns to the agent.
@@ -108,7 +106,7 @@ type Setup struct {
 	SecretNames       []string
 	PerMessage        bool
 	ListsPlaceholders bool
-	HostKey           bool
+	NeedsHostKey      bool
 	Flow              func(facts.Observation) Flow
 	Open              func(ctx context.Context, h worker.Host) (connector.Instance, error)
 }
@@ -208,7 +206,7 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes}.Serve(ctx, conn, name, target, gate)
 		}}, nil
 	}
-	return httpSetup(p, setup, set)
+	return applyHTTPSetup(p, setup, set)
 }
 
 func signInSlots(definition json.RawMessage) []slots.Slot {
@@ -238,7 +236,7 @@ func signInSlots(definition json.RawMessage) []slots.Slot {
 	return derived
 }
 
-func httpSetup(p *Setup, setup *web.Setup, set slots.Set) error {
+func applyHTTPSetup(p *Setup, setup *web.Setup, set slots.Set) error {
 	p.Claim, p.Hosts = setup.Claim, setup.Hosts
 	p.Slots, p.SecretNames = set, set.Names()
 	p.PerMessage, p.ListsPlaceholders = true, true
@@ -285,9 +283,9 @@ func parseTinfoil(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Open = func(ctx context.Context, h worker.Host) (connector.Instance, error) {
-		return t.Open(ctx, setup, h, Domain, maxBodyBytes)
+		return t.Open(ctx, setup, h, DomainSuffix, maxBodyBytes)
 	}
-	return httpSetup(p, setup, set)
+	return applyHTTPSetup(p, setup, set)
 }
 
 func parseMCP(spec config.ConnectionSpec, p *Setup) error {
@@ -295,7 +293,7 @@ func parseMCP(spec config.ConnectionSpec, p *Setup) error {
 	if err != nil {
 		return err
 	}
-	return mcpSetup(p, setup, "")
+	return applyMCPSetup(p, setup, "")
 }
 
 func parseTinfoilMCP(spec config.ConnectionSpec, p *Setup) error {
@@ -313,10 +311,10 @@ func parseTinfoilMCP(spec config.ConnectionSpec, p *Setup) error {
 	if err := tinfoil.Validate(u.Host, cfg.Repo); err != nil {
 		return err
 	}
-	return mcpSetup(p, &cfg.Setup, cfg.Repo)
+	return applyMCPSetup(p, &cfg.Setup, cfg.Repo)
 }
 
-func mcpSetup(p *Setup, setup *mcp.Setup, repo string) error {
+func applyMCPSetup(p *Setup, setup *mcp.Setup, repo string) error {
 	var sends string
 	var observes *format.Label
 	var place *mcp.Placement
@@ -350,8 +348,8 @@ func mcpSetup(p *Setup, setup *mcp.Setup, repo string) error {
 			}
 			base, closeTransport = attested, func() { attested.CloseIdleConnections(); transport.CloseIdleConnections() }
 		}
-		client := mcp.Client{HTTP: &http.Client{Transport: Identified{base}, CheckRedirect: netx.RefuseRedirects}, Timeout: upstreamTimeout, TLS: h.TLS,
-			Name: protocolIdentity, Version: mcpVersion, Expose: setup.Pin.Expose}
+		client := mcp.Client{HTTP: &http.Client{Transport: UserAgentTransport{base}, CheckRedirect: netx.RefuseRedirects}, Timeout: upstreamTimeout, TLS: h.TLS,
+			Name: clientName, Version: clientVersion, Expose: setup.Pin.Expose}
 		if h.Configured("token") {
 			client.Token = func(ctx context.Context) (string, error) { return h.Secret(ctx, "token") }
 			if !h.OAuth("token") {
@@ -372,9 +370,9 @@ func mcpSetup(p *Setup, setup *mcp.Setup, repo string) error {
 	return nil
 }
 
-type Identified struct{ http.RoundTripper }
+type UserAgentTransport struct{ http.RoundTripper }
 
-func (t Identified) RoundTrip(r *http.Request) (*http.Response, error) {
+func (t UserAgentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Header.Get("User-Agent") == "" {
 		r = r.Clone(r.Context())
 		r.Header.Set("User-Agent", userAgent)
@@ -384,7 +382,7 @@ func (t Identified) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 	var hosts []string
-	var handler func(dialFunc, ssh.Signer, func(context.Context) (string, error)) connector.Serve
+	var handler func(netx.DialContext, ssh.Signer, func(context.Context) (string, error)) connector.Serve
 	if spec.Protocol == "ssh" {
 		c, err := session.ParseSSH(spec.Config)
 		if err != nil {
@@ -397,12 +395,12 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 			return err
 		}
 		hosts = c.Hosts()
-		handler = func(dial dialFunc, host ssh.Signer, key func(context.Context) (string, error)) connector.Serve {
+		handler = func(dial netx.DialContext, host ssh.Signer, key func(context.Context) (string, error)) connector.Serve {
 			return c.Handler(dial, host, key, sftpLimits)
 		}
 	}
 	p.Hosts = hosts
-	p.SecretNames, p.HostKey = []string{"key"}, true
+	p.SecretNames, p.NeedsHostKey = []string{"key"}, true
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		return connector.Instance{Serve: handler(h.Dial, h.HostKey, func(ctx context.Context) (string, error) { return h.Secret(ctx, "key") })}, nil
 	}
@@ -414,9 +412,9 @@ func parseCLI(spec config.ConnectionSpec, p *Setup) error {
 	if err != nil {
 		return err
 	}
-	p.SecretNames, p.HostKey = c.Credentials, true
+	p.SecretNames, p.NeedsHostKey = c.Credentials, true
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
-		return connector.Instance{Serve: c.Handler(h.HostKey, h.Secret, cliLimits, protocolIdentity)}, nil
+		return connector.Instance{Serve: c.Handler(h.HostKey, h.Secret, cliLimits, clientName)}, nil
 	}
 	return nil
 }
@@ -457,7 +455,7 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 		var c *email.IMAP
 		if c, err = email.ParseIMAP(spec.Config); err == nil {
 			hosts = c.Hosts()
-			handler = func(h worker.Host) connector.Serve { return c.Preauthenticated(h.Dial, password(h), protocolIdentity) }
+			handler = func(h worker.Host) connector.Serve { return c.Preauthenticated(h.Dial, password(h), clientName) }
 		}
 	case "smtp":
 		var c *email.SMTP
@@ -465,7 +463,7 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 		if c, err = email.ParseSMTP(spec.Config); err == nil {
 			hosts = c.Hosts()
 			handler = func(h worker.Host) connector.Serve {
-				return c.Handler(h.Dial, password(h), func(string, string, string) error { return nil }, protocolIdentity, maxMailBytes, h.TLS)
+				return c.Handler(h.Dial, password(h), func(string, string, string) error { return nil }, clientName, maxMailBytes, h.TLS)
 			}
 			err = json.Unmarshal(spec.Options, &options)
 		}
@@ -497,7 +495,7 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 		if c, err = nats.Parse(spec.Config); err == nil {
 			hosts = c.Hosts()
 			handler = func(h worker.Host) connector.Serve {
-				return c.Preauthenticated(h.Dial, h.Secret, natsLimits, protocolIdentity)
+				return c.Preauthenticated(h.Dial, h.Secret, natsLimits, clientName)
 			}
 		}
 		p.SecretNames, p.PerMessage = []string{"password", "token"}, true

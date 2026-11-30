@@ -1,14 +1,16 @@
 package format
 
 // The states a request record moves through, as the audit log stores them.
+type RecordState string
+
 const (
-	RecordPending  = "pending"
-	RecordExpired  = "expired"
-	RecordOutdated = "outdated"
-	RecordAllowed  = "allowed"
-	RecordRefused  = "refused"
-	RecordDenied   = "denied"
-	RecordRevoked  = "revoked"
+	RecordPending  RecordState = "pending"
+	RecordExpired  RecordState = "expired"
+	RecordOutdated RecordState = "outdated"
+	RecordAllowed  RecordState = "allowed"
+	RecordRefused  RecordState = "refused"
+	RecordDenied   RecordState = "denied"
+	RecordRevoked  RecordState = "revoked"
 )
 
 // Why a request was refused, as its record stores it.

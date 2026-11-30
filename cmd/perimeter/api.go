@@ -32,7 +32,7 @@ const (
 	maxCallBytes     = 2 * maxDocumentBytes
 	maxAgentBytes    = 96 << 10
 	adminPrefix      = "/admin"
-	agentHost        = config.AgentConnection + connections.Domain
+	agentHost        = config.AgentConnection + connections.DomainSuffix
 	agentPort        = 80
 )
 
@@ -182,7 +182,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 	}
 	mux.Handle("GET /{$}", authorizedLockedHandler(m, overview, func(h held, r *http.Request, _ struct{}) (any, error) { return h.view(r) }))
 
-	mux.Handle("GET /policy", authorizedLockedHandler(m, pathAction(config.PolicyRead), func(h held, r *http.Request, _ struct{}) (any, error) {
+	mux.Handle("GET /policy", authorizedLockedHandler(m, pathCall(config.PolicyRead), func(h held, r *http.Request, _ struct{}) (any, error) {
 		doc := h.doc
 		result := map[string]any{"source": doc.Policy, "revision": doc.Revision}
 		var err error
@@ -191,21 +191,21 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		}
 		return result, err
 	}))
-	mux.Handle("GET /explain", authorizedLockedHandler(m, pathAction(config.ExplainIdentity, "identity"), held.explainIdentity))
-	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, pathAction(config.PolicyPreview), func(r *http.Request, input sourceInput) (any, error) {
-		return withWriteLock(s, func(base format.Document, before *settings) (*policyDiff, error) {
+	mux.Handle("GET /explain", authorizedLockedHandler(m, pathCall(config.IdentityExplain, "identity"), held.explainIdentity))
+	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(r *http.Request, input sourceInput) (any, error) {
+		return writeLocked(s, func(base format.Document, before *settings) (*policyDiff, error) {
 			if !owner {
-				if err := fetchesUnchanged(base.Policy, input.Source); err != nil {
+				if err := checkFetchesUnchanged(base.Policy, input.Source); err != nil {
 					return nil, err
 				}
 			}
 			return s.previewPolicy(r.Context(), base, before, input.Source)
 		})
 	}))
-	mux.Handle("POST /policy", authorizedHandler(m, maxDocumentBytes, policyWriteActions, func(r *http.Request, input sourceInput) (any, error) {
+	mux.Handle("POST /policy", authorizedHandler(m, maxDocumentBytes, policyWriteCalls, func(r *http.Request, input sourceInput) (any, error) {
 		return s.viewAfter(r, s.writeSettings(r.Context(), settingsWrite{source: &input.Source, check: reviewed(input.Revision)}))
 	}))
-	mux.Handle("POST /policy/edits", authorizedHandler(m, maxDocumentBytes, policyEditActions, func(r *http.Request, input editsInput) (any, error) {
+	mux.Handle("POST /policy/edits", authorizedHandler(m, maxDocumentBytes, policyEditCalls, func(r *http.Request, input editsInput) (any, error) {
 		for _, values := range input.Credentials {
 			for name, raw := range values {
 				if bytes.Equal(raw, []byte("null")) {
@@ -217,56 +217,56 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return s.viewAfter(r, err)
 	}))
 
-	mux.Handle("POST /enroll", authorizedHandler(m, maxDocumentBytes, enrollActions, func(r *http.Request, input map[string]config.Enrollment) (any, error) {
+	mux.Handle("POST /enroll", authorizedHandler(m, maxDocumentBytes, enrollCalls, func(r *http.Request, input map[string]config.Enrollment) (any, error) {
 		_, err := s.enroll(r.Context(), input)
 		return s.viewAfter(r, err)
 	}))
-	mux.Handle("POST /labels/{identity}", authorizedLockedHandler(m, bodyAction(config.LabelsWrite, "identity"), held.setLabel))
+	mux.Handle("POST /labels/{identity}", authorizedLockedHandler(m, bodyCall(config.LabelsWrite, "identity"), held.setLabel))
 
-	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathAction(config.CredentialsWrite, "connection"), s.startSignIn))
-	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathAction(config.CredentialsWrite), s.finishSignIn))
+	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
+	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite), s.finishSignIn))
 	mux.Handle("/connections/{connection}/{control...}", s.requireUnlocked(func(w http.ResponseWriter, r *http.Request) {
 		// The owner's use of a connection's controls is not audited.
 		if owner {
 			s.connectionControl(w, r)
 			return
 		}
-		if err := m.perform(r, pathAction(config.ConnectionsControl, "connection"), nil, func() error { s.connectionControl(w, r); return nil }); err != nil {
+		if err := m.perform(r, pathCall(config.ConnectionsControl, "connection"), nil, func() error { s.connectionControl(w, r); return nil }); err != nil {
 			fail(w, err)
 		}
 	}))
-	mux.Handle(sandbox.RelayRoute, authorizedHandler(m, sandbox.MaxRelayBytes, bodyAction(config.BunkersRelay), func(r *http.Request, in sandbox.RelayInput) (any, error) {
+	mux.Handle(sandbox.RelayRoute, authorizedHandler(m, sandbox.MaxRelayBytes, bodyCall(config.BunkersRelay), func(r *http.Request, in sandbox.RelayInput) (any, error) {
 		return sandbox.Relay(r.Context(), s.relays, in)
 	}))
 
-	mux.Handle("GET /requests", authorizedList(m, config.RequestsRead, func(_ *http.Request, shows func(string) bool) (any, error) {
+	mux.Handle("GET /requests", authorizedListHandler(m, config.RequestsRead, func(_ *http.Request, shows func(string) bool) (any, error) {
 		newest := []recordSummary{}
 		s.locked(func(h held) {
 			for _, record := range slices.Backward(slices.Collect(h.records.All())) {
-				if shows(record.subject().Principal.Name) {
+				if shows(record.summaryFacts().Principal.Name) {
 					newest = append(newest, summarize(record))
 				}
 			}
 		})
 		return newest, nil
 	}))
-	mux.Handle("GET /requests/{id}", authorizedLockedHandler(m, subjectReadActions(config.RequestsRead, pendingRecordSubject), func(h held, r *http.Request, _ struct{}) (any, error) {
+	mux.Handle("GET /requests/{id}", authorizedLockedHandler(m, subjectReadCalls(config.RequestsRead, pendingRecordSubject), func(h held, r *http.Request, _ struct{}) (any, error) {
 		if record := h.findRecord(r.PathValue("id")); record != nil {
 			return *record, nil
 		}
 		return nil, errRecordGone
 	}))
-	mux.Handle("POST /requests/{id}", authorizedHandler(m, maxDocumentBytes, answerActions, func(r *http.Request, input answerInput) (any, error) {
+	mux.Handle("POST /requests/{id}", authorizedHandler(m, maxDocumentBytes, answerCalls, func(r *http.Request, input answerInput) (any, error) {
 		return s.viewAfter(r, s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision))
 	}))
 
-	mux.Handle("GET /catalogs/updates", authorizedHandler(m, 0, pathAction(config.CatalogsRead), func(r *http.Request, _ struct{}) (any, error) {
+	mux.Handle("GET /catalogs/updates", authorizedHandler(m, 0, pathCall(config.CatalogsRead), func(r *http.Request, _ struct{}) (any, error) {
 		return s.catalogUpdates(r.Context())
 	}))
-	mux.Handle("GET /audit", authorizedList(m, config.AuditRead, func(r *http.Request, shows func(string) bool) (any, error) {
+	mux.Handle("GET /audit", authorizedListHandler(m, config.AuditRead, func(r *http.Request, shows func(string) bool) (any, error) {
 		return s.readAuditPage(r.Context(), r.URL.Query().Get("before"), shows)
 	}))
-	mux.Handle("GET /audit/{segment}/{id}", authorizedHandler(m, 0, subjectReadActions(config.AuditRead, auditRecordSubject), func(r *http.Request, _ struct{}) (any, error) {
+	mux.Handle("GET /audit/{segment}/{id}", authorizedHandler(m, 0, subjectReadCalls(config.AuditRead, auditRecordSubject), func(r *http.Request, _ struct{}) (any, error) {
 		return s.readAuditRecord(r.Context(), r.PathValue("segment"), r.PathValue("id"))
 	}))
 	return mux
@@ -292,7 +292,7 @@ func (s *state) connectionControl(w http.ResponseWriter, r *http.Request) {
 
 func (s held) setLabel(r *http.Request, l format.Label) (any, error) {
 	identity := r.PathValue("identity")
-	if s.identities.Keys(identity) == nil {
+	if s.identities.Fingerprints(identity) == nil {
 		return nil, fmt.Errorf("no identity %s", identity)
 	}
 	if !config.ValidLabel(l) {
@@ -348,7 +348,7 @@ func (s *state) agentAPI(fingerprint string) http.Handler {
 	}))
 	mux.HandleFunc("GET /policy/proposals/{id}", agentHandler(s, fingerprint, func(h held, r *http.Request, _ struct{}, p facts.Principal) (any, error) {
 		record := h.findRecord(r.PathValue("id"))
-		if record == nil || record.Changes == nil || !record.subject().Principal.Same(p) {
+		if record == nil || record.Changes == nil || !record.summaryFacts().Principal.Same(p) {
 			return nil, errRecordGone
 		}
 		return receipt(record), nil
@@ -438,7 +438,7 @@ type connectionListing struct {
 	Name         string            `json:"name"`
 	Protocol     string            `json:"kind"`
 	Host         string            `json:"host"`
-	State        string            `json:"state"`
+	State        core.State        `json:"state"`
 	Resolved     config.Resolved   `json:"resolved"`
 	Hosts        []string          `json:"hosts"`
 	Slots        any               `json:"slots"`
@@ -459,7 +459,7 @@ func (s held) listing(p facts.Principal) any {
 		if !resolved.Reaches {
 			continue
 		}
-		l := connectionListing{Name: name, Protocol: c.Protocol, Host: name + connections.Domain,
+		l := connectionListing{Name: name, Protocol: c.Protocol, Host: name + connections.DomainSuffix,
 			State: status[name].State, Resolved: resolved, Hosts: c.Discovery, Slots: c.Slots}
 		if c.ListsPlaceholders {
 			l.Placeholders = maps.Clone(c.placeholders)

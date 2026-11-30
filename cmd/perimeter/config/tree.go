@@ -17,7 +17,7 @@ type ResolvedNode struct {
 	Children []ResolvedNode `json:"children,omitempty"`
 }
 
-func (c *Config) titled(connection string) map[string]string {
+func (c *Config) titles(connection string) map[string]string {
 	preset := c.Preset(connection)
 	titles := map[string]string{}
 	if preset == nil {
@@ -41,7 +41,7 @@ func (c *Config) tree(connection string, t tiers) []ResolvedNode {
 	if preset == nil {
 		return nil
 	}
-	titles := c.titled(connection)
+	titles := c.titles(connection)
 	effects := map[string]map[string]bool{}
 	add := func(key string, list []string) {
 		for _, a := range catalog.Lineage(key) {

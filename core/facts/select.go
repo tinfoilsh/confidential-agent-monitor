@@ -33,7 +33,7 @@ func (s Selector) Check(name string, value any, present bool) error {
 	return fmt.Errorf("the request has no %s of the expected type", name)
 }
 
-type Source interface {
+type Compiler interface {
 	Compile() (Selector, func(any) (any, bool), error)
 }
 
@@ -51,7 +51,7 @@ type Compiled struct {
 	read func(any) (any, bool)
 }
 
-func Compile[S Source](specs map[string]S) ([]Compiled, error) {
+func Compile[S Compiler](specs map[string]S) ([]Compiled, error) {
 	out := make([]Compiled, 0, len(specs))
 	for _, name := range slices.Sorted(maps.Keys(specs)) {
 		selector, read, err := specs[name].Compile()

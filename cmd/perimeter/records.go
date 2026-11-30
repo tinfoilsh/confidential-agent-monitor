@@ -29,10 +29,10 @@ const (
 	answerSave = "save"
 	answerDeny = "deny"
 
-	maxRecords      = 1000
-	maxReason       = 4096
-	maxSummaryTitle = 512
-	auditPrefix     = "audit/"
+	maxRecords           = 1000
+	maxReasonBytes       = 4096
+	maxSummaryTitleBytes = 512
+	auditPrefix          = "audit/"
 )
 
 var (
@@ -54,35 +54,35 @@ type Review struct {
 }
 
 type record struct {
-	ID       string            `json:"id"`
-	State    string            `json:"state"`
-	Time     time.Time         `json:"time"`
-	Expires  time.Time         `json:"expires,omitzero"`
-	Facts    json.RawMessage   `json:"facts"`
-	Decision *config.Decision  `json:"decision,omitempty"`
-	Refusal  *refusal          `json:"refusal,omitempty"`
-	Scope    map[string]any    `json:"scope"`
-	Reviews  []Review          `json:"reviews,omitempty"`
-	Changes  []tomledit.Change `json:"changes,omitempty"`
+	ID       string             `json:"id"`
+	State    format.RecordState `json:"state"`
+	Time     time.Time          `json:"time"`
+	Expires  time.Time          `json:"expires,omitzero"`
+	Facts    json.RawMessage    `json:"facts"`
+	Decision *config.Decision   `json:"decision,omitempty"`
+	Refusal  *refusal           `json:"refusal,omitempty"`
+	Scope    map[string]any     `json:"scope"`
+	Reviews  []Review           `json:"reviews,omitempty"`
+	Changes  []tomledit.Change  `json:"changes,omitempty"`
 }
 
 type savedAnswer struct {
 	record *record
-	answer Review
+	review Review
 }
 
 type recordSummary struct {
-	ID      string    `json:"id"`
-	State   string    `json:"state"`
-	Time    time.Time `json:"time"`
-	Expires time.Time `json:"expires,omitzero"`
-	Summary bool      `json:"summary"`
-	Reviews []Review  `json:"reviews,omitempty"`
-	Segment string    `json:"segment,omitempty"`
-	Facts   subject   `json:"facts"`
+	ID      string             `json:"id"`
+	State   format.RecordState `json:"state"`
+	Time    time.Time          `json:"time"`
+	Expires time.Time          `json:"expires,omitzero"`
+	Summary bool               `json:"summary"`
+	Reviews []Review           `json:"reviews,omitempty"`
+	Segment string             `json:"segment,omitempty"`
+	Facts   summaryFacts       `json:"facts"`
 }
 
-type subject struct {
+type summaryFacts struct {
 	Kind       string           `json:"kind"`
 	Principal  facts.Principal  `json:"principal"`
 	Connection string           `json:"connection"`
@@ -91,19 +91,19 @@ type subject struct {
 	Title      string           `json:"title"`
 }
 
-func (r *record) subject() (f subject) {
+func (r *record) summaryFacts() (f summaryFacts) {
 	_ = json.Unmarshal(r.Facts, &f)
 	return f
 }
 
 func summarize(r *record) recordSummary {
-	v := recordSummary{ID: r.ID, State: r.State, Time: r.Time, Expires: r.Expires, Summary: true, Facts: r.subject()}
+	v := recordSummary{ID: r.ID, State: r.State, Time: r.Time, Expires: r.Expires, Summary: true, Facts: r.summaryFacts()}
 	for _, review := range r.Reviews {
 		review.Reason = ""
 		v.Reviews = append(v.Reviews, review)
 	}
-	if len(v.Facts.Title) > maxSummaryTitle {
-		v.Facts.Title = strings.ToValidUTF8(v.Facts.Title[:maxSummaryTitle], "") + "…"
+	if len(v.Facts.Title) > maxSummaryTitleBytes {
+		v.Facts.Title = strings.ToValidUTF8(v.Facts.Title[:maxSummaryTitleBytes], "") + "…"
 	}
 	return v
 }
@@ -126,7 +126,7 @@ func (s held) announce(r *record) {
 func (s held) settleRecord(r *record, refused *refusal) {
 	r.State = format.RecordAllowed
 	if refused != nil {
-		r.State = refused.state()
+		r.State = refused.recordState()
 	}
 	switch {
 	case r.State != format.RecordRefused:
@@ -159,7 +159,7 @@ func (s held) auditRecord(r *record) {
 }
 
 func (s held) ruleChange(r *record) (tomledit.Change, error) {
-	f := r.subject()
+	f := r.summaryFacts()
 	if f.Kind == config.KindAdmission {
 		return tomledit.Change{}, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
 	}
@@ -181,8 +181,8 @@ func (s held) findAnswerable(id string, input Answer, revision uint64) (*record,
 	if revision != s.doc.Revision {
 		return nil, errPolicyConflict
 	}
-	if len(input.Reason) > maxReason {
-		return nil, fmt.Errorf("a reason must be at most %d bytes", maxReason)
+	if len(input.Reason) > maxReasonBytes {
+		return nil, fmt.Errorf("a reason must be at most %d bytes", maxReasonBytes)
 	}
 	r := s.findRecord(id)
 	if r == nil {
@@ -223,7 +223,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 	})
 	review := Review{By: c.Name, Answer: input}
 	if applies {
-		saved := &savedAnswer{answer: review}
+		saved := &savedAnswer{review: review}
 		err := s.writeSettings(ctx, settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
 			r, err := h.findAnswerable(id, input, revision)
 			if err != nil {
@@ -278,7 +278,7 @@ func (s *state) readAuditPage(ctx context.Context, before string, shows func(sub
 	page.Next, err = s.audit.Page(ctx, before, func(segment string, line []byte) bool {
 		r, err := decodeRecord(line)
 		malformed = cmp.Or(malformed, err)
-		if err != nil || live[r.ID] || !shows(r.subject().Principal.Name) {
+		if err != nil || live[r.ID] || !shows(r.summaryFacts().Principal.Name) {
 			return false
 		}
 		summary := summarize(r)
@@ -326,13 +326,13 @@ const maxPolicyProposals = 32
 var errRecordHidden = httpError{errors.New("this identity may not see this request"), http.StatusForbidden}
 
 func (m adminMount) missingRecordError() error {
-	if m.owner {
+	if m.isOwner {
 		return errRecordGone
 	}
 	return errRecordHidden
 }
 
-func subjectReadActions(action string, find func(*state, *http.Request) (string, error)) routeActions {
+func subjectReadCalls(action string, find func(*state, *http.Request) (string, error)) routeCalls {
 	return func(m adminMount, r *http.Request, _ any) ([]facts.Observation, error) {
 		if m.accessOff(r, action) {
 			return []facts.Observation{perimeterCall(action, nil)}, nil
@@ -352,7 +352,7 @@ func pendingRecordSubject(s *state, r *http.Request) (subject string, err error)
 	err = errRecordGone
 	s.locked(func(h held) {
 		if record := h.findRecord(r.PathValue("id")); record != nil {
-			subject, err = record.subject().Principal.Name, nil
+			subject, err = record.summaryFacts().Principal.Name, nil
 		}
 	})
 	return subject, err
@@ -363,22 +363,22 @@ func auditRecordSubject(s *state, r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return record.subject().Principal.Name, nil
+	return record.summaryFacts().Principal.Name, nil
 }
 
 type disclosure struct {
-	st    *settings
-	p     facts.Principal
-	label format.Label
-	read  string
-	reads map[string]*config.Decision
+	st        *settings
+	p         facts.Principal
+	label     format.Label
+	action    string
+	decisions map[string]*config.Decision
 }
 
 func (m adminMount) newDisclosure(s held, r *http.Request, action string) (*disclosure, error) {
 	c, _ := callerFrom(r.Context())
 	// Decided only so that the refusal is recorded; any other identity is filtered per subject.
 	if m.accessOff(r, action) {
-		if refused := s.authorize(r.Context(), apiStream(c.Key, c.Name), &request{kind: config.KindOperation, known: s.settings.Load().callFacts(perimeterCall(action, nil))}); refused != nil {
+		if refused := s.authorize(r.Context(), perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: s.settings.Load().callFacts(perimeterCall(action, nil))}); refused != nil {
 			return nil, refused
 		}
 	}
@@ -389,17 +389,17 @@ func (m adminMount) newDisclosure(s held, r *http.Request, action string) (*disc
 	if s.audit.Backlogged() {
 		return nil, errAuditBacklog
 	}
-	return &disclosure{st: s.settings.Load(), p: p, label: s.label(p.Name), read: action, reads: map[string]*config.Decision{}}, nil
+	return &disclosure{st: s.settings.Load(), p: p, label: s.label(p.Name), action: action, decisions: map[string]*config.Decision{}}, nil
 }
 
 func (d *disclosure) shows(subject string) bool {
 	if d == nil {
 		return true
 	}
-	read, decided := d.reads[subject]
+	read, decided := d.decisions[subject]
 	if !decided {
-		read = d.st.wouldAllow(d.p, d.label, perimeterCall(d.read, map[string]any{"subject": subject}))
-		d.reads[subject] = read
+		read = d.st.wouldAllow(d.p, d.label, perimeterCall(d.action, map[string]any{"subject": subject}))
+		d.decisions[subject] = read
 	}
 	return read != nil
 }
@@ -410,8 +410,8 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	}
 	disclosed, next := []string{}, h.label(d.p.Name)
 	var decision *config.Decision
-	for _, subject := range slices.Sorted(maps.Keys(d.reads)) {
-		if read := d.reads[subject]; read != nil {
+	for _, subject := range slices.Sorted(maps.Keys(d.decisions)) {
+		if read := d.decisions[subject]; read != nil {
 			disclosed, next = append(disclosed, subject), config.Meet(next, *read.Next)
 			decision = &config.Decision{Outcome: config.OutcomeAllow, SendsTo: read.SendsTo}
 		}
@@ -420,14 +420,14 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 		return nil
 	}
 	decision.Next = &next
-	f := d.st.callFacts(perimeterCall(d.read, map[string]any{"subjects": disclosed}))
+	f := d.st.callFacts(perimeterCall(d.action, map[string]any{"subjects": disclosed}))
 	d.st.completeFacts(f, d.p, config.PerimeterConnection, config.KindOperation, d.label)
 	raw, err := json.Marshal(f)
 	if err != nil {
 		return err
 	}
 	r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
-	refused := precondition(h.relabel(ctx, d.p.Name, next, apiStream(d.p.Key, d.p.Name)))
+	refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
 	h.settleRecord(r, refused)
 	if refused != nil {
 		return refused
@@ -436,13 +436,13 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 }
 
 type proposalReceipt struct {
-	ID         string `json:"id"`
-	State      string `json:"state"`
-	Connection string `json:"connection"`
+	ID         string             `json:"id"`
+	State      format.RecordState `json:"state"`
+	Connection string             `json:"connection"`
 }
 
 func receipt(r *record) proposalReceipt {
-	return proposalReceipt{ID: r.ID, State: r.State, Connection: r.subject().Connection}
+	return proposalReceipt{ID: r.ID, State: r.State, Connection: r.summaryFacts().Connection}
 }
 
 func (s *state) draftProposal(st *settings, source string, p facts.Principal, target, reason string, changes []tomledit.Change, others bool) (string, json.RawMessage, error) {
@@ -452,7 +452,7 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 	if _, err := config.ProposalChanges(p, changes, others); err != nil {
 		return "", nil, err
 	}
-	candidate, _, _, err := st.Edit(source, changes, s.presetLibrary(s.life, s.sealer), connections.Operations)
+	candidate, _, _, err := st.Edit(source, changes, s.presetLoader(s.life, s.sealer), connections.Operations)
 	if err == nil && candidate == source {
 		err = errors.New("proposal does not change policy")
 	}
@@ -471,17 +471,17 @@ func (s held) mayProposeOthers(st *settings, p facts.Principal) bool {
 
 func (s *state) proposePolicy(ctx context.Context, fingerprint string, input config.Proposal) ([]proposalReceipt, error) {
 	reason := strings.TrimSpace(input.Reason)
-	if reason == "" || len(reason) > maxReason {
-		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReason)
+	if reason == "" || len(reason) > maxReasonBytes {
+		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReasonBytes)
 	}
-	changes, err := input.Edits()
+	changes, err := input.ParseChanges()
 	if err != nil {
 		return nil, err
 	}
 	if policyFile != "" {
 		return nil, errPolicyFile
 	}
-	return withWriteLock(s, func(base format.Document, before *settings) ([]proposalReceipt, error) {
+	return writeLocked(s, func(base format.Document, before *settings) ([]proposalReceipt, error) {
 		p, known := s.identities.Lookup(fingerprint)
 		if !known {
 			return nil, errNoAgent
@@ -496,7 +496,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		for _, target := range slices.Sorted(maps.Keys(groups)) {
 			candidate, raw, err := s.draftProposal(before, base.Policy, p, target, reason, groups[target], others)
 			if err == nil {
-				_, err = s.prepareSettings(ctx, s.presetLibrary(ctx, s.sealer), candidate, rebuildAll, nil, before.authority, before.hostKey)
+				_, err = s.prepareSettings(ctx, s.presetLoader(ctx, s.sealer), candidate, rebuildAll, nil, before.authority, before.hostKey)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("connection %s: %w", target, err)
@@ -513,7 +513,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 				if r.State != format.RecordPending || r.Changes == nil {
 					continue
 				}
-				f := r.subject()
+				f := r.summaryFacts()
 				if _, again := groups[f.Connection]; again && f.Principal.Same(p) {
 					replaced = append(replaced, r)
 				} else {

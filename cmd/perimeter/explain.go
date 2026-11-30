@@ -34,7 +34,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 			return explanation{}, fmt.Errorf("action %s has no effects on connection %s", action, connection)
 		}
 	}
-	d, refused := st.decideOnly(ctx, p, s.label(p.Name), connection, kind, f)
+	d, refused := st.evaluate(ctx, p, s.label(p.Name), connection, kind, f)
 	if refused != nil {
 		return explanation{}, refused
 	}
@@ -42,7 +42,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 	return e, nil
 }
 
-func (st *settings) declared(name string) facts.Principal {
+func (st *settings) declaredPrincipal(name string) facts.Principal {
 	id := st.Identities[name]
 	p := facts.Principal{Name: name, Groups: id.Groups, Attributes: id.Attributes}
 	if id.Key != "" {
@@ -60,7 +60,7 @@ func (s held) explainIdentity(r *http.Request, _ struct{}) (any, error) {
 	if _, declared := s.settings.Load().Identities[name]; !declared {
 		return nil, httpError{fmt.Errorf("no identity %s", name), http.StatusNotFound}
 	}
-	return s.explain(r.Context(), s.settings.Load().declared(name), query.Get("connection"), query.Get("action"))
+	return s.explain(r.Context(), s.settings.Load().declaredPrincipal(name), query.Get("connection"), query.Get("action"))
 }
 
 // An identity explains only connections it reaches, as its policy view lists only those.

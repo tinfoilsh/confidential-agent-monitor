@@ -49,7 +49,7 @@ func precondition(err error) *refusal {
 	return refuse(format.CausePrecondition, err.Error())
 }
 
-func (r *refusal) state() string {
+func (r *refusal) recordState() format.RecordState {
 	switch r.Cause {
 	case format.CauseRejected:
 		return format.RecordDenied
@@ -86,7 +86,7 @@ type stream struct {
 }
 
 // The perimeter connection is built in, so it never changes.
-func apiStream(fingerprint, name string) *stream {
+func perimeterStream(fingerprint, name string) *stream {
 	return &stream{fingerprint: fingerprint, connection: config.PerimeterConnection, name: name, valid: func() bool { return true }}
 }
 
@@ -167,7 +167,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: st.LiveRules(p.Name),
 			Approved: req.approved, Scope: f.Scope},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
-			Private: append([]string{}, conn.PolicyOptions.Private...), Resource: append([]string{}, st.Preset(connection).PublicScope...)},
+			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
 	}
 	d, err := st.policy.Decide(ctx, input)
 	if err != nil {
@@ -190,7 +190,7 @@ func (st *settings) completeFacts(f *requestFacts, p facts.Principal, connection
 	}
 }
 
-func (st *settings) decideOnly(ctx context.Context, p facts.Principal, label format.Label, connection, kind string, f *requestFacts) (*config.Decision, *refusal) {
+func (st *settings) evaluate(ctx context.Context, p facts.Principal, label format.Label, connection, kind string, f *requestFacts) (*config.Decision, *refusal) {
 	r, refused := st.decide(ctx, p, connection, &request{kind: kind, known: f, label: label, approved: []string{}})
 	if refused != nil {
 		return nil, refused
@@ -199,7 +199,7 @@ func (st *settings) decideOnly(ctx context.Context, p facts.Principal, label for
 }
 
 func (st *settings) wouldAllow(p facts.Principal, label format.Label, c facts.Observation) *config.Decision {
-	d, refused := st.decideOnly(context.Background(), p, label, config.PerimeterConnection, config.KindOperation, st.callFacts(c))
+	d, refused := st.evaluate(context.Background(), p, label, config.PerimeterConnection, config.KindOperation, st.callFacts(c))
 	if refused != nil || d.Outcome != config.OutcomeAllow {
 		return nil
 	}
@@ -450,7 +450,7 @@ func (s *state) holdRoutes(ctx context.Context, fingerprint string) (context.Con
 		if ok = known && st != nil; !ok {
 			return
 		}
-		a := apiStream(fingerprint, p.Name)
+		a := perimeterStream(fingerprint, p.Name)
 		a.opened = &request{kind: config.KindOperation, known: st.callFacts(perimeterCall(config.RoutesPublish, nil))}
 		if ok = h.authorize(wait, a, a.opened) == nil; ok {
 			routed, cancel = context.WithCancel(routed)

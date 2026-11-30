@@ -21,7 +21,7 @@ const (
 	PolicyWrite        = "policy.write"
 	CredentialsWrite   = "credentials.write"
 	ConnectionsControl = "connections.control"
-	EnrollIdentities   = "enroll"
+	IdentitiesEnroll   = "enroll"
 	LabelsWrite        = "labels.write"
 	RequestsRead       = "requests.read"
 	RequestsAnswer     = "requests.answer"
@@ -30,7 +30,7 @@ const (
 	ProposalsOthers    = "proposals.others"
 	AuditRead          = "audit.read"
 	CatalogsRead       = "catalogs.read"
-	ExplainIdentity    = "explain"
+	IdentityExplain    = "explain"
 	BunkersRelay       = "bunkers.relay"
 	RoutesPublish      = "routes.publish"
 )
@@ -51,14 +51,14 @@ var perimeterPreset = func() *catalog.Preset {
 }()
 
 var (
-	perimeterConnection = Connection{Preset: PerimeterConnection, Contents: AudienceMe, Sends: AudienceMe}
-	deviceGroup         = Group{Connections: map[string]Access{PerimeterConnection: {Actions: deviceActions}}}
+	builtinConnection = Connection{Preset: PerimeterConnection, Contents: AudienceMe, Sends: AudienceMe}
+	builtinGroup      = Group{Connections: map[string]Access{PerimeterConnection: {Actions: deviceActions}}}
 )
 
 // Connection is a configured connection or the built-in one for the Perimeter's own API.
 func (c *Config) Connection(name string) (Connection, bool) {
 	if name == PerimeterConnection {
-		return perimeterConnection, true
+		return builtinConnection, true
 	}
 	conn, ok := c.Connections[name]
 	return conn, ok
@@ -73,7 +73,7 @@ func (c *Config) Preset(connection string) *catalog.Preset {
 
 func (c *Config) group(name string) Group {
 	if name == DeviceGroup {
-		return deviceGroup
+		return builtinGroup
 	}
 	return c.Groups[name]
 }

@@ -22,10 +22,12 @@ import (
 
 type Open = func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error
 
+type DialContext = func(ctx context.Context, network, address string) (net.Conn, error)
+
 // NetworkHeader names a CONNECT stream's network: tcp when absent, or udp for a stream that carries Datagrams.
 const NetworkHeader = "X-Monitor-Network"
 
-func Dial(dial func(ctx context.Context, network, address string) (net.Conn, error), drain time.Duration) Open {
+func Proxy(dial DialContext, drain time.Duration) Open {
 	return func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
 		upstream, err := dial(ctx, network, net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10)))
 		if err != nil {
@@ -57,7 +59,7 @@ func Guard(allowed []netip.Prefix, network string) func(network, address string,
 	return ssrf.New(ssrf.WithAnyPort(), ssrf.WithNetworks(network+"4", network+"6"), ssrf.WithAllowedV4Prefixes(v4...), ssrf.WithAllowedV6Prefixes(v6...)).Safe
 }
 
-func Transport(dial func(ctx context.Context, network, address string) (net.Conn, error)) *http.Transport {
+func Transport(dial DialContext) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = dial
@@ -123,10 +125,10 @@ func ServeConn(ctx context.Context, c net.Conn, server *http.Server) error {
 			cancel()
 		}
 	}
-	return ServeListener(ctx, Listen(ctx, c), server)
+	return ServeListener(ctx, ConnListener(ctx, c), server)
 }
 
-func Listen(ctx context.Context, c net.Conn) net.Listener {
+func ConnListener(ctx context.Context, c net.Conn) net.Listener {
 	ctx, cancel := context.WithCancel(ctx)
 	return &listener{ctx, cancel, c, c}
 }
@@ -206,14 +208,14 @@ const established = "HTTP/1.1 200 Connection Established\r\n\r\n"
 
 const maxFrame = math.MaxUint16
 
-var errFrame = errors.New("datagram exceeds the frame limit")
+var errFrameTooLarge = errors.New("datagram exceeds the frame limit")
 
 // Datagrams carries whole datagrams over a stream, each after its big-endian 16-bit length.
-func Datagrams(c net.Conn) net.Conn { return datagrams{c} }
+func Datagrams(c net.Conn) net.Conn { return datagramConn{c} }
 
-type datagrams struct{ net.Conn }
+type datagramConn struct{ net.Conn }
 
-func (c datagrams) Read(p []byte) (int, error) {
+func (c datagramConn) Read(p []byte) (int, error) {
 	var length [2]byte
 	if _, err := io.ReadFull(c.Conn, length[:]); err != nil {
 		return 0, err
@@ -228,9 +230,9 @@ func (c datagrams) Read(p []byte) (int, error) {
 	return io.ReadFull(c.Conn, p[:n])
 }
 
-func (c datagrams) Write(p []byte) (int, error) {
+func (c datagramConn) Write(p []byte) (int, error) {
 	if len(p) > maxFrame {
-		return 0, errFrame
+		return 0, errFrameTooLarge
 	}
 	if _, err := c.Conn.Write(append(binary.BigEndian.AppendUint16(make([]byte, 0, 2+len(p)), uint16(len(p))), p...)); err != nil {
 		return 0, err
@@ -239,9 +241,9 @@ func (c datagrams) Write(p []byte) (int, error) {
 }
 
 // Without these io.Copy, and so Relay, drops empty datagrams and splits large ones.
-func (c datagrams) ReadFrom(r io.Reader) (int64, error) { return copyDatagrams(c, r) }
+func (c datagramConn) ReadFrom(r io.Reader) (int64, error) { return copyDatagrams(c, r) }
 
-func (c datagrams) WriteTo(w io.Writer) (int64, error) { return copyDatagrams(w, c) }
+func (c datagramConn) WriteTo(w io.Writer) (int64, error) { return copyDatagrams(w, c) }
 
 func copyDatagrams(dst io.Writer, src io.Reader) (int64, error) {
 	var copied int64

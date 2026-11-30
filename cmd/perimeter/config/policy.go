@@ -182,10 +182,10 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns  format.Label `json:"returns"`
-	SendsTo  string       `json:"sends_to"`
-	Private  []string     `json:"private"`
-	Resource []string     `json:"resource"`
+	Returns   format.Label `json:"returns"`
+	SendsTo   string       `json:"sends_to"`
+	Private   []string     `json:"private"`
+	Resources []string     `json:"resource"`
 }
 
 type Outcome string

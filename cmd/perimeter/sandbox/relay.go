@@ -30,7 +30,7 @@ const (
 
 var (
 	instancePattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
-	hex32Pattern    = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
+	noncePattern    = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 	errRelayInput   = errors.New("a relay needs a bunker instance_id and an attestation nonce")
 )
 
@@ -47,18 +47,18 @@ type RelayInput struct {
 	Nonce      string `json:"nonce"`
 }
 
-type relayReply struct {
+type RelayReply struct {
 	Status int    `json:"status"`
 	Body   string `json:"body"`
 }
 
-func Relay(ctx context.Context, relays http.RoundTripper, in RelayInput) (relayReply, error) {
-	if !instancePattern.MatchString(in.InstanceID) || !hex32Pattern.MatchString(in.Nonce) {
-		return relayReply{}, errRelayInput
+func Relay(ctx context.Context, relays http.RoundTripper, in RelayInput) (RelayReply, error) {
+	if !instancePattern.MatchString(in.InstanceID) || !noncePattern.MatchString(in.Nonce) {
+		return RelayReply{}, errRelayInput
 	}
 	request, err := http.NewRequest(http.MethodGet, sandboxAttestationURL+in.Nonce, nil)
 	if err != nil {
-		return relayReply{}, err
+		return RelayReply{}, err
 	}
 	request.Header = http.Header{"User-Agent": {""}}
 	request.URL.Host = net.JoinHostPort(bootstrapRoute(in.InstanceID), strconv.Itoa(aliasPort))
@@ -66,7 +66,7 @@ func Relay(ctx context.Context, relays http.RoundTripper, in RelayInput) (relayR
 	defer cancel()
 	response, err := relays.RoundTrip(request.WithContext(ctx))
 	if err != nil {
-		return relayReply{}, badGateway{errors.New("bunker relay: " + err.Error())}
+		return RelayReply{}, badGateway{errors.New("bunker relay: " + err.Error())}
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxRelayAttestationBytes+1))
@@ -74,9 +74,9 @@ func Relay(ctx context.Context, relays http.RoundTripper, in RelayInput) (relayR
 		err = errors.New("the response is too large")
 	}
 	if err != nil {
-		return relayReply{}, badGateway{errors.New("bunker relay: " + err.Error())}
+		return RelayReply{}, badGateway{errors.New("bunker relay: " + err.Error())}
 	}
-	return relayReply{Status: response.StatusCode, Body: base64.RawURLEncoding.EncodeToString(body)}, nil
+	return RelayReply{Status: response.StatusCode, Body: base64.RawURLEncoding.EncodeToString(body)}, nil
 }
 
 func dialOwner(ctx context.Context, relays http.RoundTripper, instance string) (*websocket.Conn, error) {

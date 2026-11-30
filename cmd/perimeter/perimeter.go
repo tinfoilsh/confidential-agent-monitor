@@ -49,12 +49,12 @@ func (st *settings) mutates(c facts.Observation) bool {
 // The owner's mount runs every route as root; an identity's mount decides each call a route makes.
 type adminMount struct {
 	*state
-	owner bool
+	isOwner bool
 }
 
-type routeActions func(m adminMount, r *http.Request, input any) ([]facts.Observation, error)
+type routeCalls func(m adminMount, r *http.Request, input any) ([]facts.Observation, error)
 
-func pathAction(action string, parameters ...string) routeActions {
+func pathCall(action string, parameters ...string) routeCalls {
 	return func(_ adminMount, r *http.Request, _ any) ([]facts.Observation, error) {
 		c := perimeterCall(action, map[string]any{})
 		for _, name := range parameters {
@@ -64,8 +64,8 @@ func pathAction(action string, parameters ...string) routeActions {
 	}
 }
 
-func bodyAction(action string, parameters ...string) routeActions {
-	base := pathAction(action, parameters...)
+func bodyCall(action string, parameters ...string) routeCalls {
+	base := pathCall(action, parameters...)
 	return func(m adminMount, r *http.Request, input any) ([]facts.Observation, error) {
 		calls, err := base(m, r, input)
 		calls[0].Details = input
@@ -75,8 +75,8 @@ func bodyAction(action string, parameters ...string) routeActions {
 
 var errUnreviewed = httpError{errors.New("an identity writes the policy only with the revision it reviewed"), http.StatusBadRequest}
 
-func policyCall(m adminMount, revision *uint64, credentials format.Secrets, edit func(before string) string) ([]facts.Observation, error) {
-	if !m.owner && revision == nil {
+func policyWriteCall(m adminMount, revision *uint64, credentials format.Secrets, edit func(before string) string) ([]facts.Observation, error) {
+	if !m.isOwner && revision == nil {
 		return nil, errUnreviewed
 	}
 	c := perimeterCall(config.PolicyWrite, nil)
@@ -86,16 +86,16 @@ func policyCall(m adminMount, revision *uint64, credentials format.Secrets, edit
 	return []facts.Observation{c}, nil
 }
 
-func policyWriteActions(m adminMount, _ *http.Request, input any) ([]facts.Observation, error) {
+func policyWriteCalls(m adminMount, _ *http.Request, input any) ([]facts.Observation, error) {
 	in := input.(sourceInput)
-	return policyCall(m, in.Revision, nil, func(string) string { return in.Source })
+	return policyWriteCall(m, in.Revision, nil, func(string) string { return in.Source })
 }
 
 // One call per action, so an identity needs each of them allowed.
-func policyEditActions(m adminMount, _ *http.Request, input any) (calls []facts.Observation, err error) {
+func policyEditCalls(m adminMount, _ *http.Request, input any) (calls []facts.Observation, err error) {
 	in := input.(editsInput)
 	if len(in.Changes) != 0 || len(in.Credentials) == 0 {
-		calls, err = policyCall(m, in.Revision, in.Credentials, func(before string) string {
+		calls, err = policyWriteCall(m, in.Revision, in.Credentials, func(before string) string {
 			if edited, err := tomledit.Edit(before, in.Changes); err == nil {
 				return edited
 			}
@@ -109,7 +109,7 @@ func policyEditActions(m adminMount, _ *http.Request, input any) (calls []facts.
 }
 
 // The identities its entries resolve to and their keys let the policy refuse an identity that enrolls itself.
-func enrollActions(m adminMount, _ *http.Request, input any) ([]facts.Observation, error) {
+func enrollCalls(m adminMount, _ *http.Request, input any) ([]facts.Observation, error) {
 	st := m.settings.Load()
 	names, keys := []string{}, []string{}
 	for name, e := range input.(map[string]config.Enrollment) {
@@ -124,12 +124,12 @@ func enrollActions(m adminMount, _ *http.Request, input any) ([]facts.Observatio
 	}
 	slices.Sort(names)
 	slices.Sort(keys)
-	return []facts.Observation{{Operation: &facts.Operation{Action: config.EnrollIdentities}, Parameters: map[string]any{"identities": names, "keys": keys}, Details: input}}, nil
+	return []facts.Observation{{Operation: &facts.Operation{Action: config.IdentitiesEnroll}, Parameters: map[string]any{"identities": names, "keys": keys}, Details: input}}, nil
 }
 
 // Access does not depend on the scope, so an action it turns off is refused before any record is read.
 func (m adminMount) accessOff(r *http.Request, action string) bool {
-	if m.owner {
+	if m.isOwner {
 		return false
 	}
 	c, _ := callerFrom(r.Context())
@@ -143,7 +143,7 @@ func (m adminMount) accessOff(r *http.Request, action string) bool {
 var answerChoices = []string{answerOnce, answerSave, answerDeny}
 
 // Saving an answer changes the policy, and so does answering a proposal or any call on the Perimeter's own API.
-func answerActions(m adminMount, r *http.Request, input any) ([]facts.Observation, error) {
+func answerCalls(m adminMount, r *http.Request, input any) ([]facts.Observation, error) {
 	a, id := input.(answerInput).Answer, r.PathValue("id")
 	if !slices.Contains(answerChoices, a.Choice) {
 		return nil, fmt.Errorf("decision must be one of %s", strings.Join(answerChoices, ", "))
@@ -161,7 +161,7 @@ func answerActions(m adminMount, r *http.Request, input any) ([]facts.Observatio
 		if found = record != nil; !found {
 			return
 		}
-		f := record.subject()
+		f := record.summaryFacts()
 		c.Parameters = map[string]any{"subject": f.Principal.Name, "request": id, "choice": a.Choice, "connection": f.Connection}
 		if record.Changes != nil || f.Connection == config.PerimeterConnection {
 			c.Operation.Action = config.ProposalsAnswer
@@ -176,15 +176,15 @@ func answerActions(m adminMount, r *http.Request, input any) ([]facts.Observatio
 var errUndescribed = httpError{errors.New("this route performs no action on the perimeter connection"), http.StatusForbidden}
 
 // The owner is root and never decided; any other caller runs only once every call is allowed.
-func (m adminMount) perform(r *http.Request, actions routeActions, input any, run func() error) error {
-	if m.owner && r.Method == http.MethodGet {
+func (m adminMount) perform(r *http.Request, describe routeCalls, input any, run func() error) error {
+	if m.isOwner && r.Method == http.MethodGet {
 		return run()
 	}
-	calls, err := actions(m, r, input)
+	calls, err := describe(m, r, input)
 	if err != nil {
 		return err
 	}
-	if !m.owner {
+	if !m.isOwner {
 		if len(calls) == 0 {
 			return errUndescribed
 		}
@@ -192,7 +192,7 @@ func (m adminMount) perform(r *http.Request, actions routeActions, input any, ru
 		for _, call := range calls {
 			var refused *refusal
 			m.locked(func(h held) {
-				refused = h.authorize(r.Context(), apiStream(c.Key, c.Name), &request{kind: config.KindOperation, known: h.settings.Load().callFacts(call)})
+				refused = h.authorize(r.Context(), perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: h.settings.Load().callFacts(call)})
 			})
 			if refused != nil {
 				return refused
@@ -211,9 +211,9 @@ func (m adminMount) perform(r *http.Request, actions routeActions, input any, ru
 	return err
 }
 
-func authorizedHandler[T any](m adminMount, limit int64, actions routeActions, fn func(*http.Request, T) (any, error)) http.HandlerFunc {
+func authorizedHandler[T any](m adminMount, limit int64, describe routeCalls, fn func(*http.Request, T) (any, error)) http.HandlerFunc {
 	return m.requireUnlocked(jsonHandler(limit, func(r *http.Request, input T) (value any, err error) {
-		err = m.perform(r, actions, input, func() (err error) {
+		err = m.perform(r, describe, input, func() (err error) {
 			value, err = fn(r, input)
 			return err
 		})
@@ -221,19 +221,19 @@ func authorizedHandler[T any](m adminMount, limit int64, actions routeActions, f
 	}))
 }
 
-func authorizedLockedHandler[T any](m adminMount, actions routeActions, fn func(held, *http.Request, T) (any, error)) http.HandlerFunc {
-	return authorizedHandler(m, maxDocumentBytes, actions, func(r *http.Request, input T) (value any, err error) {
+func authorizedLockedHandler[T any](m adminMount, describe routeCalls, fn func(held, *http.Request, T) (any, error)) http.HandlerFunc {
+	return authorizedHandler(m, maxDocumentBytes, describe, func(r *http.Request, input T) (value any, err error) {
 		m.locked(func(h held) { value, err = fn(h, r, input) })
 		return value, err
 	})
 }
 
 // An identity sees only the records whose subjects it may read, and its label falls for those it saw.
-func authorizedList(m adminMount, action string, list func(r *http.Request, shows func(subject string) bool) (any, error)) http.HandlerFunc {
+func authorizedListHandler(m adminMount, action string, list func(r *http.Request, shows func(subject string) bool) (any, error)) http.HandlerFunc {
 	return m.requireUnlocked(jsonHandler(0, func(r *http.Request, _ struct{}) (any, error) {
 		var d *disclosure
 		var err error
-		if !m.owner {
+		if !m.isOwner {
 			m.locked(func(h held) { d, err = m.newDisclosure(h, r, action) })
 		}
 		if err != nil {

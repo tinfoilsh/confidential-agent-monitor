@@ -78,8 +78,8 @@ const credentialTimeout = 30 * time.Second
 func rebuildAll(string) bool { return true }
 
 func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
-	s.writes.Lock()
-	defer s.writes.Unlock()
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
 	h := held{s}
 	if w.check == nil {
 		w.check = func(held) error { return nil }
@@ -105,7 +105,7 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	if w.source != nil {
 		source = *w.source
 	}
-	lib := s.presetLibrary(ctx, s.sealer)
+	lib := s.presetLoader(ctx, s.sealer)
 	source, rebuild, renamed, err := current.Edit(source, w.changes, lib, connections.Operations)
 	if err != nil {
 		return err
@@ -160,7 +160,7 @@ func (s *state) prepareSettings(ctx context.Context, lib config.PresetLoader, so
 		if err != nil {
 			return nil, err
 		}
-		if !connections.Registered(spec.Protocol, development) {
+		if !connections.Supported(spec.Protocol, development) {
 			return nil, fmt.Errorf("connection %s has unknown kind %s", name, spec.Protocol)
 		}
 		c, exists := current[name]
@@ -169,7 +169,7 @@ func (s *state) prepareSettings(ctx context.Context, lib config.PresetLoader, so
 		}
 		if exists && c.Protocol == spec.Protocol && !rebuild(name) && len(credentials[name]) == 0 {
 			next.connections[name] = c
-			if status[name].State != core.Ready {
+			if status[name].State != core.StateReady {
 				plan.updates = append(plan.updates, name)
 			}
 			continue
@@ -250,7 +250,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	if next.Enrolled == nil {
 		next.Enrolled = map[string]bool{}
 	}
-	for fingerprint := range plan.next.Principals {
+	for fingerprint := range plan.next.NameByFingerprint {
 		next.Enrolled[fingerprint] = true
 	}
 	next.Revision++
@@ -260,7 +260,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 
 	// An answered proposal must leave pending before the loop below would outdate it.
 	if saved != nil {
-		s.appendSavedReview(saved.record, saved.answer)
+		s.appendSavedReview(saved.record, saved.review)
 	}
 	for _, name := range plan.remove {
 		s.table.Remove(name)
@@ -271,8 +271,8 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	}
 	previous := s.settings.Swap(plan.next)
 	if previous != nil {
-		for fingerprint := range previous.Principals {
-			if _, kept := plan.next.Principals[fingerprint]; !kept {
+		for fingerprint := range previous.NameByFingerprint {
+			if _, kept := plan.next.NameByFingerprint[fingerprint]; !kept {
 				s.identities.Unregister(fingerprint)
 			}
 		}
@@ -281,7 +281,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			s.identities.UnregisterShared()
 		}
 	}
-	for fingerprint := range plan.next.Principals {
+	for fingerprint := range plan.next.NameByFingerprint {
 		p, _ := plan.next.Config.Principal(fingerprint)
 		s.identities.Register(fingerprint, p, true)
 	}
@@ -289,7 +289,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 		if r.State != format.RecordPending || r.Changes == nil {
 			continue
 		}
-		f := r.subject()
+		f := r.summaryFacts()
 		if _, raw, err := s.draftProposal(plan.next, plan.source, f.Principal, f.Connection, f.Title, r.Changes, s.mayProposeOthers(plan.next, f.Principal)); err == nil {
 			r.Facts = raw
 		} else {
@@ -334,7 +334,7 @@ func sourceDiff(a, b string) string {
 var errPreviewFetches = httpError{errors.New("only the owner previews a policy that changes catalogs or allow_networks"), http.StatusForbidden}
 
 // Loading a policy fetches its catalogs through its allowed networks, so an identity's preview may change neither.
-func fetchesUnchanged(before, after string) error {
+func checkFetchesUnchanged(before, after string) error {
 	old, err := tomledit.Read(before)
 	if err != nil {
 		return err
@@ -352,7 +352,7 @@ func fetchesUnchanged(before, after string) error {
 }
 
 func (s *state) previewPolicy(ctx context.Context, base format.Document, before *settings, source string) (*policyDiff, error) {
-	lib := s.presetLibrary(ctx, s.sealer)
+	lib := s.presetLoader(ctx, s.sealer)
 	source, _, _, err := before.Edit(source, nil, lib, connections.Operations)
 	if err != nil {
 		return nil, err
@@ -377,15 +377,15 @@ func guardedDialer(allowed []netip.Prefix, network string) *net.Dialer {
 }
 
 func (st *settings) guardedClient() *http.Client {
-	return &http.Client{Transport: connections.Identified{RoundTripper: netx.Transport(guardedDialer(st.AllowNetworks, "tcp").DialContext)}, CheckRedirect: netx.RefuseRedirects}
+	return &http.Client{Transport: connections.UserAgentTransport{RoundTripper: netx.Transport(guardedDialer(st.AllowNetworks, "tcp").DialContext)}, CheckRedirect: netx.RefuseRedirects}
 }
 
-func (s *state) connectorOpener(st *settings, c *installed) core.Open {
-	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Keys, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
+func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
+	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
 		Certificate: func(name string) (*tls.Certificate, error) {
 			return st.authority.Issue(name, leafLifetime, leafBackdate)
 		}}
-	if c.HostKey {
+	if c.NeedsHostKey {
 		grants.HostKey = st.hostKey
 	}
 	for name, value := range c.secrets {
@@ -449,18 +449,18 @@ func (s *state) signInCredential(connection, name string) (json.RawMessage, func
 }
 
 // An unlock is not a call, so a restore that changes the policy is recorded as the owner's enroll.
-func (s *state) restoreDevice(ctx context.Context, public string) error {
-	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(public))
+func (s *state) restoreDevice(ctx context.Context, publicKey string) error {
+	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(publicKey))
 	if err != nil {
 		return fmt.Errorf("device public key: %w", err)
 	}
-	public = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
-	digest := sha256.Sum256([]byte(public))
-	device := map[string]config.Enrollment{fmt.Sprintf("device-%x", digest[:8]): {Key: public, Routes: true, Restore: true}}
+	publicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	digest := sha256.Sum256([]byte(publicKey))
+	device := map[string]config.Enrollment{fmt.Sprintf("device-%x", digest[:8]): {Key: publicKey, Routes: true, Restore: true}}
 	changed, err := s.enroll(ctx, device)
 	if changed {
 		s.locked(func(h held) {
-			h.auditOwnerCall(facts.Observation{Operation: &facts.Operation{Action: config.EnrollIdentities}, Details: device}, err)
+			h.auditOwnerCall(facts.Observation{Operation: &facts.Operation{Action: config.IdentitiesEnroll}, Details: device}, err)
 		})
 	}
 	return err

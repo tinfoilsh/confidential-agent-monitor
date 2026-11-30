@@ -224,7 +224,7 @@ func (n note) restore(doc *edit.Document, to []string) {
 	}
 }
 
-func Fragment(source string) ([]Change, error) {
+func ParseFragment(source string) ([]Change, error) {
 	v, err := Read(source)
 	if err != nil {
 		return nil, err

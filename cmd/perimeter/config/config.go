@@ -97,17 +97,17 @@ type Lattices struct {
 }
 
 type Config struct {
-	Access        Access                `json:"access,omitzero"`
-	DefaultAccess map[string]Access     `json:"default_access,omitempty"`
-	Groups        map[string]Group      `json:"groups,omitempty"`
-	Lattices      Lattices              `json:"lattices"`
-	AllowNetworks []netip.Prefix        `json:"allow_networks"`
-	Connections   map[string]Connection `json:"connections"`
-	Identities    map[string]Identity   `json:"identities"`
-	Policies      map[string]string     `json:"policies"`
-	Data          map[string]any        `json:"data"`
-	Catalogs      map[string]string     `json:"catalogs,omitempty"`
-	Principals    map[string]string     `json:"-"`
+	Access            Access                `json:"access,omitzero"`
+	DefaultAccess     map[string]Access     `json:"default_access,omitempty"`
+	Groups            map[string]Group      `json:"groups,omitempty"`
+	Lattices          Lattices              `json:"lattices"`
+	AllowNetworks     []netip.Prefix        `json:"allow_networks"`
+	Connections       map[string]Connection `json:"connections"`
+	Identities        map[string]Identity   `json:"identities"`
+	Policies          map[string]string     `json:"policies"`
+	Data              map[string]any        `json:"data"`
+	Catalogs          map[string]string     `json:"catalogs,omitempty"`
+	NameByFingerprint map[string]string     `json:"-"`
 
 	Presets    map[string]*catalog.Preset `json:"-"`
 	operations map[string]map[string]facts.Observation
@@ -224,7 +224,7 @@ func (c *Config) validate(operations OperationLister) error {
 			return err
 		}
 	}
-	c.Principals = map[string]string{}
+	c.NameByFingerprint = map[string]string{}
 	for name, id := range c.Identities {
 		if name == OwnerName {
 			return fmt.Errorf("identity name %s is reserved for the owner", name)
@@ -242,10 +242,10 @@ func (c *Config) validate(operations OperationLister) error {
 		if err != nil {
 			return fmt.Errorf("identity %s: %w", name, err)
 		}
-		if _, exists := c.Principals[fingerprint]; exists {
+		if _, exists := c.NameByFingerprint[fingerprint]; exists {
 			return fmt.Errorf("identity %s shares another identity's public key", name)
 		}
-		c.Principals[fingerprint] = name
+		c.NameByFingerprint[fingerprint] = name
 	}
 	return nil
 }
@@ -274,7 +274,7 @@ func KeyFingerprint(authorizedKey string) (string, error) {
 }
 
 func (c *Config) Principal(fingerprint string) (facts.Principal, bool) {
-	name, ok := c.Principals[fingerprint]
+	name, ok := c.NameByFingerprint[fingerprint]
 	return facts.Principal{Key: fingerprint, Name: name, Groups: c.Identities[name].Groups, Attributes: c.Identities[name].Attributes}, ok
 }
 
@@ -378,7 +378,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 
 func (c *Config) OwnerView() (map[string]any, error) {
 	v := *c
-	v.Connections = map[string]Connection{PerimeterConnection: perimeterConnection}
+	v.Connections = map[string]Connection{PerimeterConnection: builtinConnection}
 	for name, connection := range c.Connections {
 		spec, err := c.Spec(name)
 		if err != nil {
@@ -387,7 +387,7 @@ func (c *Config) OwnerView() (map[string]any, error) {
 		connection.Setup = map[string]json.RawMessage{spec.Protocol: spec.Config}
 		v.Connections[name] = connection
 	}
-	v.Groups = map[string]Group{DeviceGroup: deviceGroup}
+	v.Groups = map[string]Group{DeviceGroup: builtinGroup}
 	maps.Copy(v.Groups, c.Groups)
 	resolved := map[string]map[string]Resolved{}
 	for name, id := range c.Identities {
@@ -396,7 +396,15 @@ func (c *Config) OwnerView() (map[string]any, error) {
 			resolved[name][connection] = c.Resolve(name, id.Groups, connection)
 		}
 	}
-	view := map[string]any{"resolved": resolved}
+	resolvedGroups := map[string]map[string]Resolved{}
+	for name := range c.Groups {
+		resolvedGroups[name] = map[string]Resolved{}
+		for _, connection := range c.connectionNames() {
+			// What a member with no access of its own gets.
+			resolvedGroups[name][connection] = c.Resolve("", []string{name}, connection)
+		}
+	}
+	view := map[string]any{"resolved": resolved, "resolved_groups": resolvedGroups}
 	if stale := c.staleRules(); len(stale) != 0 {
 		view["stale"] = stale
 	}
@@ -415,8 +423,9 @@ func (c *Config) Effective() (string, error) {
 		return "", err
 	}
 	ps := map[string]any{}
-	for _, connection := range c.Connections {
-		if ps[connection.Preset], err = facts.JSON[map[string]any](c.Presets[connection.Preset]); err != nil {
+	for _, name := range c.connectionNames() {
+		connection, _ := c.Connection(name)
+		if ps[connection.Preset], err = facts.JSON[map[string]any](c.Preset(name)); err != nil {
 			return "", err
 		}
 	}
@@ -485,14 +494,14 @@ type Proposal struct {
 	Delete  [][]string        `json:"delete,omitempty"`
 }
 
-func (p Proposal) Edits() ([]tomledit.Change, error) {
+func (p Proposal) ParseChanges() ([]tomledit.Change, error) {
 	if (p.Source != "" || p.Delete != nil) == (p.Changes != nil) {
 		return nil, errors.New("proposal requires exactly one of a TOML fragment or structured changes")
 	}
 	changes := p.Changes
 	if changes == nil {
 		var err error
-		if changes, err = tomledit.Fragment(p.Source); err != nil {
+		if changes, err = tomledit.ParseFragment(p.Source); err != nil {
 			return nil, err
 		}
 		for _, path := range p.Delete {

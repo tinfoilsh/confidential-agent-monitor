@@ -31,8 +31,8 @@ const (
 
 var (
 	suite        = noise.NewCipherSuite(noise.DH25519, noise.CipherChaChaPoly, noise.HashBLAKE2s)
-	errMalformed = errors.New("malformed")
-	errSignature = errors.New("invalid_signature")
+	ErrMalformed = errors.New("malformed")
+	errSignature = errors.New("invalid signature")
 )
 
 type Session struct {
@@ -42,10 +42,10 @@ type Session struct {
 }
 
 type Config struct {
-	Key      noise.DHKey
-	Prologue string
-	Timeout  time.Duration
-	Accept   *websocket.AcceptOptions
+	Key           noise.DHKey
+	Prologue      string
+	Timeout       time.Duration
+	AcceptOptions *websocket.AcceptOptions
 }
 
 type Call struct {
@@ -92,15 +92,15 @@ func ParseSigner(value string) (ed25519.PublicKey, bool) {
 	return key, true
 }
 
-func Signed(signer ed25519.PublicKey, context string) func(channelBinding, first []byte) error {
+func Signed(signer ed25519.PublicKey, prefix string) func(channelBinding, first []byte) error {
 	return func(binding, first []byte) error {
 		var signed struct {
 			Signature []byte `json:"signature"`
 		}
 		if json.Unmarshal(first, &signed) != nil {
-			return errMalformed
+			return ErrMalformed
 		}
-		if !ed25519.Verify(signer, append([]byte(context), binding...), signed.Signature) {
+		if !ed25519.Verify(signer, append([]byte(prefix), binding...), signed.Signature) {
 			return errSignature
 		}
 		return nil
@@ -108,7 +108,7 @@ func Signed(signer ed25519.PublicKey, context string) func(channelBinding, first
 }
 
 func Accept(w http.ResponseWriter, r *http.Request, c Config, verify func(channelBinding, first []byte) error) (*Session, []byte, error) {
-	conn, err := websocket.Accept(w, r, c.Accept)
+	conn, err := websocket.Accept(w, r, c.AcceptOptions)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -134,7 +134,7 @@ func Accept(w http.ResponseWriter, r *http.Request, c Config, verify func(channe
 		message, err = s.Read(ctx, FrameBytes)
 	}
 	if err != nil {
-		err = errMalformed
+		err = ErrMalformed
 	} else {
 		err = verify(hs.ChannelBinding(), message)
 	}
@@ -153,7 +153,7 @@ func (s *Session) Read(ctx context.Context, limit int) ([]byte, error) {
 			frame, err = s.recv.Decrypt(nil, nil, frame)
 		}
 		if err == nil && (len(frame) == 0 || frame[0] > frameLast || len(message)+len(frame)-1 > limit) {
-			err = errMalformed
+			err = ErrMalformed
 		}
 		if err != nil {
 			return nil, err
@@ -185,8 +185,8 @@ func (s *Session) Write(ctx context.Context, message []byte) error {
 	}
 }
 
-func (s *Session) ServeRPC(ctx context.Context, limit, concurrent int, serve func(context.Context, Call) Reply) {
-	running := make(chan struct{}, concurrent)
+func (s *Session) ServeRPC(ctx context.Context, limit, maxConcurrent int, serve func(context.Context, Call) Reply) {
+	running := make(chan struct{}, maxConcurrent)
 	for {
 		var call Call
 		message, err := s.Read(ctx, limit)
@@ -194,7 +194,7 @@ func (s *Session) ServeRPC(ctx context.Context, limit, concurrent int, serve fun
 			err = json.Unmarshal(message, &call)
 		}
 		if err != nil {
-			s.Conn.Close(websocket.StatusPolicyViolation, errMalformed.Error())
+			s.Conn.Close(websocket.StatusPolicyViolation, ErrMalformed.Error())
 			return
 		}
 		running <- struct{}{}

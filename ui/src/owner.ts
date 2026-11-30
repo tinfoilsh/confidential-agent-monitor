@@ -158,6 +158,7 @@ export type View = {
     allow_networks?: string[] | null;
     catalogs?: Record<string, string> | null;
     resolved: Record<string, Record<string, Resolved>>;
+    resolved_groups?: Record<string, Record<string, Resolved>>;
     stale?: Record<string, Record<string, string>>;
   };
   labels: Record<string, Label>;
@@ -797,6 +798,13 @@ export function previewChanges(view: View, changes: Change[]): View {
 }
 
 const identities = (view: View) => view.config.identities ?? {};
+// Access is set on an identity or on a group, each under its own table.
+export type Holder = "identities" | "groups";
+export const holders = (
+  view: View,
+  holder: Holder = "identities",
+): Record<string, Identity> =>
+  (holder === "groups" ? view.config.groups : view.config.identities) ?? {};
 export const BUNKERS = "bunkers";
 // Matches the device names assigned by owner enrollment.
 export const isDevice = (name: string) => /^device-[0-9a-f]{16}$/.test(name);
@@ -818,6 +826,14 @@ const flatten = (nodes: ResolvedNode[] = []): ResolvedNode[] =>
 export const publishesRoutes = (view: View, name: string) =>
   flatten(view.config.resolved[name]?.[PERIMETER]?.tree).some(
     (node) => node.key === ROUTES_PUBLISH && node.mode === "allow",
+  );
+export const groupNames = (view: View) =>
+  Object.keys(view.config.groups ?? {})
+    .filter((group) => group !== DEVICE)
+    .sort();
+export const groupMembers = (view: View, group: string) =>
+  Object.keys(identities(view)).filter((name) =>
+    identities(view)[name].groups?.includes(group),
   );
 export const kindOf = (c?: Connection) =>
   Object.keys(c ?? {}).find((key) => !SETTINGS.includes(key));
@@ -1053,10 +1069,10 @@ export function ruleTitle(view: View, r: Rule) {
   );
 }
 
-const inherited = (s: Setting) =>
-  /^(access|default_access|groups)\./.test(s.from);
-export const provenance = (s: Setting) =>
-  `${s.mode}, ${inherited(s) ? "inherited from" : "set by"} ${s.from}`;
+const inherited = (s: Setting, holder: Holder) =>
+  !s.from.startsWith(`${holder}.`);
+export const provenance = (s: Setting, holder: Holder = "identities") =>
+  `${s.mode}, ${inherited(s, holder) ? "inherited from" : "set by"} ${s.from}`;
 
 export const levelsOf = (c?: Connection) =>
   (Object.entries(LEVELS) as [GrantLevel, string][]).filter(
@@ -1065,7 +1081,12 @@ export const levelsOf = (c?: Connection) =>
   );
 
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
-export function agentAccess(view: View, name: string, only?: string) {
+export function agentAccess(
+  view: View,
+  name: string,
+  only?: string,
+  holder: Holder = "identities",
+) {
   const known: Record<string, Connection> = {
     [BUNKERS]: { preset: BUNKERS } as Connection,
     ...connections(view),
@@ -1076,8 +1097,11 @@ export function agentAccess(view: View, name: string, only?: string) {
       : known[only]
         ? [[only, known[only]]]
         : [];
-  const resolved = view.config.resolved[name] ?? {},
-    own = identities(view)[name]?.connections ?? {};
+  const resolved =
+      (holder === "groups"
+        ? view.config.resolved_groups
+        : view.config.resolved)?.[name] ?? {},
+    own = holders(view, holder)[name]?.connections ?? {};
   return entries.map(([connection, c]) => {
     const r = resolved[connection] ?? UNRESOLVED,
       named = r.actions ?? {};
@@ -1827,6 +1851,15 @@ export const networkingOpen = (view: View) =>
   Object.values(view.config.policies ?? {}).includes(OPEN_RULE);
 
 const NAME = /^[a-zA-Z0-9][a-zA-Z0-9-]*$/;
+const groupName = (view: View, name: string) => {
+  if (!NAME.test(name))
+    throw new Error("Name this group using letters, numbers, and hyphens.");
+  if (Object.hasOwn(view.config.groups ?? {}, name))
+    throw new Error(
+      "A group with that name already exists. Choose another name.",
+    );
+  return name;
+};
 // Identities may not name a missing connection, so every agent's access is included.
 const connectionPaths = (view: View, name: string) => [
   ["connections", name],
@@ -1906,16 +1939,38 @@ export const edits = {
       ),
     ];
   },
-  setRoutes: (view: View, name: string, routes: boolean): Change[] => [
+  setRoutes: (view: View, name: string, routes: boolean): Change[] =>
+    edits.setGroup(view, name, DEVICE, routes),
+  setGroup: (
+    view: View,
+    name: string,
+    group: string,
+    member: boolean,
+  ): Change[] => [
     {
       path: ["identities", name, "groups"],
       value: [
-        ...(identities(view)[name]?.groups ?? []).filter(
-          (group) => group !== DEVICE,
-        ),
-        ...(routes ? [DEVICE] : []),
+        ...(identities(view)[name]?.groups ?? []).filter((g) => g !== group),
+        ...(member ? [group] : []),
       ],
     },
+  ],
+  addGroup: (view: View, name: string): Change[] => [
+    { path: ["groups", groupName(view, name)], value: {} },
+  ],
+  renameGroup: (view: View, from: string, to: string): Change[] => [
+    { path: ["groups", groupName(view, to)], from: ["groups", from] },
+    ...groupMembers(view, from).map((name) => ({
+      path: ["identities", name, "groups"],
+      value: identities(view)[name].groups!.map((g) => (g === from ? to : g)),
+    })),
+  ],
+  // Members leave too, so a later group of the same name starts empty.
+  removeGroup: (view: View, name: string): Change[] => [
+    { path: ["groups", name], delete: true },
+    ...groupMembers(view, name).flatMap((member) =>
+      edits.setGroup(view, member, name, false),
+    ),
   ],
   // The bunkers connection is added by the first access set to it.
   setLevel: (
@@ -1923,6 +1978,7 @@ export const edits = {
     name: string,
     connection: string,
     level: GrantLevel,
+    holder?: Holder,
   ): Change[] => [
     ...(connection === BUNKERS && !connections(view)[BUNKERS]
       ? edits.addConnection(view, BUNKERS, {
@@ -1931,21 +1987,19 @@ export const edits = {
           answers: view.presets[BUNKERS].defaults,
         }).changes
       : []),
-    ...edits.setAccess(name, connection, { level }),
+    ...edits.setAccess(name, connection, { level }, holder),
   ],
   // An action set to null inherits again.
   setAccess: (
     name: string,
     connection: string,
     access: {
-      level?: GrantLevel;
+      level?: GrantLevel | null;
       actions?: { [action: string]: Mode | null };
       effects?: { [effect: string]: Mode | null };
     },
-  ) =>
-    sourceChanges({
-      identities: { [name]: { connections: { [connection]: access } } },
-    }),
+    holder: Holder = "identities",
+  ) => sourceChanges({ connections: { [connection]: access } }, [holder, name]),
   setMatchOnly: (name: string, on: boolean): Change[] => [
     on
       ? { path: ["connections", name, "match_only"], value: true }

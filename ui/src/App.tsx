@@ -53,6 +53,7 @@ const headings: Record<string, [title: string, description: string]> = {
 const PAIR_ROUTES = ["pair", "pair-bunker"];
 const SECTION_OF: Record<string, string> = {
   connection: "connections",
+  group: "agents",
   request: "activity",
 };
 const parse = (path: string) => {
@@ -405,6 +406,9 @@ function Page(props: { path: string }) {
       </Match>
       <Match when={kind === "agents"}>
         <Agents expanded={name} />
+      </Match>
+      <Match when={kind === "group"}>
+        <Agents group={name} />
       </Match>
       <Match when={kind === "connections"}>
         <Connections
