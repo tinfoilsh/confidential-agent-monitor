@@ -164,13 +164,16 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		} else if block["effects"] != nil {
 			changes = append(changes, tomledit.Change{Path: slices.Concat(at, []string{"effects"}), Delete: true})
 		}
-		ops, known := operations[connection]
-		if !known && len(actions) != 0 {
-			ops = map[string][][]string{}
-			for action := range actions {
+		ops := map[string][][]string{}
+		maps.Copy(ops, operations[connection])
+		for action := range actions {
+			// An entry above no listed operation may decide one listed later, such as a tool of an unpinned MCP server.
+			if !slices.ContainsFunc(slices.Collect(maps.Keys(operations[connection])), func(a string) bool { return slices.Contains(catalog.Lineage(a), action) }) {
 				ops[action] = [][]string{slices.DeleteFunc(slices.Collect(maps.Keys(config.Vocabulary)), func(e string) bool { return e == config.EffectUnknown })}
 			}
-			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path(slices.Concat(at, []string{"actions"})...), Hint: "each action keeps the strictest mode any effect had, since this connection's operations could not be listed"})
+		}
+		if len(ops) != len(operations[connection]) {
+			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path(slices.Concat(at, []string{"actions"})...), Hint: "each action no listed operation falls under keeps the strictest mode any effect had"})
 		}
 		restrict := func(effects []string, mode config.Mode) config.Mode {
 			for _, e := range effects {
