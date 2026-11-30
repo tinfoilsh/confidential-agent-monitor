@@ -1,9 +1,11 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -22,7 +24,10 @@ var modeRank = map[Mode]int{ModeOff: 0, ModeAsk: 1, ModeAllow: 2}
 
 func (m Mode) valid() bool { _, ok := modeRank[m]; return ok }
 
-func stricter(a, b Mode) bool { return modeRank[a] < modeRank[b] }
+// Equal modes order by source path, so a report names the same source whatever order they arrive in.
+func compareSettings(a, b Setting) int {
+	return cmp.Or(cmp.Compare(modeRank[a.Mode], modeRank[b.Mode]), cmp.Compare(a.From, b.From))
+}
 
 type Level string
 
@@ -84,14 +89,32 @@ type block struct {
 	access Access
 }
 
-func (b block) cover(lineage []string, effect string) (Setting, bool) {
+// An effects key decides the effects it names for a request that carries all of them.
+func (b block) cover(lineage []string, effect string, effects []string) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
 		}
 	}
-	if m, ok := b.access.Effects[effect]; ok {
-		return Setting{m, tomlPath(b.path, "effects", effect)}, true
+	within := func(set, of []string) bool {
+		return !slices.ContainsFunc(set, func(e string) bool { return !slices.Contains(of, e) })
+	}
+	var keys [][]string
+	for key := range b.access.Effects {
+		if set := strings.Split(key, "+"); slices.Contains(set, effect) && within(set, effects) {
+			keys = append(keys, set)
+		}
+	}
+	var settings []Setting
+	for _, set := range keys {
+		// A key that another matching key contains is less specific; among the rest the strictest decides.
+		if !slices.ContainsFunc(keys, func(o []string) bool { return len(o) > len(set) && within(set, o) }) {
+			key := strings.Join(set, "+")
+			settings = append(settings, Setting{b.access.Effects[key], tomlPath(b.path, "effects", key)})
+		}
+	}
+	if settings != nil {
+		return slices.MinFunc(settings, compareSettings), true
 	}
 	m, ok := levelMode(b.access.Level, effect)
 	// Only an operation has a lineage; a level never opens a session, which follows reach.
@@ -101,6 +124,7 @@ func (b block) cover(lineage []string, effect string) (Setting, bool) {
 type tiers struct {
 	blocks  [][]block
 	actions map[string]Setting
+	joined  map[string]Setting
 	unset   string
 	reaches bool
 }
@@ -118,9 +142,9 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 			s.Mode = ModeAllow
 		}
 		for _, tier := range t.blocks {
-			// Within a tier the most permissive block decides; ties go to the first group by name.
+			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e); ok && (!covered || stricter(s.Mode, m.Mode)) {
+				if m, ok := b.cover(lineage, e, effects); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -133,15 +157,8 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	return modes
 }
 
-// Ties go to the first effect in name order, so a report names the same cause every time.
 func strictest(settings map[string]Setting) Setting {
-	var lowest Setting
-	for i, effect := range slices.Sorted(maps.Keys(settings)) {
-		if s := settings[effect]; i == 0 || stricter(s.Mode, lowest.Mode) {
-			lowest = s
-		}
-	}
-	return lowest
+	return slices.MinFunc(slices.Collect(maps.Values(settings)), compareSettings)
 }
 
 // The effect only lets the catalog resolve the action, so every lineage is the catalog's own.
@@ -167,7 +184,7 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}
 	var bundles []block
-	for _, g := range slices.Sorted(slices.Values(groups)) {
+	for _, g := range groups {
 		// A device is one by its declared groups, never by a certificate principal.
 		if a, ok := c.group(g).Connections[connection]; ok && (g != DeviceGroup || slices.Contains(c.Identities[identity].Groups, g)) {
 			bundles = append(bundles, block{tomlPath("groups", g, "connections", connection), a})
@@ -182,6 +199,15 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 	}
 	for e := range Vocabulary {
 		t.reaches = t.reaches || e != "session" && t.modes(nil, []string{e})[e].Mode != ModeOff
+	}
+	t.joined = map[string]Setting{}
+	for _, b := range slices.Concat(t.blocks...) {
+		for key := range b.access.Effects {
+			if set := strings.Split(key, "+"); len(set) > 1 {
+				t.joined[key] = strictest(t.modes(nil, set))
+				t.reaches = t.reaches || t.joined[key].Mode != ModeOff
+			}
+		}
 	}
 	t.actions = c.actionSettings(t, connection)
 	for _, s := range t.actions {
@@ -214,6 +240,7 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
+	maps.Copy(r.Effects, t.joined)
 	return r
 }
 

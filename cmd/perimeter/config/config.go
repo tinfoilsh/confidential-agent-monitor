@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"strings"
 
 	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
@@ -120,8 +121,17 @@ type OperationLister func(ConnectionSpec) (map[string]facts.Observation, error)
 
 func validateModes(where string, modes map[string]Mode, effects bool) error {
 	for key, mode := range modes {
-		if _, ok := Vocabulary[key]; effects && !ok {
-			return fmt.Errorf("%s: unknown effect %q", where, key)
+		if set := strings.Split(key, "+"); effects {
+			sorted := slices.Compact(slices.Sorted(slices.Values(set)))
+			switch i := slices.IndexFunc(set, func(e string) bool { _, ok := Vocabulary[e]; return !ok }); {
+			case i >= 0:
+				return fmt.Errorf("%s: unknown effect %q", where, set[i])
+			// An unrecognized request carries unknown alone.
+			case len(set) > 1 && slices.Contains(set, EffectUnknown):
+				return fmt.Errorf("%s: %s cannot be combined with other effects", where, EffectUnknown)
+			case !slices.Equal(set, sorted):
+				return fmt.Errorf("%s: write %q as %q", where, key, strings.Join(sorted, "+"))
+			}
 		}
 		if !mode.valid() {
 			return fmt.Errorf("%s.%s must be off, ask or allow", where, tomledit.Key(key))
