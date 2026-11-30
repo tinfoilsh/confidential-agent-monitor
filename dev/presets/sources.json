@@ -414,11 +414,11 @@
    "execute": [
     "BetaUnpauseDeployment"
    ],
-   "execute,generate,pay,send": [
+   "execute,generate,pay.metered,send": [
     "BetaRunDeploymentNow",
     "BetaSendEvents"
    ],
-   "generate,pay": [
+   "generate,pay.metered": [
     "BetaCreateDream"
    ],
    "read": [
@@ -1613,7 +1613,7 @@
   "note": "Deployment-style API (api-version) on the per-resource host, and the v1 API under /openai/v1.",
   "preset": "azure_open_ai",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "ChatCompletions_Create",
     "Completions_Create",
     "ImageGenerations_Create",
@@ -2820,7 +2820,7 @@
   ],
   "preset": "cohere",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "chat",
     "chatv2",
     "parsev2",
@@ -3704,7 +3704,7 @@
     "POST /api/v2/incidents/{incident_id}/ai/postmortem",
     "POST /api/v2/timeseries-anomaly-investigations"
    ],
-   "generate,pay": [
+   "generate,pay.metered": [
     "POST /api/v2/llm-obs/v1/integrations/{integration}/{account_id}/inference"
    ],
    "publish": [
@@ -5263,7 +5263,7 @@
   "note": "Free plan keys use https://api-free.deepl.com with the same paths.",
   "preset": "deep_l",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "translateText",
     "translateDocument",
     "correctText",
@@ -7311,7 +7311,7 @@
     "assignProspects",
     "submitFlowProspectsBulkAssignment"
    ],
-   "generate,pay": [
+   "generate,pay.metered": [
     "askEntity",
     "generateBrief"
    ]
@@ -9206,7 +9206,7 @@
     "POST /ephemeral/{encodedFid}",
     "POST /search"
    ],
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "embeddings_v1_embeddings_post",
     "rerank_v1_rerank_post",
     "chat_completions_v1_chat_completions_post",
@@ -13292,7 +13292,7 @@
   "note": "Docs publish one spec per product area; the voice cloning upload specs and the other video and image variants repeat routes listed here. api-uw.minimax.io is the documented US West host and api.minimax.cn the China platform host. The WebSocket text-to-speech routes have AsyncAPI specs only.",
   "preset": "minimax",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "chatCompletionOpenAI",
     "chatCompletionV2",
     "chatCompletionAnthropic",
@@ -13478,7 +13478,7 @@
     "cancel_workflow_execution_v1_workflows_executions__execution_id__cancel_post",
     "jobs_api_routes_fine_tuning_unarchive_fine_tuned_model"
    ],
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "chat_completion_v1_chat_completions_post",
     "fim_completion_v1_fim_completions_post",
     "agents_completion_v1_agents_completions_post",
@@ -13656,7 +13656,7 @@
   "note": "The China platform serves the same API at api.moonshot.cn with its own keys.",
   "preset": "moonshot",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "POST /v1/chat/completions",
     "POST /v1/responses",
     "POST /anthropic/v1/messages",
@@ -13959,7 +13959,7 @@
    "delete,admin": [
     "agent-batch"
    ],
-   "execute,generate,pay": [
+   "execute,generate,pay.metered": [
     "update-session"
    ]
   },
@@ -14024,7 +14024,7 @@
   "note": "No standalone NVIDIA spec; NIM is OpenAI-compatible under /v1, so the OpenAI spec is used with an include filter for the routes NIM serves. The origin field points to integrate.api.nvidia.com or a self-hosted NIM. Per-model hosted routes on ai.api.nvidia.com (retrieval embeddings and reranking, vision) are maintained in the preset.",
   "preset": "nvidia",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "createChatCompletion",
     "createCompletion",
     "createEmbedding"
@@ -14280,10 +14280,10 @@
     "resumeAgentAutomation",
     "updateAgentAutomation"
    ],
-   "execute,generate,pay": [
+   "execute,generate,pay.metered": [
     "createEvalRun"
    ],
-   "execute,generate,pay,send": [
+   "execute,generate,pay.metered,send": [
     "createAgentAutomationInvocation",
     "createAgentSession",
     "createAgentSessionEvents",
@@ -14297,10 +14297,10 @@
    "generate": [
     "createModeration"
    ],
-   "generate,pay": [
+   "generate,pay.metered": [
     "createDecision"
    ],
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "accept-realtime-call",
     "create-realtime-call"
    ],
@@ -14395,7 +14395,7 @@
    "admin,delete": [
     "deletePrivateProvider"
    ],
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "createApiAlphaExtractions"
    ]
   },
@@ -14628,7 +14628,7 @@
   "note": "vendor docs spec",
   "preset": "perplexity",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "chat_completions_chat_completions_post",
     "create_async_chat_completions_async_chat_completions_post",
     "createAgent",
@@ -14810,7 +14810,7 @@
     "upsertRecordsNamespace",
     "upsertVectors"
    ],
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "embed",
     "metrics_alignment",
     "rerank"
@@ -17118,7 +17118,7 @@
    "execute": [
     "callProcedure"
    ],
-   "generate,pay": [
+   "generate,pay.metered": [
     "cortexGenericAnthropicMessages",
     "cortexGenericOpenAIChatCompletions",
     "cortexLLMInferenceComplete",
@@ -18155,7 +18155,7 @@
   "note": "No Vercel gateway spec; gateway is OpenAI-compatible under /v1, so OpenAI's spec filtered to those paths.",
   "preset": "vercel_ai_gateway",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "Compactconversation",
     "beta_Compactconversation",
     "beta_createResponse",
@@ -18556,7 +18556,7 @@
   "note": "Official spec served by xAI; OpenAI-compatible plus native endpoints. The US regional endpoint (us.api.x.ai) serves the same API with the same keys. The management API (management-api.x.ai) needs a separate management key and has no published spec.",
   "preset": "xai_grok",
   "effects": {
-   "generate,pay,send": [
+   "generate,pay.metered,send": [
     "handle_compact_request",
     "handle_embedding_request",
     "handle_edit_image_request",
