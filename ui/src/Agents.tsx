@@ -584,10 +584,28 @@ function AccessSelect<T extends string>(props: {
     </select>
   );
 }
+function ResetAccess(props: { label: string; onReset: () => unknown }) {
+  return (
+    <button
+      type="button"
+      class="icon-button access-reset"
+      aria-label={`Reset ${props.label}`}
+      title="Reset"
+      onClick={(event) => {
+        // Inside a group's summary, the click would also open or close it.
+        event.preventDefault();
+        props.onReset();
+      }}
+    >
+      <Icon name="reset" />
+    </button>
+  );
+}
 function Actions(props: {
   name: string;
   holder?: owner.Holder;
   connection: string;
+  own?: owner.Access;
   nodes: owner.AccessNode[];
 }) {
   const m = useMonitor();
@@ -602,7 +620,7 @@ function Actions(props: {
     node.key,
     ...node.children.flatMap(descendants),
   ];
-  const set = (node: owner.AccessNode, value: owner.Mode) => {
+  const set = (node: owner.AccessNode, value: owner.Mode | null) => {
     const actions: Record<string, owner.Mode | null> = Object.fromEntries(
       descendants(node).map((k) => [k, null]),
     );
@@ -656,6 +674,12 @@ function Actions(props: {
               </Show>
             </span>
             <span class="access-action-leader" aria-hidden="true" />
+            <Show when={props.own?.actions?.[node().key]}>
+              <ResetAccess
+                label={node().title}
+                onReset={() => set(node(), null)}
+              />
+            </Show>
             <AccessSelect
               kind="mode"
               label={`${node().title} permission`}
@@ -674,6 +698,7 @@ function Actions(props: {
               name={props.name}
               holder={props.holder}
               connection={props.connection}
+              own={props.own}
               nodes={node().children}
             />
           </div>
@@ -747,10 +772,15 @@ export function AgentConnectionAccess(props: {
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
     ).filter(([, rule]) => rule.connection === props.connection),
   );
-  const ownLevel = () =>
-    owner.holders(m.view()!, props.holder)[props.name]?.connections?.[
-      props.connection
-    ]?.level;
+  const setEffect = (key: string, mode: owner.Mode | null) =>
+    m.edit(
+      owner.edits.setAccess(
+        props.name,
+        props.connection,
+        { effects: { [key]: mode } },
+        props.holder,
+      ),
+    );
   const title = () => (
     <>
       <Show
@@ -798,14 +828,11 @@ export function AgentConnectionAccess(props: {
           {title()}
         </button>
         <Show when={!owner.isBuiltin(props.connection)}>
-          <Show when={ownLevel()}>
-            <button
-              type="button"
-              class="icon-button access-reset"
-              aria-label={`Reset access for ${props.title ?? props.connection}`}
-              title="Reset"
-              onClick={() =>
-                void m.edit(
+          <Show when={entry().own?.level}>
+            <ResetAccess
+              label={`access for ${props.title ?? props.connection}`}
+              onReset={() =>
+                m.edit(
                   owner.edits.setAccess(
                     props.name,
                     props.connection,
@@ -814,9 +841,7 @@ export function AgentConnectionAccess(props: {
                   ),
                 )
               }
-            >
-              <Icon name="reset" />
-            </button>
+            />
           </Show>
           <AccessSelect<owner.Level>
             kind="level"
@@ -825,7 +850,7 @@ export function AgentConnectionAccess(props: {
             options={Object.fromEntries(entry().levels)}
             disabled={entry().preset === owner.BUNKERS ? ["allow"] : []}
             onChange={(value) => {
-              if (ownLevel() !== value)
+              if (entry().own?.level !== value)
                 return m.edit(
                   owner.edits.setLevel(
                     m.view()!,
@@ -848,6 +873,49 @@ export function AgentConnectionAccess(props: {
       >
         <div>
           <Show when={open()}>
+            <Show
+              when={
+                !owner.isBuiltin(props.connection) && entry().effects.length
+              }
+            >
+              <div class="access-block">
+                <h4>Effects</h4>
+                <div class="access-actions">
+                  <For each={entry().effects.map((row) => row.key)}>
+                    {(key) => {
+                      const row = () =>
+                        entry().effects.find((r) => r.key === key)!;
+                      return (
+                        <div class="access-action">
+                          <span class="access-action-title">{row().title}</span>
+                          <span
+                            class="access-action-leader"
+                            aria-hidden="true"
+                          />
+                          <Show when={entry().own?.effects?.[key]}>
+                            <ResetAccess
+                              label={`${row().title} effect`}
+                              onReset={() => setEffect(key, null)}
+                            />
+                          </Show>
+                          <AccessSelect
+                            kind="mode"
+                            label={`${row().title} effect`}
+                            value={row().mode}
+                            title={owner.provenance(row(), props.holder)}
+                            options={owner.MODES}
+                            onChange={(mode) => {
+                              if (row().mode !== mode)
+                                return setEffect(key, mode);
+                            }}
+                          />
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            </Show>
             <Show when={!singleAction()}>
               <div class="access-block">
                 <Show when={searchable() || query()}>
@@ -862,6 +930,7 @@ export function AgentConnectionAccess(props: {
                     name={props.name}
                     holder={props.holder}
                     connection={props.connection}
+                    own={entry().own}
                     nodes={shown()}
                   />
                   <Show when={query() && !shown().length}>

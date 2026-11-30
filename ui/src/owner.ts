@@ -299,6 +299,7 @@ export type IconManifest = { [preset: string]: { src: string; dark?: string } };
 export type AccessNode = Omit<ResolvedNode, "children"> & {
   children: AccessNode[];
 };
+export type EffectRow = Setting & { key: string; title: string };
 export type Review = {
   name: string;
   state?: string;
@@ -1080,6 +1081,24 @@ export const levelsOf = (c?: Connection) =>
   );
 
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
+// Model calls carry both effects, so this key decides them apart from other payments.
+export const MODEL_USAGE = "generate+pay";
+// One row per effect the connection's operations carry, and per combined key whose effects they carry.
+function effectRows(r: Resolved): EffectRow[] {
+  const nodes = flatten(r.tree),
+    carried = new Set(nodes.flatMap((node) => node.effects ?? []));
+  const keys = Object.keys(r.effects).filter((key) =>
+    key.split("+").every((e) => carried.has(e)),
+  );
+  return keys.sort().map((key) => ({
+    key,
+    title:
+      key === MODEL_USAGE
+        ? "Model usage"
+        : key[0].toUpperCase() + key.slice(1).replaceAll("+", " and "),
+    ...r.effects[key],
+  }));
+}
 export function agentAccess(
   view: View,
   name: string,
@@ -1115,16 +1134,20 @@ export function agentAccess(
       !Object.hasOwn(named, nodes[0].key)
         ? nodes[0].children
         : nodes;
-    let actions: AccessNode[] | undefined;
+    let actions: AccessNode[] | undefined, effects: EffectRow[] | undefined;
     return {
       connection,
       preset: c.preset,
       level: r.level,
       reaches: r.reaches,
       levels: levelsOf(c),
+      own: own[connection],
       overrides: Object.keys(own[connection]?.actions ?? {}).length,
       get actions(): AccessNode[] {
         return (actions ??= ungrouped((r.tree ?? []).map(describe)));
+      },
+      get effects(): EffectRow[] {
+        return (effects ??= effectRows(r));
       },
     };
   });
