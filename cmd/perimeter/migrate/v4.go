@@ -25,7 +25,7 @@ const (
 	paidInference    = "allow_paid_inference"
 )
 
-// Level allow asked for these unless an effects table set them; it now allows every effect.
+// Level allow asked for these unless an effects table set them; now only payments ask by default.
 var legacyAsks = []string{"publish", "pay", config.EffectUnknown}
 
 // Migration keeps the policy as it was before the upgrade, so the first unlock can report what changed.
@@ -40,6 +40,7 @@ type Notice struct {
 }
 
 // An effects entry in an access block beats its level, so each block takes what its level and every table in scope made of each effect.
+// The account's table and the asks level allow made move to access.effects, which bounds every level.
 func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	var v4 struct {
 		Version int    `json:"version"`
@@ -68,13 +69,15 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var inference map[string]map[string][]string
 	paid, _ := source[paidInference].(bool)
-	if paid {
-		if inference, err = inferenceActions(presets); err != nil {
-			return nil, nil, err
-		}
+	// A model call carries generate and pay; paid inference waived its pay ask unless the account's table set pay.
+	modelPay, chosen := accountEffect(source, "pay")
+	if paid && !chosen {
+		modelPay = config.ModeAllow
 	}
+	generate, _ := accountEffect(source, "generate")
+	model := max(generate, modelPay)
+	builtIn := func(key string) config.Mode { return cmp.Or(config.AccountDefaults[key], config.ModeAllow) }
 	defaults, identities, connections := tomledit.Table(source, "default_access"), tomledit.Table(source, "identities"), tomledit.Table(source, "connections")
 	operations := map[string]map[string][][]string{}
 	for c := range connections {
@@ -97,16 +100,19 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		shared, _ := d["level"].(string)
 		open, shares := reaches(level, reachable), reaches(shared, inherited)
 		legacy := map[string]config.Mode{}
+		grantOf := func(o config.Traits) config.Mode {
+			switch {
+			case level == "" || level == "off" || level == "read" && o.Integrity:
+				return config.ModeOff
+			case level == "ask" && o.Integrity:
+				return config.ModeAsk
+			}
+			return config.ModeAllow
+		}
 		for e, o := range config.Vocabulary {
 			mode, set := legacyEffect(source, identity, connection, e)
 			beneath, under := legacyEffect(source, nil, connection, e)
-			grant := config.ModeAllow
-			switch {
-			case level == "" || level == "off" || level == "read" && o.Integrity:
-				grant = config.ModeOff
-			case level == "ask" && o.Integrity:
-				grant = config.ModeAsk
-			}
+			grant := grantOf(o)
 			legacy[e] = max(grant, mode)
 			switch {
 			case e == "session":
@@ -128,10 +134,21 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			// Modes sort from most to least permissive, so the greater is the stricter.
 			case set && (inherits || grant != config.ModeOff):
 				effects[e] = max(grant, mode)
-			// An identity that inherits takes these from default_access, which writes them.
-			case !set && !inherits && max(grant, mode) != grant:
-				effects[e] = mode
 			}
+		}
+		// Where this block's own pay or generate entry would decide a model call otherwise, it keeps what they made of it.
+		decides := func(e string) config.Mode {
+			if m, ok := effects[e].(config.Mode); ok {
+				return m
+			}
+			return max(grantOf(config.Vocabulary[e]), model)
+		}
+		was := legacy["generate"]
+		if _, set := legacyEffect(source, identity, connection, "pay"); set || modelPay != config.ModeAllow {
+			was = max(was, legacy["pay"])
+		}
+		if carriesModel(operations[connection]) && was != max(decides("generate"), decides("pay")) {
+			effects["generate+pay"] = was
 		}
 		// The identity's own entries would hide the actions of default_access, which merged with its own.
 		if inherits && (len(effects) != 0 || len(actions) != 0) {
@@ -156,8 +173,8 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		restrict := func(effects []string, mode config.Mode) config.Mode {
 			for _, e := range effects {
 				m, set := legacyEffect(source, identity, connection, e)
-				if e == "pay" && paid && !set && slices.Contains(effects, "generate") {
-					m = config.ModeAllow
+				if e == "pay" && !set && slices.Contains(effects, "generate") {
+					m = modelPay
 				}
 				mode = max(mode, m)
 			}
@@ -166,23 +183,6 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		kept := keepRestrictions(actions, ops, restrict)
 		for _, action := range slices.Sorted(maps.Keys(kept)) {
 			changes = append(changes, tomledit.Change{Path: slices.Concat(at, []string{"actions", action}), Value: string(kept[action])})
-		}
-		// Paid inference waived the pay ask that level allow made, unless an effects table set pay.
-		if _, set := legacyEffect(source, identity, connection, "pay"); !paid || inherits || level != "allow" || set {
-			return
-		}
-		preset, _ := tomledit.Table(connections, connection)["preset"].(string)
-		paidActions, shipped := inference[preset]
-		if !shipped {
-			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path(at...), Hint: "AI inference now asks here, since this preset is not built in and its model calls cannot be told apart from other payments"})
-		}
-		for _, action := range slices.Sorted(maps.Keys(paidActions)) {
-			// An owner's entry on the action or an ancestor already decides it.
-			if slices.ContainsFunc(catalog.Lineage(action), func(a string) bool { _, ok := actions[a]; return ok }) ||
-				slices.ContainsFunc(paidActions[action], func(e string) bool { return e != "pay" && legacy[e] != config.ModeAllow }) {
-				continue
-			}
-			changes = append(changes, tomledit.Change{Path: slices.Concat(at, []string{"actions", action}), Value: string(config.ModeAllow)})
 		}
 	}
 	for _, c := range slices.Sorted(maps.Keys(defaults)) {
@@ -207,6 +207,18 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		}
 	}
 	changes = append(changes, tomledit.Change{Path: []string{"effects"}, Delete: true}, tomledit.Change{Path: []string{paidInference}, Delete: true})
+	account := map[string]any{}
+	for e := range config.Vocabulary {
+		if mode, set := accountEffect(source, e); set || mode != builtIn(e) {
+			account[e] = mode
+		}
+	}
+	if model != builtIn("generate+pay") {
+		account["generate+pay"] = model
+	}
+	if len(account) != 0 {
+		changes = append(changes, tomledit.Change{Path: []string{"access", "effects"}, Value: account})
+	}
 	for _, c := range slices.Sorted(maps.Keys(connections)) {
 		changes = append(changes, tomledit.Change{Path: []string{"connections", c, "effects"}, Delete: true})
 	}
@@ -269,17 +281,27 @@ func ruleChanges(source map[string]any) []tomledit.Change {
 }
 
 // An access block with a level replaced default_access whole; the most specific effects table that set the effect won.
+// Set reports only a table more specific than the account's.
 func legacyEffect(source, identity map[string]any, connection, effect string) (config.Mode, bool) {
 	own := tomledit.Table(identity, "connections", connection)
 	scopes := []map[string]any{tomledit.Table(own, "effects")}
 	if level, _ := own["level"].(string); level == "" {
 		scopes = append(scopes, tomledit.Table(source, "default_access", connection, "effects"))
 	}
-	scopes = append(scopes, tomledit.Table(identity, "effects"), tomledit.Table(source, "connections", connection, "effects"), tomledit.Table(source, "effects"))
+	scopes = append(scopes, tomledit.Table(identity, "effects"), tomledit.Table(source, "connections", connection, "effects"))
 	for _, scope := range scopes {
 		if mode, set := scope[effect].(string); set {
 			return config.Mode(mode), true
 		}
+	}
+	mode, _ := accountEffect(source, effect)
+	return mode, false
+}
+
+// The account's effects table, or else the ask level allow made.
+func accountEffect(source map[string]any, effect string) (config.Mode, bool) {
+	if mode, set := tomledit.Table(source, "effects")[effect].(string); set {
+		return config.Mode(mode), true
 	}
 	if slices.Contains(legacyAsks, effect) {
 		return config.ModeAsk, false
@@ -287,50 +309,10 @@ func legacyEffect(source, identity map[string]any, connection, effect string) (c
 	return config.ModeAllow, false
 }
 
-// Paid model calls carry both generate and pay. An action counts only if every operation at or under it does,
-// since its access entry also covers them. Each maps to the effects those operations carry.
-func inferenceActions(presets map[string]*catalog.Preset) (map[string]map[string][]string, error) {
-	inference := map[string]map[string][]string{}
-	for name, p := range presets {
-		var definition struct {
-			HTTP struct {
-				Operations map[string]struct {
-					Action  string   `json:"action"`
-					Effects []string `json:"effects"`
-				} `json:"operations"`
-			} `json:"http"`
-		}
-		if err := json.Unmarshal(p.Source, &definition); err != nil {
-			return nil, fmt.Errorf("preset %s: %w", name, err)
-		}
-		operations := map[string][][]string{}
-		for _, op := range definition.HTTP.Operations {
-			operations[op.Action] = append(operations[op.Action], op.Effects)
-		}
-		for action, a := range p.Catalog.Actions {
-			if a.Effects != nil {
-				operations[action] = append(operations[action], a.Effects)
-			}
-		}
-		inference[name] = map[string][]string{}
-		for action := range operations {
-			var effects []string
-			paid := action != ""
-			for under, carried := range operations {
-				if !slices.Contains(catalog.Lineage(under), action) {
-					continue
-				}
-				for _, op := range carried {
-					paid = paid && slices.Contains(op, "generate") && slices.Contains(op, "pay")
-					effects = append(effects, op...)
-				}
-			}
-			if paid {
-				inference[name][action] = slices.Compact(slices.Sorted(slices.Values(effects)))
-			}
-		}
-	}
-	return inference, nil
+func carriesModel(operations map[string][][]string) bool {
+	return slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(operations))...), func(effects []string) bool {
+		return slices.Contains(effects, "generate") && slices.Contains(effects, "pay")
+	})
 }
 
 // The effects of each operation a connection can carry, by action: those its connector lists, or else one per catalog action.
