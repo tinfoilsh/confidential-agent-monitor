@@ -55,6 +55,9 @@ type Resolved struct {
 
 const accountAccess = "access"
 
+// A level asks before a payment but not a model call, unless the account sets its own.
+var AccountDefaults = map[string]Mode{"pay": ModeAsk, "generate+pay": ModeAllow}
+
 // The first part may already be a path, so it is not quoted.
 func tomlPath(path string, keys ...string) string { return path + "." + tomledit.Path(keys...) }
 
@@ -90,7 +93,7 @@ type block struct {
 }
 
 // An effects key decides the effects it names for a request that carries all of them.
-func (b block) cover(lineage []string, effect string, effects []string) (Setting, bool) {
+func (b block) cover(lineage []string, effect string, effects []string, limit block) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
@@ -117,12 +120,20 @@ func (b block) cover(lineage []string, effect string, effects []string) (Setting
 		return slices.MinFunc(settings, compareSettings), true
 	}
 	m, ok := levelMode(b.access.Level, effect)
+	s := Setting{m, tomlPath(b.path, "level")}
+	if ok {
+		// A level grants no more than the account's effects allow.
+		if l, limited := limit.cover(nil, effect, effects, block{}); limited && modeRank[l.Mode] < modeRank[m] {
+			s = l
+		}
+	}
 	// Only an operation has a lineage; a level never opens a session, which follows reach.
-	return Setting{m, tomlPath(b.path, "level")}, ok && (len(lineage) != 0 || effect != "session")
+	return s, ok && (len(lineage) != 0 || effect != "session")
 }
 
 type tiers struct {
 	blocks  [][]block
+	account block
 	actions map[string]Setting
 	joined  map[string]Setting
 	unset   string
@@ -144,7 +155,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 		for _, tier := range t.blocks {
 			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e, effects); ok && (!covered || compareSettings(m, s) > 0) {
+				if m, ok := b.cover(lineage, e, effects, t.account); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -179,7 +190,9 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 
 // Reachability looks at every effect but session, so session can follow it.
 func (c *Config) tiersFor(identity string, groups []string, connection string) tiers {
-	t := tiers{unset: c.accessPath(identity, connection)}
+	effects := maps.Clone(AccountDefaults)
+	maps.Copy(effects, c.Access.Effects)
+	t := tiers{unset: c.accessPath(identity, connection), account: block{accountAccess, Access{Effects: effects}}}
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}
@@ -194,14 +207,11 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 	if a, ok := c.DefaultAccess[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("default_access", connection), a}})
 	}
-	if connection != PerimeterConnection {
-		t.blocks = append(t.blocks, []block{{accountAccess, c.Access}})
-	}
 	for e := range Vocabulary {
 		t.reaches = t.reaches || e != "session" && t.modes(nil, []string{e})[e].Mode != ModeOff
 	}
 	t.joined = map[string]Setting{}
-	for _, b := range slices.Concat(t.blocks...) {
+	for _, b := range append(slices.Concat(t.blocks...), t.account) {
 		for key := range b.access.Effects {
 			if set := strings.Split(key, "+"); len(set) > 1 {
 				t.joined[key] = strictest(t.modes(nil, set))
@@ -218,17 +228,13 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 
 func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 	actions := map[string]Setting{}
-	for _, tier := range t.blocks {
-		for _, b := range tier {
-			for a := range b.access.Actions {
-				switch op := c.ResolveAction(connection, a); {
-				case op != nil:
-					actions[a] = strictest(t.modes(catalog.Lineage(a), op.Effects))
-				// The account block names actions of every connection, so only those that resolve here are this one's.
-				case b.path != accountAccess:
-					actions[a] = strictest(t.modes(catalog.Lineage(a), nil))
-				}
+	for _, b := range slices.Concat(t.blocks...) {
+		for a := range b.access.Actions {
+			var effects []string
+			if op := c.ResolveAction(connection, a); op != nil {
+				effects = op.Effects
 			}
+			actions[a] = strictest(t.modes(catalog.Lineage(a), effects))
 		}
 	}
 	return actions

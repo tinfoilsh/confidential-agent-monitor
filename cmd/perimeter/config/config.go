@@ -193,6 +193,9 @@ func Load(text string, presets PresetLoader, operations OperationLister) (*Confi
 }
 
 func (c *Config) validate(operations OperationLister) error {
+	if c.Access.Level != "" || c.Access.Actions != nil {
+		return fmt.Errorf("%s takes effects only", accountAccess)
+	}
 	if err := validateBlock(accountAccess, c.Access); err != nil {
 		return err
 	}

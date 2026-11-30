@@ -23,7 +23,6 @@ const view: owner.View = {
   status: {},
   config: {
     data: { onboarding: { completed: true } },
-    access: { effects: { pay: "ask" } },
     connections: {
       "tinfoil-websearch": {
         preset: "tinfoil_websearch",

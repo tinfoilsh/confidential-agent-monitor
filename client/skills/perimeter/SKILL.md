@@ -88,12 +88,13 @@ endpoint or propose a connection that covers it, such as `custom_api`.
    [{"path": ["identities", "my-bunker", "connections", "github", "level"], "value": "ask"}]
    ```
 
-   Levels are `off`, `read`, `ask` and `allow`. Access resolves from the
-   account's `access` through `default_access` and your groups to your own
-   block, the most specific setting winning; the `perimeter` connection skips
-   the account block. An `effects` key may join effects with `+`, such as
-   `generate+pay`: it decides those effects for an operation that carries all
-   of them, and beats a key naming fewer. The account block, groups and group membership belong to the owner. Setup for a new connection
+   Levels are `off`, `read`, `ask` and `allow`. Access resolves through
+   `default_access` and your groups to your own block, the most specific setting
+   winning. An `effects` key may join effects with `+`, such as `generate+pay`:
+   it decides those effects for an operation that carries all of them, and beats
+   a key naming fewer. A level grants no more than the owner's account
+   `access.effects` allow, which by default ask before payments other than model
+   calls. The account, groups and group membership belong to the owner. Setup for a new connection
    goes under `["connections", NAME]` with the fields its catalog entry lists.
    A deletion uses `"delete": true` instead of `value`.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or

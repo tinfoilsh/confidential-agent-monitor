@@ -349,7 +349,8 @@ const PAY_DEFAULTS: Record<owner.Mode, string> = {
 // Account-wide rules that apply to every bunker and connection.
 function GlobalPermissions() {
   const m = useMonitor();
-  const pay = () => m.view()!.config.access?.effects?.pay;
+  // The Perimeter asks before payments unless the account says otherwise.
+  const pay = () => m.view()!.config.access?.effects?.pay ?? "ask";
   return (
     <div class="settings">
       <section class="settings-section resource-list">
@@ -360,9 +361,7 @@ function GlobalPermissions() {
           <span>
             <span class="setting-title">Payments ask by default</span>
             <small>
-              {pay()
-                ? `Where no connection, group or bunker sets its own access, ${PAY_DEFAULTS[pay()!]}`
-                : "Payments follow the rest of your access settings."}
+              {`Where an access level decides, ${PAY_DEFAULTS[pay()]} Model calls follow the access level.`}
             </small>
           </span>
           <input
@@ -373,7 +372,7 @@ function GlobalPermissions() {
               void m.edit(
                 owner.edits.setEffect(
                   "pay",
-                  e.currentTarget.checked ? "ask" : undefined,
+                  e.currentTarget.checked ? undefined : "allow",
                 ),
               )
             }
