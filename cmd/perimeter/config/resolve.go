@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -56,7 +55,7 @@ type Resolved struct {
 const accountAccess = "access"
 
 // A level asks before a payment but not a model call, unless the account sets its own.
-var AccountDefaults = map[string]Mode{"pay": ModeAsk, "generate+pay": ModeAllow}
+var AccountDefaults = map[string]Mode{"pay": ModeAsk, "pay.metered": ModeAllow}
 
 // The first part may already be a path, so it is not quoted.
 func tomlPath(path string, keys ...string) string { return path + "." + tomledit.Path(keys...) }
@@ -92,38 +91,23 @@ type block struct {
 	access Access
 }
 
-// An effects key decides the effects it names for a request that carries all of them.
-func (b block) cover(lineage []string, effect string, effects []string, limit block) (Setting, bool) {
+// The most specific key decides: an action before an effect, and pay.metered before pay.
+func (b block) cover(lineage []string, effect string, limit block) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
 		}
 	}
-	within := func(set, of []string) bool {
-		return !slices.ContainsFunc(set, func(e string) bool { return !slices.Contains(of, e) })
-	}
-	var keys [][]string
-	for key := range b.access.Effects {
-		if set := strings.Split(key, "+"); slices.Contains(set, effect) && within(set, effects) {
-			keys = append(keys, set)
+	for _, e := range catalog.Lineage(effect) {
+		if m, ok := b.access.Effects[e]; ok {
+			return Setting{m, tomlPath(b.path, "effects", e)}, true
 		}
-	}
-	var settings []Setting
-	for _, set := range keys {
-		// A key that another matching key contains is less specific; among the rest the strictest decides.
-		if !slices.ContainsFunc(keys, func(o []string) bool { return len(o) > len(set) && within(set, o) }) {
-			key := strings.Join(set, "+")
-			settings = append(settings, Setting{b.access.Effects[key], tomlPath(b.path, "effects", key)})
-		}
-	}
-	if settings != nil {
-		return slices.MinFunc(settings, compareSettings), true
 	}
 	m, ok := levelMode(b.access.Level, effect)
 	s := Setting{m, tomlPath(b.path, "level")}
 	if ok {
 		// A level grants no more than the account's effects allow.
-		if l, limited := limit.cover(nil, effect, effects, block{}); limited && modeRank[l.Mode] < modeRank[m] {
+		if l, limited := limit.cover(nil, effect, block{}); limited && modeRank[l.Mode] < modeRank[m] {
 			s = l
 		}
 	}
@@ -135,7 +119,6 @@ type tiers struct {
 	blocks  [][]block
 	account block
 	actions map[string]Setting
-	joined  map[string]Setting
 	unset   string
 	reaches bool
 }
@@ -155,7 +138,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 		for _, tier := range t.blocks {
 			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e, effects, t.account); ok && (!covered || compareSettings(m, s) > 0) {
+				if m, ok := b.cover(lineage, e, t.account); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -210,15 +193,6 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 	for e := range Vocabulary {
 		t.reaches = t.reaches || e != "session" && t.modes(nil, []string{e})[e].Mode != ModeOff
 	}
-	t.joined = map[string]Setting{}
-	for _, b := range append(slices.Concat(t.blocks...), t.account) {
-		for key := range b.access.Effects {
-			if set := strings.Split(key, "+"); len(set) > 1 {
-				t.joined[key] = strictest(t.modes(nil, set))
-				t.reaches = t.reaches || t.joined[key].Mode != ModeOff
-			}
-		}
-	}
 	t.actions = c.actionSettings(t, connection)
 	for _, s := range t.actions {
 		t.reaches = t.reaches || s.Mode != ModeOff
@@ -246,7 +220,6 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
-	maps.Copy(r.Effects, t.joined)
 	return r
 }
 

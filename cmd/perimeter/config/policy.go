@@ -53,6 +53,8 @@ var Vocabulary = map[string]Traits{
 	"publish":  {Integrity: true, Confidentiality: DataDelivered},
 	// An unrecognized request may do anything, but nothing shows where its data goes.
 	EffectUnknown: {Integrity: true, Confidentiality: DataService},
+	// A model call pays for its usage, which a key can decide apart from other payments.
+	"pay.metered": {Integrity: true, Confidentiality: DataStored},
 }
 
 const (

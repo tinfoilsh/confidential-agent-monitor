@@ -89,10 +89,10 @@
   "http": {
     "origins": {"origin":["https://integrate.api.nvidia.com"]},
     "operations": {
-      "ai.inference": {"action":"general.generate","body":"any","effects":["generate","pay","send"],"method":"POST","origin":"https://ai.api.nvidia.com","path":"/v1/{route*}","scope":{"route":{"at":"route","from":"path"}}},
-      "createChatCompletion": {"action":"chat.completions.generate","body":"json","effects":["generate","pay","send"],"method":"POST","origin":"{origin}","path":"/v1/chat/completions","scope":{"request":{"at":"","from":"body","type":"object"}}},
-      "createCompletion": {"action":"completions.generate","body":"json","effects":["generate","pay","send"],"method":"POST","origin":"{origin}","path":"/v1/completions","scope":{"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
-      "createEmbedding": {"action":"embeddings.generate","body":"json","effects":["generate","pay","send"],"method":"POST","origin":"{origin}","path":"/v1/embeddings","scope":{"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
+      "ai.inference": {"action":"general.generate","body":"any","effects":["generate","pay.metered","send"],"method":"POST","origin":"https://ai.api.nvidia.com","path":"/v1/{route*}","scope":{"route":{"at":"route","from":"path"}}},
+      "createChatCompletion": {"action":"chat.completions.generate","body":"json","effects":["generate","pay.metered","send"],"method":"POST","origin":"{origin}","path":"/v1/chat/completions","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createCompletion": {"action":"completions.generate","body":"json","effects":["generate","pay.metered","send"],"method":"POST","origin":"{origin}","path":"/v1/completions","scope":{"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
+      "createEmbedding": {"action":"embeddings.generate","body":"json","effects":["generate","pay.metered","send"],"method":"POST","origin":"{origin}","path":"/v1/embeddings","scope":{"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
       "listChatCompletions": {"action":"chat.completions.read","effects":["read"],"method":"GET","origin":"{origin}","params":["model","metadata","after","limit","order"],"path":"/v1/chat/completions","scope":{"query":{"at":"","from":"query","type":"object"}}},
       "listModels": {"action":"models.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/models","scope":{}}
     }

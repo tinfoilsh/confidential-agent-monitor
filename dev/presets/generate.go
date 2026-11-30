@@ -515,7 +515,7 @@ func normalizeProvider(name string, o specOp) specOp {
 	}
 	if name == "anthropic" {
 		if o.Path == "/v1/messages" || o.Path == "/v1/complete" || o.Path == "/v1/messages/batches" && o.Method == "POST" {
-			o.Effects = []string{"generate", "pay", "send"}
+			o.Effects = []string{"generate", "pay.metered", "send"}
 		}
 		if o.Path == "/v1/messages/count_tokens" {
 			o.Effects = []string{"send"}
@@ -524,7 +524,7 @@ func normalizeProvider(name string, o specOp) specOp {
 	if name == "superlinked" {
 		o.Path = strings.Replace(o.Path, "{model}", "{model*}", 1)
 		if slices.Contains(o.Tags, "inference") {
-			o.Effects = []string{"generate", "pay", "send"}
+			o.Effects = []string{"generate", "pay.metered", "send"}
 		}
 		if o.Method != "GET" && (strings.HasPrefix(o.Path, "/v1/config") || strings.HasPrefix(o.Path, "/v1/pools")) {
 			o.Effects = []string{"admin"}
@@ -552,11 +552,11 @@ func normalizeProvider(name string, o specOp) specOp {
 		case "sendChatCompletionRequest", "createResponses", "createMessages", "createEmbeddings", "createRerank",
 			"createImages", "createVideos", "createAudioSpeech", "createAudioTranscriptions", "createBatches",
 			"createSystemone", "createApiAlphaDecisions":
-			o.Effects = []string{"generate", "pay", "send"}
+			o.Effects = []string{"generate", "pay.metered", "send"}
 		case "createPresetsChatCompletions", "createPresetsMessages", "createPresetsResponses":
 			o.Effects = []string{"write"}
 		case "createInternChatCompletion", "invokeIntern":
-			o.Effects = []string{"execute", "generate", "pay", "send"}
+			o.Effects = []string{"execute", "generate", "pay.metered", "send"}
 		case "createIntern", "provisionIntern":
 			o.Effects = []string{"admin", "execute", "pay"}
 		case "updateIntern", "suspendIntern":
@@ -570,7 +570,7 @@ func normalizeProvider(name string, o specOp) specOp {
 		case "storeVaultSecret", "storeInternVaultSecret", "createBYOKKey", "updateBYOKKey":
 			o.Effects = []string{"admin", "send", "share"}
 		case "validatePrivateEndpoint":
-			o.Effects = []string{"admin", "generate", "pay", "send"}
+			o.Effects = []string{"admin", "generate", "pay.metered", "send"}
 		}
 	}
 	return o

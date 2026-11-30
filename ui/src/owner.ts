@@ -1081,21 +1081,17 @@ export const levelsOf = (c?: Connection) =>
   );
 
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
-// Model calls carry both effects, so this key decides them apart from other payments.
-export const MODEL_USAGE = "generate+pay";
-// One row per effect the connection's operations carry, and per combined key whose effects they carry.
+// Model calls pay for their usage, so this effect decides them apart from other payments.
+export const MODEL_USAGE = "pay.metered";
+// One row per effect the connection's operations carry.
 function effectRows(r: Resolved): EffectRow[] {
   const nodes = flatten(r.tree),
     carried = new Set(nodes.flatMap((node) => node.effects ?? []));
-  const keys = Object.keys(r.effects).filter((key) =>
-    key.split("+").every((e) => carried.has(e)),
-  );
+  const keys = Object.keys(r.effects).filter((key) => carried.has(key));
   return keys.sort().map((key) => ({
     key,
     title:
-      key === MODEL_USAGE
-        ? "Model usage"
-        : key[0].toUpperCase() + key.slice(1).replaceAll("+", " and "),
+      key === MODEL_USAGE ? "Model usage" : key[0].toUpperCase() + key.slice(1),
     ...r.effects[key],
   }));
 }

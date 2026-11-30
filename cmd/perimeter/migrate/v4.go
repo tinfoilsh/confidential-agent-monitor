@@ -130,6 +130,8 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 				if admit != mode || operate != max(grant, mode) {
 					effects[e] = mode
 				}
+			// A sub-effect takes its parent's entry, and a model call's is settled below.
+			case strings.Contains(e, "."):
 			case inherits && under && mode == beneath:
 			// Modes sort from most to least permissive, so the greater is the stricter.
 			case set && (inherits || grant != config.ModeOff):
@@ -137,18 +139,18 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			}
 		}
 		// Where this block's own pay or generate entry would decide a model call otherwise, it keeps what they made of it.
-		decides := func(e string) config.Mode {
+		decides := func(e string, limit config.Mode) config.Mode {
 			if m, ok := effects[e].(config.Mode); ok {
 				return m
 			}
-			return max(grantOf(config.Vocabulary[e]), model)
+			return max(grantOf(config.Vocabulary[e]), limit)
 		}
 		was := legacy["generate"]
 		if _, set := legacyEffect(source, identity, connection, "pay"); set || modelPay != config.ModeAllow {
 			was = max(was, legacy["pay"])
 		}
-		if carriesModel(operations[connection]) && was != max(decides("generate"), decides("pay")) {
-			effects["generate+pay"] = was
+		if carriesModel(operations[connection]) && was != max(decides("generate", generate), decides("pay", model)) {
+			effects["pay.metered"] = was
 		}
 		// The identity's own entries would hide the actions of default_access, which merged with its own.
 		if inherits && (len(effects) != 0 || len(actions) != 0) {
@@ -173,7 +175,7 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		restrict := func(effects []string, mode config.Mode) config.Mode {
 			for _, e := range effects {
 				m, set := legacyEffect(source, identity, connection, e)
-				if e == "pay" && !set && slices.Contains(effects, "generate") {
+				if e == "pay.metered" && !set {
 					m = modelPay
 				}
 				mode = max(mode, m)
@@ -213,8 +215,8 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			account[e] = mode
 		}
 	}
-	if model != builtIn("generate+pay") {
-		account["generate+pay"] = model
+	if model != builtIn("pay.metered") {
+		account["pay.metered"] = model
 	}
 	if len(account) != 0 {
 		changes = append(changes, tomledit.Change{Path: []string{"access", "effects"}, Value: account})
@@ -281,8 +283,9 @@ func ruleChanges(source map[string]any) []tomledit.Change {
 }
 
 // An access block with a level replaced default_access whole; the most specific effects table that set the effect won.
-// Set reports only a table more specific than the account's.
+// Set reports only a table more specific than the account's. A legacy table named whole effects only.
 func legacyEffect(source, identity map[string]any, connection, effect string) (config.Mode, bool) {
+	effect, _, _ = strings.Cut(effect, ".")
 	own := tomledit.Table(identity, "connections", connection)
 	scopes := []map[string]any{tomledit.Table(own, "effects")}
 	if level, _ := own["level"].(string); level == "" {
@@ -311,7 +314,7 @@ func accountEffect(source map[string]any, effect string) (config.Mode, bool) {
 
 func carriesModel(operations map[string][][]string) bool {
 	return slices.ContainsFunc(slices.Concat(slices.Collect(maps.Values(operations))...), func(effects []string) bool {
-		return slices.Contains(effects, "generate") && slices.Contains(effects, "pay")
+		return slices.Contains(effects, "pay.metered")
 	})
 }
 

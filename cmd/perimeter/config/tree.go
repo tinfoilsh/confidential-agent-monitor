@@ -42,11 +42,14 @@ func (c *Config) tree(connection string, t tiers) []ResolvedNode {
 		return nil
 	}
 	titles := c.titles(connection)
-	sets := map[string][][]string{}
+	effects := map[string]map[string]bool{}
 	add := func(key string, list []string) {
 		for _, a := range catalog.Lineage(key) {
-			if !slices.ContainsFunc(sets[a], func(s []string) bool { return slices.Equal(s, list) }) {
-				sets[a] = append(sets[a], list)
+			if effects[a] == nil {
+				effects[a] = map[string]bool{}
+			}
+			for _, e := range list {
+				effects[a][e] = true
 			}
 		}
 	}
@@ -56,13 +59,13 @@ func (c *Config) tree(connection string, t tiers) []ResolvedNode {
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
 	}
-	for _, key := range slices.Collect(maps.Keys(sets)) {
+	for _, key := range slices.Collect(maps.Keys(effects)) {
 		if op := preset.Catalog.Resolve("", key, nil); op != nil {
 			add(key, op.Effects)
 		}
 	}
 	children := map[string][]string{}
-	for key := range sets {
+	for key := range effects {
 		parent := ""
 		if i := strings.LastIndexByte(key, '.'); i >= 0 {
 			parent = key[:i]
@@ -77,18 +80,8 @@ func (c *Config) tree(connection string, t tiers) []ResolvedNode {
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			n := ResolvedNode{Key: key, Title: cmp.Or(title, key), Children: build(key)}
-			// Each operation is decided by the effects it carries together, so a node shows the strictest of them.
-			var outcomes []Setting
-			for _, set := range sets[key] {
-				n.Effects = append(n.Effects, set...)
-				// A node without effects is decided as unknown only when nothing beneath it has any.
-				if len(set) != 0 || len(sets[key]) == 1 {
-					outcomes = append(outcomes, strictest(t.modes(catalog.Lineage(key), set)))
-				}
-			}
-			n.Effects = slices.Compact(slices.Sorted(slices.Values(n.Effects)))
-			n.Setting = slices.MinFunc(outcomes, compareSettings)
+			n := ResolvedNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Children: build(key)}
+			n.Setting = strictest(t.modes(catalog.Lineage(key), n.Effects))
 			nodes = append(nodes, n)
 		}
 		return nodes
