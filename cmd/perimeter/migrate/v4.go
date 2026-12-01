@@ -75,10 +75,10 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		modelPay = config.ModeAllow
 	}
 	defaults, identities, connections := tomledit.Table(source, "default_access"), tomledit.Table(source, "identities"), tomledit.Table(source, "connections")
-	operations := map[string]map[string][][]string{}
+	operations, unlisted := map[string]map[string][][]string{}, map[string]func(string) [][]string{}
 	for c := range connections {
-		if ops, err := connectionOperations(presets, c, tomledit.Table(connections, c)); err == nil {
-			operations[c] = ops
+		if ops, more, err := connectionOperations(presets, c, tomledit.Table(connections, c)); err == nil {
+			operations[c], unlisted[c] = ops, more
 		}
 	}
 	reaches := func(level string, actions map[string]any) bool {
@@ -158,16 +158,18 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		} else if block["effects"] != nil {
 			changes = append(changes, tomledit.Change{Path: slices.Concat(at, []string{"effects"}), Delete: true})
 		}
-		ops := map[string][][]string{}
+		ops, guessed := map[string][][]string{}, []string{}
 		maps.Copy(ops, operations[connection])
 		for action := range actions {
-			// An entry above no listed operation may decide one listed later, such as a tool of an unpinned MCP server.
-			if !slices.ContainsFunc(slices.Collect(maps.Keys(operations[connection])), func(a string) bool { return slices.Contains(catalog.Lineage(a), action) }) {
-				ops[action] = [][]string{slices.DeleteFunc(slices.Collect(maps.Keys(config.Vocabulary)), func(e string) bool { return e == config.EffectUnknown })}
+			more := [][]string{slices.DeleteFunc(slices.Collect(maps.Keys(config.Vocabulary)), func(e string) bool { return e == config.EffectUnknown })}
+			switch {
+			case unlisted[connection] != nil:
+				more = unlisted[connection](action)
+			// An entry above no listed operation may decide one listed later.
+			case slices.ContainsFunc(slices.Collect(maps.Keys(operations[connection])), func(a string) bool { return slices.Contains(catalog.Lineage(a), action) }):
+				continue
 			}
-		}
-		if len(ops) != len(operations[connection]) {
-			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path(slices.Concat(at, []string{"actions"})...), Hint: "each action no listed operation falls under keeps the strictest mode any effect had"})
+			ops[action], guessed = slices.Concat(ops[action], more), append(guessed, action)
 		}
 		restrict := func(effects []string, mode config.Mode) config.Mode {
 			for _, e := range effects {
@@ -180,6 +182,9 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			return mode
 		}
 		kept := keepRestrictions(actions, ops, restrict)
+		if slices.ContainsFunc(guessed, func(a string) bool { _, tightened := kept[a]; return tightened }) {
+			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path(slices.Concat(at, []string{"actions"})...), Hint: "each action whose operations are not all listed keeps the strictest mode any effect they may carry had"})
+		}
 		for _, action := range slices.Sorted(maps.Keys(kept)) {
 			changes = append(changes, tomledit.Change{Path: slices.Concat(at, []string{"actions", action}), Value: string(kept[action])})
 		}
@@ -310,32 +315,40 @@ func carriesModel(operations map[string][][]string) bool {
 }
 
 // The effects of each operation a connection can carry, by action: those its connector lists, or else one per catalog action.
-func connectionOperations(presets map[string]*catalog.Preset, name string, table map[string]any) (map[string][][]string, error) {
+// Where it lists none, unlisted gives what an operation under an action may carry: what the catalog resolves and what its connector adds.
+func connectionOperations(presets map[string]*catalog.Preset, name string, table map[string]any) (map[string][][]string, func(action string) [][]string, error) {
 	table = maps.Clone(table)
 	delete(table, "effects")
 	conn, err := facts.JSON[config.Connection](table)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	spec, err := (&config.Config{Connections: map[string]config.Connection{name: conn}, Presets: presets}).Spec(name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	listed, err := connections.Operations(spec)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	actions := presets[conn.Preset].Catalog
 	ops := map[string][][]string{}
 	for _, o := range listed {
 		ops[o.Operation.Action] = append(ops[o.Operation.Action], actions.Resolve("", o.Operation.Action, o.Operation.Effects).Effects)
 	}
-	if listed == nil {
-		for action := range actions.Actions {
-			ops[action] = append(ops[action], actions.Resolve("", action, nil).Effects)
-		}
+	if listed != nil {
+		return ops, nil, nil
 	}
-	return ops, nil
+	for action := range actions.Actions {
+		ops[action] = append(ops[action], actions.Resolve("", action, nil).Effects)
+	}
+	return ops, func(action string) [][]string {
+		more := connections.UnlistedEffects(spec, action)
+		if op := actions.Resolve("", action, nil); op != nil {
+			more = append(more, op.Effects)
+		}
+		return more
+	}, nil
 }
 
 // An action entry used to leave each effect's own setting in force, but now decides every effect beneath it.

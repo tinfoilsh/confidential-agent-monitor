@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -20,7 +21,10 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
 )
 
-const basicUser = "user"
+const (
+	basicUser = "user"
+	useAction = "use"
+)
 
 var (
 	errURL             = errors.New("MCP requires an http:// or https:// server URL")
@@ -247,7 +251,7 @@ func toolHints(t *sdk.Tool) (readOnly, destructive bool) {
 
 // A tool sits under read or use by its read-only hint; a destructive one deletes unless the catalog states its action's effects.
 func toolOperation(tool string, readOnly, destructive bool, actions map[string]catalogAction) *facts.Operation {
-	op := &facts.Operation{Action: "use." + tool}
+	op := &facts.Operation{Action: useAction + "." + tool}
 	if readOnly {
 		op.Action = "read." + tool
 	}
@@ -255,6 +259,14 @@ func toolOperation(tool string, readOnly, destructive bool, actions map[string]c
 		op.Effects = destructiveEffects
 	}
 	return op
+}
+
+// A destructive tool an unpinned server offers under use deletes unless the catalog states its action's effects.
+func UnlistedEffects(action string) [][]string {
+	if action == useAction || strings.HasPrefix(action, useAction+".") {
+		return [][]string{destructiveEffects}
+	}
+	return nil
 }
 
 // A pinned server lists its tools; an unpinned one may offer any tool.

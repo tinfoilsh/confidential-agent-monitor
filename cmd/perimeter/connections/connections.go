@@ -121,6 +121,15 @@ func Operations(spec config.ConnectionSpec) (map[string]facts.Observation, error
 	return nil, nil
 }
 
+// UnlistedEffects are what an operation its connector does not list may carry under action, beyond what the catalog resolves.
+func UnlistedEffects(spec config.ConnectionSpec, action string) [][]string {
+	switch spec.Protocol {
+	case "mcp", "tinfoil-mcp":
+		return mcp.UnlistedEffects(action)
+	}
+	return nil
+}
+
 func Parse(spec config.ConnectionSpec) (*Setup, error) {
 	parse := parsers[spec.Protocol]
 	if parse == nil {
