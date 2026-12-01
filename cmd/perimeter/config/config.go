@@ -10,7 +10,6 @@ import (
 	"reflect"
 	"slices"
 
-	jsonpatch "github.com/evanphx/json-patch/v5"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -299,16 +298,16 @@ func (c *Config) Spec(name string) (ConnectionSpec, error) {
 	if preset.Catalog.Connection == nil {
 		setup = []byte(`{}`)
 	}
-	if connection.Setup != nil {
-		patch, _ := json.Marshal(connection.Setup)
-		var err error
-		if setup, err = jsonpatch.MergePatch(setup, patch); err != nil {
-			return ConnectionSpec{}, err
-		}
-	}
 	var protocols map[string]any
 	if err := facts.DecodeNumbers(setup, &protocols); err != nil {
 		return ConnectionSpec{}, err
+	}
+	if connection.Setup != nil {
+		patch, err := facts.JSON[map[string]any](connection.Setup)
+		if err != nil {
+			return ConnectionSpec{}, err
+		}
+		mergePatch(protocols, patch)
 	}
 	if len(protocols) != 1 {
 		return ConnectionSpec{}, fmt.Errorf("connection %s must have one kind", name)
@@ -322,6 +321,26 @@ func (c *Config) Spec(name string) (ConnectionSpec, error) {
 	options.Private = nil
 	spec.Options, _ = json.Marshal(options)
 	return spec, nil
+}
+
+// RFC 7396: a null removes a member and anything but an object replaces its target whole, so arrays keep their nulls.
+func mergePatch(target, patch any) any {
+	p, ok := patch.(map[string]any)
+	if !ok {
+		return patch
+	}
+	t, ok := target.(map[string]any)
+	if !ok {
+		t = map[string]any{}
+	}
+	for k, v := range p {
+		if v == nil {
+			delete(t, k)
+		} else {
+			t[k] = mergePatch(t[k], v)
+		}
+	}
+	return t
 }
 
 func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLoader, operations OperationLister) (edited string, rebuild func(connection string) bool, renamed map[string]string, err error) {
