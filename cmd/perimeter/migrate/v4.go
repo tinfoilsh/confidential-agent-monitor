@@ -201,8 +201,14 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			}
 		}
 		changes = append(changes, tomledit.Change{Path: []string{"identities", name, "effects"}, Delete: true}, tomledit.Change{Path: []string{"identities", name, "routes"}, Delete: true})
-		if groups, _ := identity["groups"].([]any); identity["routes"] == true && !slices.Contains(groups, any(config.DeviceGroup)) {
-			changes = append(changes, tomledit.Change{Path: []string{"identities", name, "groups"}, Value: append(groups, config.DeviceGroup)})
+		// Only routes made a device; a group of that name granted nothing.
+		groups, _ := identity["groups"].([]any)
+		if routes := identity["routes"] == true; routes != slices.Contains(groups, any(config.DeviceGroup)) {
+			groups = slices.DeleteFunc(slices.Clone(groups), func(g any) bool { return g == config.DeviceGroup })
+			if routes {
+				groups = append(groups, config.DeviceGroup)
+			}
+			changes = append(changes, tomledit.Change{Path: []string{"identities", name, "groups"}, Value: groups})
 		}
 	}
 	changes = append(changes, tomledit.Change{Path: []string{"effects"}, Delete: true}, tomledit.Change{Path: []string{paidInference}, Delete: true})
