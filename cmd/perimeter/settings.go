@@ -322,8 +322,9 @@ func reviewed(revision *uint64) func(held) error {
 }
 
 type policyDiff struct {
-	SourceDiff    string `json:"source_diff"`
-	EffectiveDiff string `json:"effective_diff"`
+	SourceDiff    string   `json:"source_diff"`
+	EffectiveDiff string   `json:"effective_diff"`
+	Warnings      []string `json:"warnings,omitempty"`
 }
 
 func sourceDiff(a, b string) string {
@@ -369,7 +370,7 @@ func (s *state) previewPolicy(ctx context.Context, base format.Document, before 
 	if err != nil {
 		return nil, err
 	}
-	return &policyDiff{SourceDiff: sourceDiff(base.Policy, source), EffectiveDiff: sourceDiff(beforeText, afterText)}, nil
+	return &policyDiff{SourceDiff: sourceDiff(base.Policy, source), EffectiveDiff: sourceDiff(beforeText, afterText), Warnings: plan.next.policy.Warnings}, nil
 }
 
 func guardedDialer(allowed []netip.Prefix, network string) *net.Dialer {

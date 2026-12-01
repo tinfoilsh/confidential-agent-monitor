@@ -405,13 +405,14 @@ type ownerView struct {
 	CatalogID   string                         `json:"catalog_id"`
 	Presets     map[string]config.CatalogEntry `json:"presets,omitempty"`
 	Initialized bool                           `json:"initialized"`
+	Warnings    []string                       `json:"warnings,omitempty"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
 	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
-		CatalogID: st.catalogID, Presets: st.catalog}
+		CatalogID: st.catalogID, Presets: st.catalog, Warnings: st.policy.Warnings}
 	if r.URL.Query().Get("catalog") == st.catalogID {
 		v.Presets = nil
 	}
