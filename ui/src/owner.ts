@@ -453,6 +453,8 @@ export function encodeOwnerKey(input: string): string {
   return btoa(String.fromCharCode(...bytes));
 }
 
+export const UPGRADE_REQUIRED = 426;
+
 export class OwnerError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -591,8 +593,8 @@ export function ownerApi(
     // An older Perimeter sends no resolved access, which every page reads.
     if (view?.config && !("resolved" in view.config))
       throw new OwnerError(
-        "This Perimeter is older than this console. Update the Perimeter to manage it here.",
-        426,
+        "This Perimeter is older than this console.",
+        UPGRADE_REQUIRED,
       );
     if (view?.catalog_id) {
       if (view.presets)
