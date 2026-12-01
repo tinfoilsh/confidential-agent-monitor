@@ -476,14 +476,7 @@ func (s held) listing(p facts.Principal) any {
 }
 
 func (s held) agentPolicy(p facts.Principal) (any, error) {
-	st := s.settings.Load()
-	var visible map[string]any
-	var err error
-	if st.wouldAllow(p, s.label(p.Name), perimeterCall(config.PolicyRead, nil)) != nil {
-		visible, err = st.Config.OwnerView()
-	} else {
-		visible, err = st.Config.AgentView(p)
-	}
+	visible, err := s.settings.Load().Config.AgentView(p)
 	if err != nil {
 		return nil, err
 	}
