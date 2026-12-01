@@ -114,7 +114,7 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			case e == "session":
 				// Beneath an identity, default_access answers an admission with its session entry, and an operation too when the identity has no level.
 				admit, operate := config.ModeAllow, grant
-				if identity != nil && shares && under && beneath != config.ModeAllow {
+				if identity != nil && shares && beneath != config.ModeAllow {
 					admit = beneath
 					if inherits {
 						operate = beneath
