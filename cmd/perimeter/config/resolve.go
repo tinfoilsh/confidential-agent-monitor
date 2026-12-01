@@ -52,11 +52,6 @@ type Resolved struct {
 	Tree    []ResolvedNode     `json:"tree,omitempty"`
 }
 
-const accountAccess = "access"
-
-// A level asks before a payment but not a model call, unless the account sets its own.
-var AccountDefaults = map[string]Mode{"pay": ModeAsk, "pay.metered": ModeAllow}
-
 // The first part may already be a path, so it is not quoted.
 func tomlPath(path string, keys ...string) string { return path + "." + tomledit.Path(keys...) }
 
@@ -92,7 +87,7 @@ type block struct {
 }
 
 // The most specific key decides: an action before an effect, and pay.metered before pay.
-func (b block) cover(lineage []string, effect string, limit block) (Setting, bool) {
+func (b block) cover(lineage []string, effect string) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
@@ -104,20 +99,12 @@ func (b block) cover(lineage []string, effect string, limit block) (Setting, boo
 		}
 	}
 	m, ok := levelMode(b.access.Level, effect)
-	s := Setting{m, tomlPath(b.path, "level")}
-	if ok {
-		// A level grants no more than the account's effects allow.
-		if l, limited := limit.cover(nil, effect, block{}); limited && modeRank[l.Mode] < modeRank[m] {
-			s = l
-		}
-	}
 	// Only an operation has a lineage; a level never opens a session, which follows reach.
-	return s, ok && (len(lineage) != 0 || effect != "session")
+	return Setting{m, tomlPath(b.path, "level")}, ok && (len(lineage) != 0 || effect != "session")
 }
 
 type tiers struct {
 	blocks  [][]block
-	account block
 	actions map[string]Setting
 	unset   string
 	reaches bool
@@ -138,7 +125,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 		for _, tier := range t.blocks {
 			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e, t.account); ok && (!covered || compareSettings(m, s) > 0) {
+				if m, ok := b.cover(lineage, e); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -173,9 +160,7 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 
 // Reachability looks at every effect but session, so session can follow it.
 func (c *Config) tiersFor(identity string, groups []string, connection string) tiers {
-	effects := maps.Clone(AccountDefaults)
-	maps.Copy(effects, c.Access.Effects)
-	t := tiers{unset: c.accessPath(identity, connection), account: block{accountAccess, Access{Effects: effects}}}
+	t := tiers{unset: c.accessPath(identity, connection)}
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}

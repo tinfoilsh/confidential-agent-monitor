@@ -146,7 +146,6 @@ export type View = {
   host_id: string;
   ca: string;
   config: {
-    access?: Access;
     default_access?: Record<string, Access>;
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
@@ -2022,12 +2021,6 @@ export const edits = {
     on
       ? { path: ["connections", name, "match_only"], value: true }
       : { path: ["connections", name, "match_only"], delete: true },
-  ],
-  setEffect: (effect: string, mode?: Mode): Change[] => [
-    {
-      path: ["access", "effects", effect],
-      ...(mode ? { value: mode } : { delete: true }),
-    },
   ],
   // Access to the Perimeter itself stays the identity's own.
   copySettings: (view: View, from: string, name: string): Change[] => {

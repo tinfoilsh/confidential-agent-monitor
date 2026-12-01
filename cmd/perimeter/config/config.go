@@ -97,7 +97,6 @@ type Lattices struct {
 }
 
 type Config struct {
-	Access            Access                `json:"access,omitzero"`
 	DefaultAccess     map[string]Access     `json:"default_access,omitempty"`
 	Groups            map[string]Group      `json:"groups,omitempty"`
 	Lattices          Lattices              `json:"lattices"`
@@ -183,12 +182,6 @@ func Load(text string, presets PresetLoader, operations OperationLister) (*Confi
 }
 
 func (c *Config) validate(operations OperationLister) error {
-	if c.Access.Level != "" || c.Access.Actions != nil {
-		return fmt.Errorf("%s takes effects only", accountAccess)
-	}
-	if err := validateBlock(accountAccess, c.Access); err != nil {
-		return err
-	}
 	if _, listed := c.Presets[PerimeterConnection]; listed {
 		return fmt.Errorf("preset %s is the Perimeter's own; a catalog cannot list one of that name", PerimeterConnection)
 	}

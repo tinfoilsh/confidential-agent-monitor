@@ -25,7 +25,7 @@ const (
 	paidInference    = "allow_paid_inference"
 )
 
-// Level allow asked for these unless an effects table set them; now only payments ask by default.
+// Level allow asked for these unless an effects table set them.
 var legacyAsks = []string{"publish", "pay", config.EffectUnknown}
 
 // Migration keeps the policy as it was before the upgrade, so the first unlock can report what changed.
@@ -40,7 +40,6 @@ type Notice struct {
 }
 
 // An effects entry in an access block beats its level, so each block takes what its level and every table in scope made of each effect.
-// The account's table and the asks level allow made move to access.effects, which bounds every level.
 func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	var v4 struct {
 		Version int    `json:"version"`
@@ -75,9 +74,6 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	if paid && !chosen {
 		modelPay = config.ModeAllow
 	}
-	generate, _ := accountEffect(source, "generate")
-	model := max(generate, modelPay)
-	builtIn := func(key string) config.Mode { return cmp.Or(config.AccountDefaults[key], config.ModeAllow) }
 	defaults, identities, connections := tomledit.Table(source, "default_access"), tomledit.Table(source, "identities"), tomledit.Table(source, "connections")
 	operations := map[string]map[string][][]string{}
 	for c := range connections {
@@ -134,22 +130,20 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			case strings.Contains(e, "."):
 			case inherits && under && mode == beneath:
 			// Modes sort from most to least permissive, so the greater is the stricter.
-			case set && (inherits || grant != config.ModeOff):
+			// An inheriting block gets the account table's entries from default_access.
+			case set && (inherits || grant != config.ModeOff), !inherits && max(grant, mode) != grant:
 				effects[e] = max(grant, mode)
 			}
 		}
 		// Where this block's own pay or generate entry would decide a model call otherwise, it keeps what they made of it.
-		decides := func(e string, limit config.Mode) config.Mode {
-			if m, ok := effects[e].(config.Mode); ok {
-				return m
-			}
-			return max(grantOf(config.Vocabulary[e]), limit)
-		}
 		was := legacy["generate"]
 		if _, set := legacyEffect(source, identity, connection, "pay"); set || modelPay != config.ModeAllow {
 			was = max(was, legacy["pay"])
 		}
-		if carriesModel(operations[connection]) && was != max(decides("generate", generate), decides("pay", model)) {
+		// An inheriting block without its own pay or generate entry decides a model call as default_access does.
+		_, ownPay := effects["pay"]
+		_, ownGenerate := effects["generate"]
+		if carriesModel(operations[connection]) && (!inherits || ownPay || ownGenerate) && was != max(legacy["generate"], legacy["pay"]) {
 			effects["pay.metered"] = was
 		}
 		// The identity's own entries would hide the actions of default_access, which merged with its own.
@@ -212,18 +206,6 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		}
 	}
 	changes = append(changes, tomledit.Change{Path: []string{"effects"}, Delete: true}, tomledit.Change{Path: []string{paidInference}, Delete: true})
-	account := map[string]any{}
-	for e := range config.Vocabulary {
-		if mode, set := accountEffect(source, e); set || mode != builtIn(e) {
-			account[e] = mode
-		}
-	}
-	if model != builtIn("pay.metered") {
-		account["pay.metered"] = model
-	}
-	if len(account) != 0 {
-		changes = append(changes, tomledit.Change{Path: []string{"access", "effects"}, Value: account})
-	}
 	for _, c := range slices.Sorted(maps.Keys(connections)) {
 		changes = append(changes, tomledit.Change{Path: []string{"connections", c, "effects"}, Delete: true})
 	}

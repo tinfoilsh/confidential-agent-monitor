@@ -91,9 +91,7 @@ endpoint or propose a connection that covers it, such as `custom_api`.
    Levels are `off`, `read`, `ask` and `allow`. Access resolves through
    `default_access` and your groups to your own block, the most specific setting
    winning. Effects nest like actions: a model call carries `pay.metered`, which
-   a `pay.metered` key decides ahead of a `pay` key. A level grants no more than the owner's account
-   `access.effects` allow, which by default ask before payments other than model
-   calls. The account, groups and group membership belong to the owner. Setup for a new connection
+   a `pay.metered` key decides ahead of a `pay` key. Groups and group membership belong to the owner. Setup for a new connection
    goes under `["connections", NAME]` with the fields its catalog entry lists.
    A deletion uses `"delete": true` instead of `value`.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or

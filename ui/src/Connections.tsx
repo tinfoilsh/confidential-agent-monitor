@@ -341,44 +341,11 @@ function MyConnections(props: { expanded?: string }) {
     </>
   );
 }
-const PAY_DEFAULTS: Record<owner.Mode, string> = {
-  ask: "a payment asks you first.",
-  allow: "payments go through without asking.",
-  off: "payments are refused.",
-};
 // Account-wide rules that apply to every bunker and connection.
 function GlobalPermissions() {
   const m = useMonitor();
-  // The Perimeter asks before payments unless the account says otherwise.
-  const pay = () => m.view()!.config.access?.effects?.pay ?? "ask";
   return (
     <div class="settings">
-      <section class="settings-section resource-list">
-        <div class="resource-heading">
-          <h2>Payments</h2>
-        </div>
-        <label class="settings-card setting-toggle">
-          <span>
-            <span class="setting-title">Payments ask by default</span>
-            <small>
-              {`Where an access level decides, ${PAY_DEFAULTS[pay()]} Model calls follow the access level.`}
-            </small>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={pay() === "ask"}
-            onChange={(e) =>
-              void m.edit(
-                owner.edits.setEffect(
-                  "pay",
-                  e.currentTarget.checked ? undefined : "allow",
-                ),
-              )
-            }
-          />
-        </label>
-      </section>
       <section class="settings-section settings-danger resource-list">
         <div class="resource-heading">
           <h2>Dangerous</h2>
