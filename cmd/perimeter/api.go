@@ -225,6 +225,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
 	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite), s.finishSignIn))
+	mux.Handle("POST /connections/{connection}/sign-out", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.signOut))
 	mux.Handle("/connections/{connection}/{control...}", s.requireUnlocked(func(w http.ResponseWriter, r *http.Request) {
 		// The owner's use of a connection's controls is not audited.
 		if owner {
@@ -510,6 +511,25 @@ func (s *state) startSignIn(r *http.Request, req signInInput) (any, error) {
 		return map[string]any{"url": sign.URL, "state": sign.State, "user_code": sign.UserCode, "expires": sign.Expires}, nil
 	}
 	return map[string]string{"url": sign.URL}, nil
+}
+
+type signOutInput struct {
+	Name string `json:"name"`
+}
+
+// The grant is cleared only once its issuer revoked it or offers no way to, so a failed revocation leaves it to try again.
+func (s *state) signOut(r *http.Request, req signOutInput) (any, error) {
+	raw, save, err := s.signInCredential(r.PathValue("connection"), req.Name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), credentialTimeout)
+	defer cancel()
+	revoked, err := credential.Revoke(ctx, s.settings.Load().guardedClient(), raw)
+	if err == nil {
+		err = save(ctx, nil)
+	}
+	return map[string]bool{"revoked": revoked}, err
 }
 
 func (s *state) finishSignIn(r *http.Request, req credential.SignInResult) (any, error) {
