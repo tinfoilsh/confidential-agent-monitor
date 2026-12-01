@@ -38,12 +38,17 @@ export type ResolvedNode = Setting & {
   effects: string[];
   children?: ResolvedNode[];
 };
+export type ActionNode = Omit<ResolvedNode, keyof Setting | "children"> & {
+  children?: ActionNode[];
+};
 export type Resolved = {
   reaches: boolean;
   level: Level;
   effects: Record<string, Setting>;
   actions?: Record<string, Setting>;
   tree?: ResolvedNode[];
+  settings?: Setting[];
+  nodes?: number[];
 };
 export type Requirement = { id: string; message: string };
 export type Decision =
@@ -157,6 +162,7 @@ export type View = {
     catalogs?: Record<string, string> | null;
     resolved: Record<string, Record<string, Resolved>>;
     resolved_groups?: Record<string, Record<string, Resolved>>;
+    action_trees?: Record<string, ActionNode[] | null>;
     stale?: Record<string, Record<string, string>>;
   };
   labels: Record<string, Label>;
@@ -824,10 +830,23 @@ const ROUTES_PUBLISH = "routes.publish";
 const DEVICE = "device";
 const flatten = (nodes: ResolvedNode[] = []): ResolvedNode[] =>
   nodes.flatMap((node) => [node, ...flatten(node.children)]);
+// A connection's action tree comes once, with each holder's settings by index, depth first; an older Perimeter sends whole trees.
+function resolvedTree(view: View, connection: string, r?: Resolved) {
+  if (r?.tree || !r?.settings || !r.nodes) return r?.tree ?? [];
+  const { settings, nodes } = r;
+  let at = 0;
+  const settle = (tree: ActionNode[] = []): ResolvedNode[] =>
+    tree.map(({ children, ...node }) => ({
+      ...node,
+      ...settings[nodes[at++]],
+      children: settle(children),
+    }));
+  return settle(view.config.action_trees?.[connection] ?? []);
+}
 export const publishesRoutes = (view: View, name: string) =>
-  flatten(view.config.resolved[name]?.[PERIMETER]?.tree).some(
-    (node) => node.key === ROUTES_PUBLISH && node.mode === "allow",
-  );
+  flatten(
+    resolvedTree(view, PERIMETER, view.config.resolved[name]?.[PERIMETER]),
+  ).some((node) => node.key === ROUTES_PUBLISH && node.mode === "allow");
 export const groupNames = (view: View) =>
   Object.keys(view.config.groups ?? {})
     .filter((group) => group !== DEVICE)
@@ -1054,9 +1073,13 @@ export function decisions(
 const titlesOf = (view: View, connection: string) =>
   Object.fromEntries(
     flatten(
-      Object.values(view.config.resolved).find(
-        (access) => access[connection],
-      )?.[connection]?.tree,
+      resolvedTree(
+        view,
+        connection,
+        Object.values(view.config.resolved).find(
+          (access) => access[connection],
+        )?.[connection],
+      ),
     ).map((node) => [node.key, node.title]),
   );
 export function ruleTitle(view: View, r: Rule) {
@@ -1085,8 +1108,8 @@ const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
 // Model calls pay for their usage, so this effect decides them apart from other payments.
 export const MODEL_USAGE = "pay.metered";
 // One row per effect the connection's operations carry.
-function effectRows(r: Resolved): EffectRow[] {
-  const nodes = flatten(r.tree),
+function effectRows(r: Resolved, tree: ResolvedNode[]): EffectRow[] {
+  const nodes = flatten(tree),
     carried = new Set(nodes.flatMap((node) => node.effects ?? []));
   const keys = Object.keys(r.effects).filter((key) => carried.has(key));
   return keys.sort().map((key) => ({
@@ -1131,7 +1154,10 @@ export function agentAccess(
       !Object.hasOwn(named, nodes[0].key)
         ? nodes[0].children
         : nodes;
-    let actions: AccessNode[] | undefined, effects: EffectRow[] | undefined;
+    let actions: AccessNode[] | undefined,
+      effects: EffectRow[] | undefined,
+      tree: ResolvedNode[] | undefined;
+    const actionTree = () => (tree ??= resolvedTree(view, connection, r));
     return {
       connection,
       preset: c.preset,
@@ -1141,10 +1167,10 @@ export function agentAccess(
       own: own[connection],
       overrides: Object.keys(own[connection]?.actions ?? {}).length,
       get actions(): AccessNode[] {
-        return (actions ??= ungrouped((r.tree ?? []).map(describe)));
+        return (actions ??= ungrouped(actionTree().map(describe)));
       },
       get effects(): EffectRow[] {
-        return (effects ??= effectRows(r));
+        return (effects ??= effectRows(r, actionTree()));
       },
     };
   });

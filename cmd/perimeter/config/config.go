@@ -372,6 +372,13 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	return edited, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
 }
 
+// Every holder of a connection shares its action tree, so the owner view sends the tree once and each holder's settings by index.
+type ownerResolved struct {
+	Resolved
+	Settings []Setting `json:"settings,omitempty"`
+	Nodes    []int     `json:"nodes,omitempty"`
+}
+
 func (c *Config) OwnerView() (map[string]any, error) {
 	v := *c
 	v.Connections = map[string]Connection{PerimeterConnection: builtinConnection}
@@ -385,22 +392,32 @@ func (c *Config) OwnerView() (map[string]any, error) {
 	}
 	v.Groups = map[string]Group{DeviceGroup: builtinGroup}
 	maps.Copy(v.Groups, c.Groups)
-	resolved := map[string]map[string]Resolved{}
+	trees := map[string][]ActionNode{}
+	for _, connection := range c.connectionNames() {
+		trees[connection] = c.actionTree(connection)
+	}
+	owned := func(identity string, groups []string, connection string) ownerResolved {
+		r, t := c.resolve(identity, groups, connection)
+		o := ownerResolved{Resolved: r}
+		o.Settings, o.Nodes = t.indexed(trees[connection])
+		return o
+	}
+	resolved := map[string]map[string]ownerResolved{}
 	for name, id := range c.Identities {
-		resolved[name] = map[string]Resolved{}
+		resolved[name] = map[string]ownerResolved{}
 		for _, connection := range c.connectionNames() {
-			resolved[name][connection] = c.Resolve(name, id.Groups, connection)
+			resolved[name][connection] = owned(name, id.Groups, connection)
 		}
 	}
-	resolvedGroups := map[string]map[string]Resolved{}
+	resolvedGroups := map[string]map[string]ownerResolved{}
 	for name := range c.Groups {
-		resolvedGroups[name] = map[string]Resolved{}
+		resolvedGroups[name] = map[string]ownerResolved{}
 		for _, connection := range c.connectionNames() {
 			// What a member with no access of its own gets.
-			resolvedGroups[name][connection] = c.Resolve("", []string{name}, connection)
+			resolvedGroups[name][connection] = owned("", []string{name}, connection)
 		}
 	}
-	view := map[string]any{"resolved": resolved, "resolved_groups": resolvedGroups}
+	view := map[string]any{"resolved": resolved, "resolved_groups": resolvedGroups, "action_trees": trees}
 	if stale := c.staleRules(); len(stale) != 0 {
 		view["stale"] = stale
 	}
