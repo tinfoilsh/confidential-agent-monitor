@@ -1,0 +1,154 @@
+{
+  "catalog": {
+    "actions": {
+      "artifacts": {
+        "title": "Artifacts"
+      },
+      "artifacts.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete artifacts"
+      },
+      "artifacts.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Deploy artifacts"
+      },
+      "artifacts.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Download and look up artifacts"
+      },
+      "deployments": {
+        "title": "Deployments"
+      },
+      "deployments.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Drop deployments"
+      },
+      "deployments.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish to Maven Central"
+      },
+      "deployments.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Check and download deployments"
+      },
+      "deployments.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Upload deployments for review"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "repo1.maven.org",
+          "dl.google.com",
+          "maven.google.com",
+          "plugins.gradle.org",
+          "plugins-artifacts.gradle.org",
+          "search.maven.org",
+          "central.sonatype.com"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://repo.maven.apache.org/maven2",
+            "value": "token"
+          },
+          {
+            "header": "Authorization",
+            "origin": "https://central.sonatype.com",
+            "prefix": "Bearer ",
+            "value": "central_token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://repo.maven.apache.org/maven2",
+        "hint": "Any Maven repository, such as https://acme.jfrog.io/artifactory/maven, https://nexus.example.com/repository/maven-releases, https://maven.pkg.github.com/OWNER/REPO or https://DOMAIN-ACCOUNT.d.codeartifact.REGION.amazonaws.com/maven/REPO. repo1.maven.org, Google's Maven repository and the Gradle Plugin Portal are always covered.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to deploy or to use a private repository. Clients send it as the Basic authentication password.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to publish to Maven Central with the Central Publisher API: the Base64 encoding of your Portal user token as username:password.",
+        "key": "central_token",
+        "label": "Central Portal token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Maven",
+  "http": {
+    "operations": {
+      "artifact.delete": {"action":"artifacts.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "artifact.deploy": {"action":"artifacts.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "artifact.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "artifact.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "browseDeployment": {"action":"deployments.read","body":"json","effects":["read"],"method":"POST","origin":"https://central.sonatype.com","path":"/api/v1/publisher/deployments/files","scope":{"deploymentIds":{"at":"/deploymentIds","from":"body","optional":true,"type":"array"},"page":{"at":"/page","from":"body","optional":true,"type":"number"},"request":{"at":"","from":"body","type":"object"}}},
+      "checkComponentPublished": {"action":"deployments.read","effects":["read"],"method":"GET","origin":"https://central.sonatype.com","params":["namespace","name","version"],"path":"/api/v1/publisher/published","scope":{"name":{"at":"name","from":"query"},"namespace":{"at":"namespace","from":"query"},"version":{"at":"version","from":"query"}}},
+      "downloadDeploymentFile": {"action":"deployments.read","effects":["read"],"method":"GET","origin":"https://central.sonatype.com","path":"/api/v1/publisher/deployment/{deploymentId}/download/{relativePath*}","scope":{"deploymentId":{"at":"deploymentId","from":"path"},"relativePath":{"at":"relativePath","from":"path"}}},
+      "downloadDeploymentFiles": {"action":"deployments.read","effects":["read"],"method":"GET","origin":"https://central.sonatype.com","path":"/api/v1/publisher/deployments/download/{relativePath*}","scope":{"relativePath":{"at":"relativePath","from":"path"}}},
+      "dropDeployment": {"action":"deployments.delete","effects":["delete"],"method":"DELETE","origin":"https://central.sonatype.com","path":"/api/v1/publisher/deployment/{deploymentId}","scope":{"deploymentId":{"at":"deploymentId","from":"path"}}},
+      "getDeploymentStatus": {"action":"deployments.read","effects":["read"],"method":"POST","origin":"https://central.sonatype.com","params":["id"],"path":"/api/v1/publisher/status","scope":{"id":{"at":"id","from":"query"}}},
+      "google.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://dl.google.com","path":"/dl/android/maven2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "google.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"https://dl.google.com","path":"/dl/android/maven2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "google.redirect.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://maven.google.com","path":"/{path*}","path_patterns":{"path":"([^w/][^/]*|w|w[^e/][^/]*|we|we[^b/][^/]*|web[^/]+)(/.*)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "google.redirect.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"https://maven.google.com","path":"/{path*}","path_patterns":{"path":"([^w/][^/]*|w|w[^e/][^/]*|we|we[^b/][^/]*|web[^/]+)(/.*)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "listDeployments": {"action":"deployments.read","effects":["read"],"method":"GET","origin":"https://central.sonatype.com","params":["namespace","deploymentName","deploymentState","page","size","sortField","sortDirection"],"path":"/api/v1/publisher/deployments","scope":{"deploymentName":{"at":"deploymentName","from":"query","optional":true},"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "plugin_portal.artifact.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://plugins-artifacts.gradle.org","path":"/{path*}","path_patterns":{"path":"[^/]+/[^/]+/[^/]+/[0-9a-f]{64}/[^/]+"},"scope":{"path":{"at":"path","from":"path"}}},
+      "plugin_portal.artifact.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"https://plugins-artifacts.gradle.org","path":"/{path*}","path_patterns":{"path":"[^/]+/[^/]+/[^/]+/[0-9a-f]{64}/[^/]+"},"scope":{"path":{"at":"path","from":"path"}}},
+      "plugin_portal.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://plugins.gradle.org","path":"/m2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "plugin_portal.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"https://plugins.gradle.org","path":"/m2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "publishDeployment": {"action":"deployments.publish","effects":["publish"],"method":"POST","origin":"https://central.sonatype.com","path":"/api/v1/publisher/deployment/{deploymentId}","scope":{"deploymentId":{"at":"deploymentId","from":"path"}}},
+      "repo1.get": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://repo1.maven.org","path":"/maven2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "repo1.head": {"action":"artifacts.read","effects":["read"],"method":"HEAD","origin":"https://repo1.maven.org","path":"/maven2/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "search.remotecontent": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://search.maven.org","params":["filepath"],"path":"/remotecontent","scope":{"filepath":{"at":"filepath","from":"query"}}},
+      "search.select": {"action":"artifacts.read","effects":["read"],"method":"GET","origin":"https://search.maven.org","params":["q","core","rows","start","wt"],"path":"/solrsearch/select","scope":{"query":{"at":"","from":"query","type":"object"}}},
+      "uploadDeploymentBundle": {"action":"deployments.write","body":"any","effects":["write"],"method":"POST","origin":"https://central.sonatype.com","params":["name"],"path":"/api/v1/publisher/upload","query":{"publishingType":null},"scope":{"name":{"at":"name","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "uploadDeploymentBundle.automatic": {"action":"deployments.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://central.sonatype.com","params":["name"],"path":"/api/v1/publisher/upload","query":{"publishingType":"AUTOMATIC"},"scope":{"name":{"at":"name","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "uploadDeploymentBundle.user_managed": {"action":"deployments.write","body":"any","effects":["write"],"method":"POST","origin":"https://central.sonatype.com","params":["name"],"path":"/api/v1/publisher/upload","query":{"publishingType":"USER_MANAGED"},"scope":{"name":{"at":"name","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}}
+    }
+  }
+}

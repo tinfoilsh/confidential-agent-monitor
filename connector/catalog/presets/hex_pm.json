@@ -1,0 +1,359 @@
+{
+  "catalog": {
+    "actions": {
+      "account": {
+        "title": "Account"
+      },
+      "account.read": {
+        "title": "Read"
+      },
+      "keys": {
+        "title": "Keys"
+      },
+      "keys.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Create and revoke keys"
+      },
+      "keys.read": {
+        "title": "Read"
+      },
+      "oauth": {
+        "title": "Oauth"
+      },
+      "oauth.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Sign in and revoke tokens"
+      },
+      "orgs": {
+        "title": "Organizations"
+      },
+      "orgs.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Change organization settings"
+      },
+      "orgs.audit_logs": {
+        "title": "Audit logs"
+      },
+      "orgs.audit_logs.read": {
+        "title": "Read"
+      },
+      "orgs.keys": {
+        "title": "Keys"
+      },
+      "orgs.keys.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Create and revoke organization keys"
+      },
+      "orgs.keys.read": {
+        "title": "Read"
+      },
+      "orgs.members": {
+        "title": "Members"
+      },
+      "orgs.members.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Invite and remove members"
+      },
+      "orgs.members.read": {
+        "title": "Read"
+      },
+      "orgs.read": {
+        "title": "Read"
+      },
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete releases"
+      },
+      "packages.docs": {
+        "title": "Docs"
+      },
+      "packages.docs.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete documentation"
+      },
+      "packages.docs.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish documentation"
+      },
+      "packages.docs.read": {
+        "title": "Read"
+      },
+      "packages.owners": {
+        "title": "Owners"
+      },
+      "packages.owners.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Add and remove owners"
+      },
+      "packages.owners.read": {
+        "title": "Read"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Download and look up packages"
+      },
+      "packages.retire": {
+        "title": "Retire"
+      },
+      "packages.retire.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Retire and unretire releases"
+      },
+      "repos": {
+        "title": "Repositories"
+      },
+      "repos.packages": {
+        "title": "Packages"
+      },
+      "repos.packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete releases"
+      },
+      "repos.packages.docs": {
+        "title": "Docs"
+      },
+      "repos.packages.docs.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete documentation"
+      },
+      "repos.packages.docs.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish documentation"
+      },
+      "repos.packages.docs.read": {
+        "title": "Read"
+      },
+      "repos.packages.owners": {
+        "title": "Owners"
+      },
+      "repos.packages.owners.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Add and remove owners"
+      },
+      "repos.packages.owners.read": {
+        "title": "Read"
+      },
+      "repos.packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish packages"
+      },
+      "repos.packages.read": {
+        "title": "Read"
+      },
+      "repos.packages.retire": {
+        "title": "Retire"
+      },
+      "repos.packages.retire.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Retire and unretire releases"
+      },
+      "repos.read": {
+        "title": "Read"
+      },
+      "short_urls": {
+        "title": "Short urls"
+      },
+      "short_urls.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Create short links"
+      },
+      "users": {
+        "title": "Users"
+      },
+      "users.read": {
+        "title": "Read"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "hex.pm",
+          "repo.hex.pm",
+          "builds.hex.pm"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://hex.pm",
+            "value": "token"
+          },
+          {
+            "header": "Authorization",
+            "origin": "https://hex.pm",
+            "prefix": "Bearer ",
+            "value": "token"
+          },
+          {
+            "header": "Authorization",
+            "origin": "https://repo.hex.pm",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "credential": true,
+        "hint": "Needed only to publish, manage packages or read an organization's private packages. Create one with mix hex.user key generate.",
+        "key": "token",
+        "label": "API key",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Hex.pm",
+  "http": {
+    "operations": {
+      "addPackageOwner": {"action":"packages.owners.admin","effects":["admin","share"],"method":"PUT","origin":"https://hex.pm","path":"/api/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"username":{"at":"username","from":"path"}}},
+      "addPackageOwner.json.4347498b3e2a": {"action":"packages.owners.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"https://hex.pm","path":"/api/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"},"username":{"at":"username","from":"path"}}},
+      "addPackageOwnerInRepository": {"action":"repos.packages.owners.admin","effects":["admin","share"],"method":"PUT","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"username":{"at":"username","from":"path"}}},
+      "addPackageOwnerInRepository.json.190179fc705d": {"action":"repos.packages.owners.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"request":{"at":"","from":"body","type":"object"},"username":{"at":"username","from":"path"}}},
+      "builds.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://builds.hex.pm","path":"/builds/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "builds.installs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://builds.hex.pm","path":"/installs/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "createDeviceAuthorization": {"action":"oauth.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/device_authorization","scope":{"client_id":{"at":"/client_id","from":"body"},"name":{"at":"/name","from":"body","optional":true},"request":{"at":"","from":"body","type":"object"}}},
+      "createDeviceAuthorization.form.5622df58051f": {"action":"oauth.admin","body":"form","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/device_authorization","scope":{"client_id":{"at":"client_id","from":"form"},"name":{"at":"name","from":"form","optional":true},"request":{"at":"","from":"form","type":"object"}}},
+      "createKey": {"action":"keys.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/keys","scope":{"name":{"at":"/name","from":"body"},"request":{"at":"","from":"body","type":"object"}}},
+      "createKeyInOrganization": {"action":"orgs.keys.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/orgs/{organization}/keys","scope":{"name":{"at":"/name","from":"body"},"organization":{"at":"organization","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "createRelease": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","params":["replace","owner"],"path":"/api/packages/{name}/releases","scope":{"name":{"at":"name","from":"path"},"owner":{"at":"owner","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "createReleaseInRepository": {"action":"repos.packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","params":["replace","owner"],"path":"/api/repos/{repository}/packages/{name}/releases","scope":{"name":{"at":"name","from":"path"},"owner":{"at":"owner","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"repository":{"at":"repository","from":"path"}}},
+      "createSSOAuthorization": {"action":"oauth.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/organization_authorization","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createSSOAuthorization.form.8c75e1cbbfa2": {"action":"oauth.admin","body":"form","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/organization_authorization","scope":{"request":{"at":"","from":"form","type":"object"}}},
+      "createShortURL": {"action":"short_urls.write","body":"json","effects":["write"],"method":"POST","origin":"https://hex.pm","path":"/api/short_url","scope":{"request":{"at":"","from":"body","type":"object"},"url":{"at":"/url","from":"body"}}},
+      "createToken": {"action":"oauth.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/token","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createToken.form.f13ac6ca4aad": {"action":"oauth.admin","body":"form","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/token","scope":{"request":{"at":"","from":"form","type":"object"}}},
+      "deleteRelease": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "deleteReleaseDocs": {"action":"packages.docs.delete","effects":["delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "deleteReleaseDocsInRepository": {"action":"repos.packages.docs.delete","effects":["delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "deleteReleaseInRepository": {"action":"repos.packages.delete","effects":["delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getCurrentUser": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/users/me","scope":{}},
+      "getIndex": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api","scope":{}},
+      "getKey": {"action":"keys.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/keys/{name}","scope":{"name":{"at":"name","from":"path"}}},
+      "getKeyInOrganization": {"action":"orgs.keys.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs/{organization}/keys/{name}","scope":{"name":{"at":"name","from":"path"},"organization":{"at":"organization","from":"path"}}},
+      "getOIDCAudience": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/oidc/audience","scope":{}},
+      "getOrganization": {"action":"orgs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs/{organization}","scope":{"organization":{"at":"organization","from":"path"}}},
+      "getOrganizationMember": {"action":"orgs.members.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs/{organization}/members/{name}","scope":{"name":{"at":"name","from":"path"},"organization":{"at":"organization","from":"path"}}},
+      "getPackage": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}","scope":{"name":{"at":"name","from":"path"}}},
+      "getPackageInRepository": {"action":"repos.packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"}}},
+      "getPackageOwner": {"action":"packages.owners.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"username":{"at":"username","from":"path"}}},
+      "getPackageOwnerInRepository": {"action":"repos.packages.owners.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"username":{"at":"username","from":"path"}}},
+      "getRelease": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["downloads","downloads_after","downloads_before"],"path":"/api/packages/{name}/releases/{version}","scope":{"name":{"at":"name","from":"path"},"query":{"at":"","from":"query","type":"object"},"version":{"at":"version","from":"path"}}},
+      "getReleaseDocs": {"action":"packages.docs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getReleaseDocsInRepository": {"action":"repos.packages.docs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getReleaseInRepository": {"action":"repos.packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["downloads","downloads_after","downloads_before"],"path":"/api/repos/{repository}/packages/{name}/releases/{version}","scope":{"name":{"at":"name","from":"path"},"query":{"at":"","from":"query","type":"object"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getRepository": {"action":"repos.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}","scope":{"repository":{"at":"repository","from":"path"}}},
+      "getStagedDocs": {"action":"packages.docs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/docs/staged","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getStagedDocsInRepository": {"action":"repos.packages.docs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/docs/staged","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getStagedRelease": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/staged","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getStagedReleaseInRepository": {"action":"repos.packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/staged","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getUser": {"action":"users.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/users/{name}","path_patterns":{"name":"[^m].*|m(?:|[^e].*|e.+)"},"scope":{"name":{"at":"name","from":"path"}}},
+      "inviteOrganizationMember": {"action":"orgs.members.admin","body":"json","effects":["admin","share"],"method":"POST","origin":"https://hex.pm","path":"/api/orgs/{organization}/members","scope":{"name":{"at":"/name","from":"body"},"organization":{"at":"organization","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "listCurrentUserAuditLogs": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["page"],"path":"/api/users/me/audit-logs","scope":{"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "listKeys": {"action":"keys.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/keys","scope":{}},
+      "listKeysInOrganization": {"action":"orgs.keys.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs/{organization}/keys","scope":{"organization":{"at":"organization","from":"path"}}},
+      "listOrganizationAuditLogs": {"action":"orgs.audit_logs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["page"],"path":"/api/orgs/{organization}/audit-logs","scope":{"organization":{"at":"organization","from":"path"},"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "listOrganizationMembers": {"action":"orgs.members.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs/{organization}/members","scope":{"organization":{"at":"organization","from":"path"}}},
+      "listOrganizations": {"action":"orgs.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/orgs","scope":{}},
+      "listPackageAuditLogs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["page"],"path":"/api/packages/{name}/audit-logs","scope":{"name":{"at":"name","from":"path"},"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "listPackageAuditLogsInRepository": {"action":"repos.packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["page"],"path":"/api/repos/{repository}/packages/{name}/audit-logs","scope":{"name":{"at":"name","from":"path"},"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"repository":{"at":"repository","from":"path"}}},
+      "listPackageOwners": {"action":"packages.owners.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/packages/{name}/owners","scope":{"name":{"at":"name","from":"path"}}},
+      "listPackageOwnersInRepository": {"action":"repos.packages.owners.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/owners","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"}}},
+      "listPackages": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["sort","search","per_page","page"],"path":"/api/packages","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "listPackagesInRepository": {"action":"repos.packages.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["sort","search","per_page","page"],"path":"/api/repos/{repository}/packages","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"repository":{"at":"repository","from":"path"}}},
+      "listRepositories": {"action":"repos.read","effects":["read"],"method":"GET","origin":"https://hex.pm","path":"/api/repos","scope":{}},
+      "publishRelease": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","params":["replace","owner"],"path":"/api/publish","scope":{"owner":{"at":"owner","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "publishReleaseDocs": {"action":"packages.docs.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "publishReleaseDocsInRepository": {"action":"repos.packages.docs.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/docs","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "publishReleaseInRepository": {"action":"repos.packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://hex.pm","params":["replace","owner"],"path":"/api/repos/{repository}/publish","scope":{"owner":{"at":"owner","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"repository":{"at":"repository","from":"path"}}},
+      "registry.docs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/docs/{file}","path_patterns":{"file":".+\\.tar\\.gz"},"scope":{"file":{"at":"file","from":"path"}}},
+      "registry.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/{file}","path_patterns":{"file":"names|versions|public_key"},"scope":{}},
+      "registry.installs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/installs/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "registry.package": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/packages/{name}","scope":{"name":{"at":"name","from":"path"}}},
+      "registry.tarball": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/tarballs/{file}","path_patterns":{"file":".+\\.tar"},"scope":{"file":{"at":"file","from":"path"}}},
+      "removeOrganizationMember": {"action":"orgs.members.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/orgs/{organization}/members/{name}","scope":{"name":{"at":"name","from":"path"},"organization":{"at":"organization","from":"path"}}},
+      "removePackageOwner": {"action":"packages.owners.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"username":{"at":"username","from":"path"}}},
+      "removePackageOwnerInRepository": {"action":"repos.packages.owners.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/owners/{username}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"username":{"at":"username","from":"path"}}},
+      "repos.registry.docs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/repos/{repository}/docs/{file}","path_patterns":{"file":".+\\.tar\\.gz"},"scope":{"file":{"at":"file","from":"path"},"repository":{"at":"repository","from":"path"}}},
+      "repos.registry.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/repos/{repository}/{file}","path_patterns":{"file":"names|versions|public_key"},"scope":{"repository":{"at":"repository","from":"path"}}},
+      "repos.registry.package": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/repos/{repository}/packages/{name}","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"}}},
+      "repos.registry.tarball": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://repo.hex.pm","path":"/repos/{repository}/tarballs/{file}","path_patterns":{"file":".+\\.tar"},"scope":{"file":{"at":"file","from":"path"},"repository":{"at":"repository","from":"path"}}},
+      "retirePackage": {"action":"packages.retire.publish","body":"json","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/packages/{name}/retire","scope":{"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "retirePackageInRepository": {"action":"repos.packages.retire.publish","body":"json","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/retire","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "retireRelease": {"action":"packages.retire.publish","body":"json","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/retire","scope":{"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"},"version":{"at":"version","from":"path"}}},
+      "retireReleaseInRepository": {"action":"repos.packages.retire.publish","body":"json","effects":["publish"],"method":"POST","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/retire","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"request":{"at":"","from":"body","type":"object"},"version":{"at":"version","from":"path"}}},
+      "revokeAllKeys": {"action":"keys.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/keys","scope":{}},
+      "revokeAllKeysInOrganization": {"action":"orgs.keys.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/orgs/{organization}/keys","scope":{"organization":{"at":"organization","from":"path"}}},
+      "revokeKey": {"action":"keys.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/keys/{name}","scope":{"name":{"at":"name","from":"path"}}},
+      "revokeKeyInOrganization": {"action":"orgs.keys.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://hex.pm","path":"/api/orgs/{organization}/keys/{name}","scope":{"name":{"at":"name","from":"path"},"organization":{"at":"organization","from":"path"}}},
+      "revokeToken": {"action":"oauth.admin","body":"json","effects":["admin","delete"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/revoke","scope":{"client_id":{"at":"/client_id","from":"body","optional":true},"request":{"at":"","from":"body","type":"object"}}},
+      "revokeToken.form.568c05bc11c3": {"action":"oauth.admin","body":"form","effects":["admin","delete"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/revoke","scope":{"client_id":{"at":"client_id","from":"form","optional":true},"request":{"at":"","from":"form","type":"object"}}},
+      "revokeTokenByHash": {"action":"oauth.admin","body":"json","effects":["admin","delete"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/revoke_by_hash","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "revokeTokenByHash.form.6e280e38053d": {"action":"oauth.admin","body":"form","effects":["admin","delete"],"method":"POST","origin":"https://hex.pm","path":"/api/oauth/revoke_by_hash","scope":{"request":{"at":"","from":"form","type":"object"}}},
+      "unretireRelease": {"action":"packages.retire.publish","effects":["publish"],"method":"DELETE","origin":"https://hex.pm","path":"/api/packages/{name}/releases/{version}/retire","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "unretireReleaseInRepository": {"action":"repos.packages.retire.publish","effects":["publish"],"method":"DELETE","origin":"https://hex.pm","path":"/api/repos/{repository}/packages/{name}/releases/{version}/retire","scope":{"name":{"at":"name","from":"path"},"repository":{"at":"repository","from":"path"},"version":{"at":"version","from":"path"}}},
+      "updateOrganization": {"action":"orgs.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://hex.pm","path":"/api/orgs/{organization}","scope":{"organization":{"at":"organization","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "updateOrganizationMember": {"action":"orgs.members.admin","body":"json","effects":["admin","share"],"method":"POST","origin":"https://hex.pm","path":"/api/orgs/{organization}/members/{name}","scope":{"name":{"at":"name","from":"path"},"organization":{"at":"organization","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "verifyAuthentication": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://hex.pm","params":["domain","resource"],"path":"/api/auth","scope":{"query":{"at":"","from":"query","type":"object"}}}
+    }
+  }
+}

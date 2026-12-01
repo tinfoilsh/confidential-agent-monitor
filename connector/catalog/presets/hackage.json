@@ -1,0 +1,140 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete candidates and documentation"
+      },
+      "packages.deprecate": {
+        "effects": [
+          "delete",
+          "publish"
+        ],
+        "title": "Deprecate packages and versions"
+      },
+      "packages.maintainers": {
+        "title": "Maintainers"
+      },
+      "packages.maintainers.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Add and remove maintainers"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish packages, candidates and documentation"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Manage API tokens"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "hackage-content.haskell.org"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://hackage.haskell.org",
+            "prefix": "X-ApiKey ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://hackage.haskell.org",
+        "hint": "Any Hackage server or mirror, such as https://mirrors.tuna.tsinghua.edu.cn/hackage or https://hackage.example.com.",
+        "key": "origin",
+        "label": "Server URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to publish or to use a private server.",
+        "key": "token",
+        "label": "API token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Hackage",
+  "http": {
+    "origins": {"origin":["https://hackage-content.haskell.org"]},
+    "trailing_slash": true,
+    "operations": {
+      "cabal.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}/{file}","path_patterns":{"file":"[^/]+\\.cabal","package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"file":{"at":"file","from":"path"},"package":{"at":"package","from":"path"}}},
+      "candidate.delete": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/package/{package}/candidate","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "candidate.delete.form": {"action":"packages.delete","body":"any","effects":["delete"],"method":"POST","origin":"{origin}","path":"/package/{package}/{path*}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","path":"candidates?/delete"},"scope":{"package":{"at":"package","from":"path"},"path":{"at":"path","from":"path"}}},
+      "candidate.publish": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/package/{package}/candidate/publish","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "candidate.put": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/package/{package}/candidate","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "candidate.upload": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/package/{package}/candidates","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "candidates.upload": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/packages/candidates","scope":{}},
+      "deprecate": {"action":"packages.deprecate","body":"any","effects":["delete","publish"],"method":"PUT","origin":"{origin}","path":"/package/{package}/{setting}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","setting":"preferred|deprecated"},"scope":{"package":{"at":"package","from":"path"},"setting":{"at":"setting","from":"path"}}},
+      "docs.delete": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/package/{package}/{path*}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","path":"(candidate/)?docs"},"scope":{"package":{"at":"package","from":"path"},"path":{"at":"path","from":"path"}}},
+      "docs.upload": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/package/{package}/{path*}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","path":"(candidate/)?docs"},"scope":{"package":{"at":"package","from":"path"},"path":{"at":"path","from":"path"}}},
+      "files.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"(0[01]-index|packages/index)\\.tar(\\.gz)?|(root|timestamp|snapshot|mirrors)\\.json|package/[A-Za-z0-9-]+(\\.[0-9]+)*(/[^/]+)?\\.tar\\.gz"},"scope":{"path":{"at":"path","from":"path"}}},
+      "index.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"(0[01]-index|packages/index)\\.tar(\\.gz)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "maintainers.add": {"action":"packages.maintainers.admin","effects":["admin","share"],"method":"PUT","origin":"{origin}","path":"/package/{package}/maintainers/user/{username}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"},"username":{"at":"username","from":"path"}}},
+      "maintainers.add.form": {"action":"packages.maintainers.admin","body":"any","effects":["admin","share"],"method":"POST","origin":"{origin}","path":"/package/{package}/maintainers","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "maintainers.remove": {"action":"packages.maintainers.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/package/{package}/maintainers/user/{username}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"},"username":{"at":"username","from":"path"}}},
+      "mirror.put": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/package/{package}/{file}","path_patterns":{"file":"[^/]+\\.(tar\\.gz|cabal)","package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"file":{"at":"file","from":"path"},"package":{"at":"package","from":"path"}}},
+      "package.files.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}/{path*}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","path":"(candidate/)?(docs|src)/.+|candidate/([^/]+\\.(tar\\.gz|cabal)|changelog|readme|dependencies|docs|src)"},"scope":{"package":{"at":"package","from":"path"},"path":{"at":"path","from":"path"}}},
+      "package.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "package.info.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}/{info}","path_patterns":{"info":"preferred|deprecated|dependencies|changelog|readme|revisions|maintainers|candidates|candidate|reverse|docs|src|upload-time|uploader","package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"info":{"at":"info","from":"path"},"package":{"at":"package","from":"path"}}},
+      "packages.info.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/packages/{path*}","path_patterns":{"path":"(candidates(/docs)?|preferred-versions|preferred|deprecated|docs|top|browse|names|recent(/revisions)?|tags|tag/[^/]+|graph\\.json|reverse|votes|downloads|uploaders|trustees|mirrorers)/?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "packages.list": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/packages","scope":{}},
+      "packages.search": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["terms"],"path":"/packages/search","scope":{"terms":{"at":"terms","from":"query","optional":true}}},
+      "publish": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/upload","scope":{}},
+      "publish.packages": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/packages","scope":{}},
+      "revision.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}/revision/{revision}","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*","revision":"[0-9]+(\\.cabal|\\.json)?"},"scope":{"package":{"at":"package","from":"path"},"revision":{"at":"revision","from":"path"}}},
+      "revision.publish": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/package/{package}/{file}/edit","path_patterns":{"file":"[^/]+\\.cabal","package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"file":{"at":"file","from":"path"},"package":{"at":"package","from":"path"}}},
+      "security.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{file}","path_patterns":{"file":"(root|timestamp|snapshot|mirrors)\\.json"},"scope":{"file":{"at":"file","from":"path"}}},
+      "tarball.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}/{file}","path_patterns":{"file":"[^/]+\\.tar\\.gz","package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"file":{"at":"file","from":"path"},"package":{"at":"package","from":"path"}}},
+      "tarball.short.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{package}.tar.gz","path_patterns":{"package":"[A-Za-z0-9-]+(\\.[0-9]+)*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "tokens.manage": {"action":"tokens.admin","body":"any","effects":["admin"],"method":"POST","origin":"{origin}","path":"/user/{username}/manage","scope":{"username":{"at":"username","from":"path"}}}
+    }
+  }
+}

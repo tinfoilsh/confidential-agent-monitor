@@ -1,0 +1,270 @@
+{
+  "catalog": {
+    "actions": {
+      "account": {
+        "title": "Account"
+      },
+      "account.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Check the signed-in account"
+      },
+      "advisories": {
+        "title": "Advisories"
+      },
+      "advisories.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Audit dependencies"
+      },
+      "orgs": {
+        "title": "Organizations"
+      },
+      "orgs.members": {
+        "title": "Members"
+      },
+      "orgs.members.admin": {
+        "title": "Manage"
+      },
+      "orgs.members.read": {
+        "title": "Read"
+      },
+      "orgs.packages": {
+        "title": "Packages"
+      },
+      "orgs.packages.read": {
+        "title": "Read"
+      },
+      "orgs.teams": {
+        "title": "Teams"
+      },
+      "orgs.teams.admin": {
+        "title": "Manage"
+      },
+      "orgs.teams.members": {
+        "title": "Members"
+      },
+      "orgs.teams.members.admin": {
+        "title": "Manage"
+      },
+      "orgs.teams.members.read": {
+        "title": "Read"
+      },
+      "orgs.teams.packages": {
+        "title": "Packages"
+      },
+      "orgs.teams.packages.admin": {
+        "title": "Manage"
+      },
+      "orgs.teams.packages.read": {
+        "title": "Read"
+      },
+      "orgs.teams.read": {
+        "title": "Read"
+      },
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.access": {
+        "title": "Access"
+      },
+      "packages.access.admin": {
+        "title": "Manage"
+      },
+      "packages.access.read": {
+        "title": "Read"
+      },
+      "packages.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Change owners and remove versions"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Unpublish packages"
+      },
+      "packages.dist_tags": {
+        "title": "Dist tags"
+      },
+      "packages.dist_tags.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Move dist-tags"
+      },
+      "packages.dist_tags.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Read dist-tags"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      },
+      "packages.stage": {
+        "title": "Stage"
+      },
+      "packages.stage.delete": {
+        "title": "Delete"
+      },
+      "packages.stage.publish": {
+        "title": "Publish"
+      },
+      "packages.stage.read": {
+        "title": "Read"
+      },
+      "packages.stage.write": {
+        "title": "Create and edit"
+      },
+      "packages.trust": {
+        "title": "Trust"
+      },
+      "packages.trust.admin": {
+        "title": "Manage"
+      },
+      "packages.trust.read": {
+        "title": "Read"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Sign in and manage tokens"
+      },
+      "tokens.read": {
+        "title": "Read"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "registry.yarnpkg.com"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://registry.npmjs.org",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://registry.npmjs.org",
+        "hint": "Any npm-compatible registry, such as https://acme.jfrog.io/artifactory/api/npm/npm or https://npm.pkg.github.com.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to publish or to install private packages.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "npm",
+  "http": {
+    "origins": {"origin":["https://registry.yarnpkg.com"]},
+    "operations": {
+      "approveStagePackageVersion": {"action":"packages.stage.publish","effects":["publish"],"method":"POST","origin":"{origin}","path":"/-/stage/{stage-id}/approve","scope":{"stage-id":{"at":"stage-id","from":"path"}}},
+      "audit.quick": {"action":"advisories.read","body":"any","effects":["read"],"method":"POST","origin":"{origin}","path":"/-/npm/v1/security/audits/quick","scope":{}},
+      "bulkAudit": {"action":"advisories.read","body":"any","effects":["read"],"method":"POST","origin":"{origin}","path":"/-/npm/v1/security/advisories/bulk","scope":{}},
+      "changeOrgMembership": {"action":"orgs.members.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"{origin}","path":"/-/org/{orgName}/user","scope":{"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
+      "configureTrustedPublisher": {"action":"packages.trust.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/-/package/{package}/trust","scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"array"}}},
+      "createTeamMembership": {"action":"orgs.teams.members.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"{origin}","path":"/-/org/{orgName}/{teamName}/user","scope":{"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"},"teamName":{"at":"teamName","from":"path"},"user":{"at":"/user","from":"body","optional":true}}},
+      "createTeamPackageGrant": {"action":"orgs.teams.packages.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"{origin}","path":"/-/team/{orgName}/{teamName}/package","scope":{"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"},"teamName":{"at":"teamName","from":"path"}}},
+      "createToken": {"action":"tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/-/npm/v1/tokens","scope":{"name":{"at":"/name","from":"body"},"orgs":{"at":"/orgs","from":"body","optional":true,"type":"array"},"request":{"at":"","from":"body","type":"object"}}},
+      "deleteOrgMembership": {"action":"orgs.members.admin","body":"json","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/org/{orgName}/user","scope":{"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"},"user":{"at":"/user","from":"body","optional":true}}},
+      "deleteStagePackageVersion": {"action":"packages.stage.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/-/stage/{stage-id}","scope":{"stage-id":{"at":"stage-id","from":"path"}}},
+      "deleteTeam": {"action":"orgs.teams.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/org/{orgName}/{teamName}","scope":{"orgName":{"at":"orgName","from":"path"},"teamName":{"at":"teamName","from":"path"}}},
+      "deleteTeamMembership": {"action":"orgs.teams.members.admin","body":"json","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/org/{orgName}/{teamName}/user","scope":{"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"},"teamName":{"at":"teamName","from":"path"},"user":{"at":"/user","from":"body","optional":true}}},
+      "deleteTeamPackageGrant": {"action":"orgs.teams.packages.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/team/{orgName}/{teamName}/package","scope":{"orgName":{"at":"orgName","from":"path"},"teamName":{"at":"teamName","from":"path"}}},
+      "deleteToken": {"action":"tokens.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/npm/v1/tokens/token/{token}","scope":{"token":{"at":"token","from":"path"}}},
+      "deleteTrustedPublisher": {"action":"packages.trust.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/-/package/{package}/trust/{config-uuid}","scope":{"config-uuid":{"at":"config-uuid","from":"path"},"package":{"at":"package","from":"path"}}},
+      "dist_tags.delete": {"action":"packages.dist_tags.publish","effects":["publish"],"method":"DELETE","origin":"{origin}","path":"/-/package/{package}/dist-tags/{tag}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"},"tag":{"at":"tag","from":"path"}}},
+      "dist_tags.list": {"action":"packages.dist_tags.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/{package}/dist-tags","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "dist_tags.scoped.delete": {"action":"packages.dist_tags.publish","effects":["publish"],"method":"DELETE","origin":"{origin}","path":"/-/package/@{scope}/{name}/dist-tags/{tag}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"},"tag":{"at":"tag","from":"path"}}},
+      "dist_tags.scoped.list": {"action":"packages.dist_tags.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/@{scope}/{name}/dist-tags","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "dist_tags.scoped.set": {"action":"packages.dist_tags.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/-/package/@{scope}/{name}/dist-tags/{tag}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"},"tag":{"at":"tag","from":"path"}}},
+      "dist_tags.set": {"action":"packages.dist_tags.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/-/package/{package}/dist-tags/{tag}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"},"tag":{"at":"tag","from":"path"}}},
+      "exchangeOidcToken": {"action":"tokens.admin","effects":["admin"],"method":"POST","origin":"{origin}","path":"/-/npm/v1/oidc/token/exchange/package/{package_name}","scope":{"package_name":{"at":"package_name","from":"path"}}},
+      "getOrgMembership": {"action":"orgs.members.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/org/{orgName}/user","scope":{"orgName":{"at":"orgName","from":"path"}}},
+      "getOrgPackages": {"action":"orgs.packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/org/{orgName}/package","scope":{"orgName":{"at":"orgName","from":"path"}}},
+      "getPackageCollaborators": {"action":"packages.access.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/{escapedPackageName}/collaborators","scope":{"escapedPackageName":{"at":"escapedPackageName","from":"path"}}},
+      "getPackageVersionStatus": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/{package-name}/version/{version}/status","scope":{"package-name":{"at":"package-name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPackageVisibility": {"action":"packages.access.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/{escapedPackageName}/visibility","scope":{"escapedPackageName":{"at":"escapedPackageName","from":"path"}}},
+      "getScopeTeams": {"action":"orgs.teams.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/org/{orgName}/team","scope":{"orgName":{"at":"orgName","from":"path"}}},
+      "getStageItems": {"action":"packages.stage.read","effects":["read"],"method":"GET","origin":"{origin}","params":["package","page","perPage"],"path":"/-/stage","scope":{"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "getStagePackageTarball": {"action":"packages.stage.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/stage/{stage-id}/tarball","scope":{"stage-id":{"at":"stage-id","from":"path"}}},
+      "getStagePackageVersion": {"action":"packages.stage.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/stage/{stage-id}","scope":{"stage-id":{"at":"stage-id","from":"path"}}},
+      "getTeamMembership": {"action":"orgs.teams.members.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/org/{orgName}/{teamName}/user","scope":{"orgName":{"at":"orgName","from":"path"},"teamName":{"at":"teamName","from":"path"}}},
+      "getTeamPackageGrants": {"action":"orgs.teams.packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/team/{orgName}/{teamName}/package","scope":{"orgName":{"at":"orgName","from":"path"},"teamName":{"at":"teamName","from":"path"}}},
+      "getTrustedPublishers": {"action":"packages.trust.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/package/{package}/trust","scope":{"package":{"at":"package","from":"path"}}},
+      "getsearch": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["text","size","from","quality","popularity","maintenance"],"path":"/-/v1/search","scope":{"query":{"at":"","from":"query","type":"object"}}},
+      "listTokens": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"{origin}","params":["page","perPage"],"path":"/-/npm/v1/tokens","scope":{"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "login": {"action":"tokens.admin","body":"any","effects":["admin"],"method":"PUT","origin":"{origin}","path":"/-/user/org.couchdb.user:{user}","scope":{"user":{"at":"user","from":"path"}}},
+      "login.web": {"action":"tokens.admin","body":"any","effects":["admin"],"method":"POST","origin":"{origin}","path":"/-/v1/login","scope":{}},
+      "package.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["write"],"path":"/{package}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "package.scoped.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["write"],"path":"/@{scope}/{name}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "ping": {"action":"account.read","effects":["read"],"method":"GET","origin":"{origin}","params":["write"],"path":"/-/ping","scope":{}},
+      "publish": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/{escapedPackageName}","scope":{"escapedPackageName":{"at":"escapedPackageName","from":"path"}}},
+      "publish.scoped": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/@{scope}/{name}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "putScopeTeam": {"action":"orgs.teams.admin","body":"json","effects":["admin"],"method":"PUT","origin":"{origin}","path":"/-/org/{orgName}/team","scope":{"name":{"at":"/name","from":"body","optional":true},"orgName":{"at":"orgName","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "revision.scoped.update": {"action":"packages.admin","body":"any","effects":["admin","delete","share"],"method":"PUT","origin":"{origin}","path":"/@{scope}/{name}/-rev/{rev}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "revision.update": {"action":"packages.admin","body":"any","effects":["admin","delete","share"],"method":"PUT","origin":"{origin}","path":"/{package}/-rev/{rev}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "setPackageAccess": {"action":"packages.access.admin","body":"json","effects":["admin","publish"],"method":"POST","origin":"{origin}","path":"/-/package/{escapedPackageName}/access","scope":{"escapedPackageName":{"at":"escapedPackageName","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "stagePackageVersion": {"action":"packages.stage.write","body":"json","effects":["write"],"method":"POST","origin":"{origin}","path":"/-/stage/package/{package-name}","scope":{"_id":{"at":"/_id","from":"body","optional":true},"name":{"at":"/name","from":"body"},"package-name":{"at":"package-name","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "tarball.delete": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/{package}/-/{tarball}/-rev/{rev}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"},"tarball":{"at":"tarball","from":"path"}}},
+      "tarball.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{package}/-/{tarball}","path_patterns":{"package":"[^@._-][^/]*","tarball":".+\\.tgz"},"scope":{"package":{"at":"package","from":"path"},"tarball":{"at":"tarball","from":"path"}}},
+      "tarball.scoped.delete": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/@{scope}/{name}/-/{tarball}/-rev/{rev}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"},"tarball":{"at":"tarball","from":"path"}}},
+      "tarball.scoped.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/@{scope}/{name}/-/{tarball}","path_patterns":{"tarball":".+\\.tgz"},"scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"},"tarball":{"at":"tarball","from":"path"}}},
+      "unpublish": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/{package}/-rev/{rev}","path_patterns":{"package":"[^@._-][^/]*"},"scope":{"package":{"at":"package","from":"path"}}},
+      "unpublish.scoped": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/@{scope}/{name}/-rev/{rev}","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "version.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{package}/{version}","path_patterns":{"package":"[^@._-][^/]*","version":"[^-][^/]*"},"scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.scoped.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/@{scope}/{name}/{version}","path_patterns":{"version":"[^-][^/]*"},"scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "whoami": {"action":"account.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/-/whoami","scope":{}}
+    }
+  }
+}

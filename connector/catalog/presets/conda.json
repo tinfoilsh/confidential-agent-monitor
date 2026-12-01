@@ -1,0 +1,104 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "conda.anaconda.org",
+          "repo.anaconda.com",
+          "prefix.dev",
+          "repo.prefix.dev",
+          "packages.prefix.dev",
+          "shards.prefix.dev"
+        ],
+        "slots": [
+          {
+            "origin": "https://conda.anaconda.org",
+            "segment": 2,
+            "value": "token"
+          },
+          {
+            "basic": "password",
+            "origin": "https://conda.anaconda.org",
+            "value": "token"
+          },
+          {
+            "header": "Authorization",
+            "origin": "https://conda.anaconda.org",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://conda.anaconda.org",
+        "hint": "Any conda channel server, such as https://acme.jfrog.io/artifactory/api/conda. conda-forge, bioconda and other anaconda.org channels, prefix.dev and Anaconda's default channels on https://repo.anaconda.com work without changing it; Anaconda's terms require a paid subscription to use its default channels for a for-profit organization with more than 200 people.",
+        "key": "origin",
+        "label": "Channel server URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            1,
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            2,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for private channels. conda sends an anaconda.org token in the channel path, as /t/\u003ctoken\u003e/; other servers take it as a password or Bearer token.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "conda",
+  "http": {
+    "origins": {"origin":["https://conda.anaconda.org","https://repo.anaconda.com","https://prefix.dev","https://repo.prefix.dev","https://packages.prefix.dev","https://shards.prefix.dev"]},
+    "sensitive_query": ["verify"],
+    "operations": {
+      "channel.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["verify"],"path":"/{path*}","path_patterns":{"path":"(?:[^/]+/)*(?:channeldata|notices)\\.json"},"scope":{"path":{"at":"path","from":"path"}}},
+      "package.blob.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["verify"],"path":"/{prefix}/{sha256}","path_patterns":{"prefix":"[0-9a-f]{2}","sha256":"[0-9a-f]{64}"},"scope":{"sha256":{"at":"sha256","from":"path"}}},
+      "package.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["verify"],"path":"/{path*}","path_patterns":{"path":"(?:[^/]+/)*(?:noarch|[a-z0-9]+-[a-z0-9]+)/[^/]+\\.(?:conda|tar\\.bz2)(?:\\.sigs(?:\\.[0-9a-f]{64})?)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "repodata.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["verify"],"path":"/{path*}","path_patterns":{"path":"(?:[^/]+/)*(?:noarch|[a-z0-9]+-[a-z0-9]+)/(?:[a-z0-9_.-]*repodata[a-z0-9_.-]*\\.json(?:\\.zst|\\.bz2)?|repodata_shards\\.msgpack\\.zst|run_exports\\.json(?:\\.zst|\\.bz2)?|patch_instructions\\.json)"},"scope":{"path":{"at":"path","from":"path"}}},
+      "repodata.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"{origin}","params":["verify"],"path":"/{path*}","path_patterns":{"path":"(?:[^/]+/)*(?:noarch|[a-z0-9]+-[a-z0-9]+)/(?:[a-z0-9_.-]*repodata[a-z0-9_.-]*\\.json(?:\\.zst|\\.bz2)?|repodata_shards\\.msgpack\\.zst|run_exports\\.json(?:\\.zst|\\.bz2)?|patch_instructions\\.json)"},"scope":{"path":{"at":"path","from":"path"}}},
+      "shard.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["verify"],"path":"/{path*}","path_patterns":{"path":"(?:[^/]+/)*[0-9a-f]{64}\\.msgpack\\.zst"},"scope":{"path":{"at":"path","from":"path"}}}
+    }
+  }
+}

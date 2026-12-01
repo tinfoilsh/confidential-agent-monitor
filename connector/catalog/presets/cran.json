@@ -1,0 +1,84 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "cran.r-project.org",
+          "cran.rstudio.com",
+          "rspm-sync.rstudio.com"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://cloud.r-project.org",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://cloud.r-project.org",
+        "hint": "Any CRAN-style repository, such as a CRAN mirror, https://packagemanager.posit.co/cran/latest or https://acme.jfrog.io/artifactory/api/cran/cran.",
+        "key": "origin",
+        "label": "Repository URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for a private repository, sent as the Basic authentication password.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "CRAN",
+  "http": {
+    "origins": {"origin":["https://cran.r-project.org","https://cran.rstudio.com"]},
+    "trailing_slash": true,
+    "operations": {
+      "archive.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/src/contrib/Archive/{package}/{file}","path_patterns":{"file":"[^/]+_[^/]+\\.tar\\.gz"},"scope":{"file":{"at":"file","from":"path"},"package":{"at":"package","from":"path"}}},
+      "archive.list": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/src/contrib/Archive/{package}","scope":{"package":{"at":"package","from":"path"}}},
+      "binary.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/bin/{path*}","path_patterns":{"path":"windows/contrib/[^/]+/[^/]+_[^/]+\\.zip|macosx/([^/]+/)?contrib/[^/]+/[^/]+_[^/]+\\.tgz"},"scope":{"path":{"at":"path","from":"path"}}},
+      "files.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"src/contrib/([0-9][^/]*/Recommended/|Archive/[^/]+/)?[^/]+_[^/]+\\.tar\\.gz|bin/windows/contrib/[^/]+/[^/]+_[^/]+\\.zip|bin/macosx/([^/]+/)?contrib/[^/]+/[^/]+_[^/]+\\.tgz|(src/contrib|bin/windows/contrib/[^/]+|bin/macosx/([^/]+/)?contrib/[^/]+)/PACKAGES(\\.gz|\\.rds)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "index.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"(src/contrib|bin/windows/contrib/[^/]+|bin/macosx/([^/]+/)?contrib/[^/]+)/PACKAGES(\\.gz|\\.rds)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "metadata.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"src/contrib/(Meta/[^/]+|Views)\\.rds|web/packages/packages\\.rds|web/checks/check_[a-z_]+\\.rds|CRAN_mirrors\\.csv"},"scope":{"path":{"at":"path","from":"path"}}},
+      "page.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/web/packages/{package}/{path*}","scope":{"package":{"at":"package","from":"path"},"path":{"at":"path","from":"path"}}},
+      "page.short.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package={package}","scope":{"package":{"at":"package","from":"path"}}},
+      "ppm.download.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://rspm-sync.rstudio.com","path":"/{path*}","path_patterns":{"path":"(v4/[0-9]+/packages|bin/[^/]+)/[0-9a-f]{64}\\.(tar\\.gz|tgz|zip)"},"scope":{"path":{"at":"path","from":"path"}}},
+      "ppm.download.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"https://rspm-sync.rstudio.com","path":"/{path*}","path_patterns":{"path":"(v4/[0-9]+/packages|bin/[^/]+)/[0-9a-f]{64}\\.(tar\\.gz|tgz|zip)"},"scope":{"path":{"at":"path","from":"path"}}},
+      "source.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/src/contrib/{file}","path_patterns":{"file":"[^/]+_[^/]+\\.tar\\.gz"},"scope":{"file":{"at":"file","from":"path"}}},
+      "source.recommended.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/src/contrib/{r_version}/Recommended/{file}","path_patterns":{"file":"[^/]+_[^/]+\\.tar\\.gz","r_version":"[0-9][^/]*"},"scope":{"file":{"at":"file","from":"path"},"r_version":{"at":"r_version","from":"path"}}}
+    }
+  }
+}

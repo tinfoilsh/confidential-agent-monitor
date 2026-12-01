@@ -1,0 +1,78 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install registries, packages and artifacts"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "*.pkg.julialang.org",
+          "storage.julialang.net"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://pkg.julialang.org",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://pkg.julialang.org",
+        "hint": "Any Julia package server set in JULIA_PKG_SERVER, such as https://juliahub.com or https://pkg.example.com.",
+        "key": "origin",
+        "label": "Package server URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for a private package server.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Julia packages",
+  "http": {
+    "origins": {"origin":["https://{region}.pkg.julialang.org"]},
+    "operations": {
+      "artifact.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/artifact/{hash}","path_patterns":{"hash":"[0-9a-f]{40}|[0-9a-f]{64}"},"scope":{"hash":{"at":"hash","from":"path"}}},
+      "package.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/package/{uuid}/{hash}","path_patterns":{"hash":"[0-9a-f]{40}|[0-9a-f]{64}","uuid":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"},"scope":{"hash":{"at":"hash","from":"path"},"uuid":{"at":"uuid","from":"path"}}},
+      "registries.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{file}","path_patterns":{"file":"registries(\\.eager|\\.conservative)?"},"scope":{"file":{"at":"file","from":"path"}}},
+      "registry.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/registry/{uuid}/{hash}","path_patterns":{"hash":"[0-9a-f]{40}|[0-9a-f]{64}","uuid":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"},"scope":{"hash":{"at":"hash","from":"path"},"uuid":{"at":"uuid","from":"path"}}},
+      "resources.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"registries(\\.eager|\\.conservative)?|(registry|package)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/([0-9a-f]{40}|[0-9a-f]{64})|artifact/([0-9a-f]{40}|[0-9a-f]{64})"},"scope":{"path":{"at":"path","from":"path"}}},
+      "storage.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://storage.julialang.net","path":"/{path*}","path_patterns":{"path":"((registry|package)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/([0-9a-f]{40}|[0-9a-f]{64})|artifact/([0-9a-f]{40}|[0-9a-f]{64}))(\\.tar\\.(zst|gz))?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "storage.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"https://storage.julialang.net","path":"/{path*}","path_patterns":{"path":"((registry|package)/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/([0-9a-f]{40}|[0-9a-f]{64})|artifact/([0-9a-f]{40}|[0-9a-f]{64}))(\\.tar\\.(zst|gz))?"},"scope":{"path":{"at":"path","from":"path"}}}
+    }
+  }
+}

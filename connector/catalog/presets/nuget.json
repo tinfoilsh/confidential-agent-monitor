@@ -1,0 +1,112 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Unlist or delete packages"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Push and relist packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install, search and look up packages"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "api.nuget.org",
+          "azuresearch-usnc.nuget.org",
+          "azuresearch-ussc.nuget.org",
+          "globalcdn.nuget.org"
+        ],
+        "slots": [
+          {
+            "header": "X-NuGet-ApiKey",
+            "origin": "https://www.nuget.org/api/v2",
+            "value": "token"
+          },
+          {
+            "basic": "password",
+            "origin": "https://www.nuget.org/api/v2",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://www.nuget.org/api/v2",
+        "hint": "The address under which your feed serves its resources and accepts pushes, such as https://pkgs.dev.azure.com/ORG, https://nuget.pkg.github.com or https://acme.jfrog.io/artifactory/api/nuget. The default is nuget.org's push endpoint; nuget.org's download and search hosts are always covered.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            1,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to push or to use a private feed. Clients send it as X-NuGet-ApiKey or as the Basic authentication password.",
+        "key": "token",
+        "label": "API key or access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "NuGet",
+  "http": {
+    "origins": {"search":["https://azuresearch-usnc.nuget.org","https://azuresearch-ussc.nuget.org"]},
+    "operations": {
+      "catalog.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/catalog0/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "feed.delete": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "feed.get": {"action":"packages.read","effects":["read"],"method":"GET","open_params":true,"origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
+      "feed.push": {"action":"packages.publish","body":"any","effects":["publish"],"method":"PUT","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "feed.relist": {"action":"packages.publish","effects":["publish"],"method":"POST","origin":"{origin}","path":"/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "flatcontainer.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3-flatcontainer/{id}/{version}/{file}","path_patterns":{"file":"[^/]+\\.(nupkg|nuspec)|readme|icon"},"scope":{"file":{"at":"file","from":"path"},"id":{"at":"id","from":"path"},"version":{"at":"version","from":"path"}}},
+      "flatcontainer.versions": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3-flatcontainer/{id}/index.json","scope":{"id":{"at":"id","from":"path"}}},
+      "index.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/index.json","scope":{}},
+      "package.cdn.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://globalcdn.nuget.org","params":["packageVersion"],"path":"/packages/{file}","path_patterns":{"file":"[^/]+\\.nupkg"},"scope":{"file":{"at":"file","from":"path"}}},
+      "registration.index": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/{hive}/{id}/index.json","path_patterns":{"hive":"registration5-(semver1|gz-semver1|gz-semver2)"},"scope":{"id":{"at":"id","from":"path"}}},
+      "registration.leaf": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/{hive}/{id}/{version}.json","path_patterns":{"hive":"registration5-(semver1|gz-semver1|gz-semver2)","version":"[0-9][^/]*"},"scope":{"id":{"at":"id","from":"path"},"version":{"at":"version","from":"path"}}},
+      "registration.page": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/{hive}/{id}/page/{lower}/{upper}.json","path_patterns":{"hive":"registration5-(semver1|gz-semver1|gz-semver2)"},"scope":{"id":{"at":"id","from":"path"},"lower":{"at":"lower","from":"path"},"upper":{"at":"upper","from":"path"}}},
+      "search.autocomplete": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{search}","params":["q","skip","take","prerelease","semVerLevel","packageType","id"],"path":"/autocomplete","scope":{"query":{"at":"","from":"query","type":"object"}}},
+      "search.query": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{search}","params":["q","skip","take","prerelease","semVerLevel","packageType"],"path":"/query","scope":{"query":{"at":"","from":"query","type":"object"}}},
+      "signatures.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3-index/repository-signatures/{version}/index.json","scope":{"version":{"at":"version","from":"path"}}},
+      "vulnerabilities.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3-vulnerabilities/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "vulnerabilities.index": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.nuget.org","path":"/v3/vulnerabilities/index.json","scope":{}}
+    }
+  }
+}

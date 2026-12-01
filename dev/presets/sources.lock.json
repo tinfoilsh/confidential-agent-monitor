@@ -491,6 +491,64 @@
       "bytes": 1135230
     }
   ],
+  "conda": [
+    {
+      "source": "github:conda/ceps@main:cep-0026.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0026.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "174e7fdb6b80efbd9ecb4c4f0da945377997eabf67b25d7b6a945e40f012fd84",
+      "bytes": 10585,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0036.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0036.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "c4659f316ccff4ae402687af29b84053379f23db35dff3a9f2079a492e61ceaa",
+      "bytes": 7135,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0016.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0016.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "9fac8c697897f9aa6094c4491bb6a0a80bc3d76dd4b1e5c5a4d759a24b65f115",
+      "bytes": 13111,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0012.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0012.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "24250ce4cc65fb4e00699f825544b1a096d1d2d4d35128d86d43633e21359e2f",
+      "bytes": 7423,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0038.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0038.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "6bc8cb21ba8901d0656099c04a0b79936e0a5c47ed24bc5a3e2be049f0955ebe",
+      "bytes": 4833,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0006.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0006.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "5d896d44c8502175807788dd8a1d0c8d934137e66c3ec7de2e45571cf12b53e0",
+      "bytes": 12015,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:conda/ceps@main:cep-0050.md",
+      "url": "https://raw.githubusercontent.com/conda/ceps/c5e6ac4c4cd01347083e28231b18677ec13ccc2a/cep-0050.md",
+      "commit": "c5e6ac4c4cd01347083e28231b18677ec13ccc2a",
+      "sha256": "2088213dfd5f0a9972a519819a1dc797077b74569ae7f483e4637f51e7d3aa9c",
+      "bytes": 14302,
+      "checked_at": "2026-12-01T20:14:03Z"
+    }
+  ],
   "confluence": [
     {
       "source": "https://dac-static.atlassian.com/cloud/confluence/openapi-v2.v3.json",
@@ -543,6 +601,49 @@
       "url": "https://developer.copper.com/download/copper_postman_collection.json",
       "sha256": "6ec0df3a8fc0dff4f4dfa56dea2d0aa1e319e6f4cfdfe29d8ab670653a89a8be",
       "bytes": 1334523
+    }
+  ],
+  "cran": [
+    {
+      "source": "github:wch/r-source@trunk:doc/manual/R-admin.texi",
+      "url": "https://raw.githubusercontent.com/wch/r-source/23d48263454c328c01d435eed400f04598263013/doc/manual/R-admin.texi",
+      "commit": "23d48263454c328c01d435eed400f04598263013",
+      "sha256": "c2e930c51745f1ffbdd10c00c93e3407da61bbd9e8b920338465d9c327cab323",
+      "bytes": 255179,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:wch/r-source@trunk:src/library/tools/R/CRANtools.R",
+      "url": "https://raw.githubusercontent.com/wch/r-source/23d48263454c328c01d435eed400f04598263013/src/library/tools/R/CRANtools.R",
+      "commit": "23d48263454c328c01d435eed400f04598263013",
+      "sha256": "8ee0f37b38a5ded55bb7e8d2d6a9767d19adfc9cc394d06827b80f5632a632fe",
+      "bytes": 30466,
+      "checked_at": "2026-12-01T20:14:02Z"
+    }
+  ],
+  "crates_io": [
+    {
+      "source": "https://crates.io/api/openapi.json",
+      "url": "https://crates.io/api/openapi.json",
+      "sha256": "735a2fde19b3cbcf885439cc7128ec44ba454e0008ee09128352938452b381b6",
+      "bytes": 97226,
+      "checked_at": "2026-12-01T19:44:11Z"
+    },
+    {
+      "source": "github:rust-lang/cargo@master:doc/book/src/reference/registry-index.md",
+      "url": "https://raw.githubusercontent.com/rust-lang/cargo/e3afa4237afe1bc321f107db0a0a44a7ff7c8265/doc/book/src/reference/registry-index.md",
+      "commit": "e3afa4237afe1bc321f107db0a0a44a7ff7c8265",
+      "sha256": "c8c1c0c27b05c2fe8110572e445d02b22edee0bd92a58c7773142517dafbdbed",
+      "bytes": 17294,
+      "checked_at": "2026-12-01T19:44:12Z"
+    },
+    {
+      "source": "github:rust-lang/cargo@master:doc/book/src/reference/registry-web-api.md",
+      "url": "https://raw.githubusercontent.com/rust-lang/cargo/e3afa4237afe1bc321f107db0a0a44a7ff7c8265/doc/book/src/reference/registry-web-api.md",
+      "commit": "e3afa4237afe1bc321f107db0a0a44a7ff7c8265",
+      "sha256": "7534f4445d2c7c26e0ab9f0ecc5248764bb6c39cd55f5251eaab71ab1ae0f976",
+      "bytes": 12324,
+      "checked_at": "2026-12-01T19:44:12Z"
     }
   ],
   "currents": [
@@ -770,6 +871,16 @@
       "sha256": "7cdebd55a9ef26aff448bdbe48de076dc826a51cdef968608f92494fdef2ce5d",
       "bytes": 223116,
       "checked_at": "2026-11-18T21:57:55Z"
+    }
+  ],
+  "go_modules": [
+    {
+      "source": "github:golang/website@master:_content/ref/mod.md",
+      "url": "https://raw.githubusercontent.com/golang/website/f9824da7097d4b1780b46fbda5409788a7b5679c/_content/ref/mod.md",
+      "commit": "f9824da7097d4b1780b46fbda5409788a7b5679c",
+      "sha256": "b3176abbe34fca9ab499843e378b5c5f04b2ea3e46e2071d1195495995f08e37",
+      "bytes": 221363,
+      "checked_at": "2026-12-01T19:39:32Z"
     }
   ],
   "go_to_webinar": [
@@ -1139,6 +1250,56 @@
       ]
     }
   ],
+  "hackage": [
+    {
+      "source": "https://hackage.haskell.org/api",
+      "url": "https://hackage.haskell.org/api",
+      "sha256": "bb10d7610a80b01c3322acdbbb5a87d2e85f0eebc4359cb5c038eac88ad52830",
+      "bytes": 62403,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:haskell/hackage-security@master:hackage-security/src/Hackage/Security/TUF/Layout/Repo.hs",
+      "url": "https://raw.githubusercontent.com/haskell/hackage-security/c7c6fdab06f152a54005843e2e91968d1f34962c/hackage-security/src/Hackage/Security/TUF/Layout/Repo.hs",
+      "commit": "c7c6fdab06f152a54005843e2e91968d1f34962c",
+      "sha256": "1ba6bd328af7f7a12b58fe70a9cbc7c378d18dc8be431850093123c78040a346",
+      "bytes": 2428,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:haskell/cabal@master:cabal-install/src/Distribution/Client/Upload.hs",
+      "url": "https://raw.githubusercontent.com/haskell/cabal/574a41c151b7cb528b761cd7ce967e9bc9b0a12b/cabal-install/src/Distribution/Client/Upload.hs",
+      "commit": "574a41c151b7cb528b761cd7ce967e9bc9b0a12b",
+      "sha256": "a5d4285bda69fa9b27e6663729729aafcdf78f5d2686b3925b50230f72168270",
+      "bytes": 10460,
+      "checked_at": "2026-12-01T20:14:03Z"
+    }
+  ],
+  "hex_pm": [
+    {
+      "source": "https://hexpm.github.io/hexpm/openapi.json",
+      "url": "https://hexpm.github.io/hexpm/openapi.json",
+      "sha256": "ec9288929dc0173b813c435326e394e2bc8dea8fe847be5c01e2aa932231a2d9",
+      "bytes": 350376,
+      "checked_at": "2026-12-01T19:50:02Z"
+    },
+    {
+      "source": "github:hexpm/specifications@main:registry-v2.md",
+      "url": "https://raw.githubusercontent.com/hexpm/specifications/a94a84ded93b4c1490b028c2ef67582476a5dfb5/registry-v2.md",
+      "commit": "a94a84ded93b4c1490b028c2ef67582476a5dfb5",
+      "sha256": "5599f436031aecf7ad39a66015e880b32a7745bb5cbf8c011992e4201e7b2cc2",
+      "bytes": 10172,
+      "checked_at": "2026-12-01T19:50:03Z"
+    },
+    {
+      "source": "github:hexpm/specifications@main:endpoints.md",
+      "url": "https://raw.githubusercontent.com/hexpm/specifications/a94a84ded93b4c1490b028c2ef67582476a5dfb5/endpoints.md",
+      "commit": "a94a84ded93b4c1490b028c2ef67582476a5dfb5",
+      "sha256": "268291a17149608a84c109dd24bc24c05e4703bb010854608cb6a5c36347d0c2",
+      "bytes": 9800,
+      "checked_at": "2026-12-01T19:50:03Z"
+    }
+  ],
   "high_level": [
     {
       "source": "github:GoHighLevel/highlevel-api-docs@main:apps/contacts.json",
@@ -1323,6 +1484,32 @@
       "sha256": "aa9f5de594e06d4202b07d9e848384871761761c32647e263713c18d64571d67",
       "bytes": 22782,
       "checked_at": "2026-11-19T00:37:52Z"
+    }
+  ],
+  "homebrew": [
+    {
+      "source": "github:Homebrew/formulae.brew.sh@main:docs/api.md",
+      "url": "https://raw.githubusercontent.com/Homebrew/formulae.brew.sh/e9809d6188c215db2231763cc642eaf027c02930/docs/api.md",
+      "commit": "e9809d6188c215db2231763cc642eaf027c02930",
+      "sha256": "77c19f8e07c6129669f62b7a2c1df86d7ec4d573aacfd86f5825be2f18da85e2",
+      "bytes": 31725,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:Homebrew/brew@main:Library/Homebrew/api.rb",
+      "url": "https://raw.githubusercontent.com/Homebrew/brew/5673bd68dfd17888bae4092df5814f8b20ad06bf/Library/Homebrew/api.rb",
+      "commit": "5673bd68dfd17888bae4092df5814f8b20ad06bf",
+      "sha256": "94a9c6057d84b7cf5d9addeb81f144d867b8e6d087a3e5766337065526484987",
+      "bytes": 25723,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:Homebrew/brew@main:Library/Homebrew/bottle.rb",
+      "url": "https://raw.githubusercontent.com/Homebrew/brew/5673bd68dfd17888bae4092df5814f8b20ad06bf/Library/Homebrew/bottle.rb",
+      "commit": "5673bd68dfd17888bae4092df5814f8b20ad06bf",
+      "sha256": "9c168a02a732f13e82a4473e07cada520596b9d6e35c84761f00c00ada43f926",
+      "bytes": 17843,
+      "checked_at": "2026-12-01T20:14:03Z"
     }
   ],
   "hubspot": [
@@ -1587,6 +1774,41 @@
       "checked_at": "2026-11-19T00:20:19Z"
     }
   ],
+  "jsr": [
+    {
+      "source": "https://api.jsr.io/.well-known/openapi",
+      "url": "https://api.jsr.io/.well-known/openapi",
+      "sha256": "64c455d9b5a268f3a398a3ff5c2740650574ec864232e1f11d2f99460a7b977a",
+      "bytes": 106975,
+      "checked_at": "2026-12-01T19:47:28Z"
+    },
+    {
+      "source": "github:jsr-io/jsr@main:frontend/docs/api.md",
+      "url": "https://raw.githubusercontent.com/jsr-io/jsr/87b4b0cdc2e6f43cd39093e761744ea59ba6c051/frontend/docs/api.md",
+      "commit": "87b4b0cdc2e6f43cd39093e761744ea59ba6c051",
+      "sha256": "0f7da969bc6a2fe5c2c2800651e85393460134c0ae3a97af5b620626ff455507",
+      "bytes": 10499,
+      "checked_at": "2026-12-01T19:47:28Z"
+    },
+    {
+      "source": "github:jsr-io/jsr@main:frontend/docs/npm-compatibility.md",
+      "url": "https://raw.githubusercontent.com/jsr-io/jsr/87b4b0cdc2e6f43cd39093e761744ea59ba6c051/frontend/docs/npm-compatibility.md",
+      "commit": "87b4b0cdc2e6f43cd39093e761744ea59ba6c051",
+      "sha256": "ca347196298009c43d55e878098b61cc3e64fee52c0cc0e1c05dafc99bea78a8",
+      "bytes": 8903,
+      "checked_at": "2026-12-01T19:47:28Z"
+    }
+  ],
+  "julia": [
+    {
+      "source": "github:JuliaLang/Pkg.jl@master:docs/src/protocol.md",
+      "url": "https://raw.githubusercontent.com/JuliaLang/Pkg.jl/2921893fd886ebc7d094a1a94951ad319c349dd9/docs/src/protocol.md",
+      "commit": "2921893fd886ebc7d094a1a94951ad319c349dd9",
+      "sha256": "0e04ea20cd1c1511ea0c7b5605159f25caed0d3e6ebb980604b31c4aa568589f",
+      "bytes": 25157,
+      "checked_at": "2026-12-01T20:14:02Z"
+    }
+  ],
   "keap": [
     {
       "source": "github:infusionsoft/keap-sdk@main:sdks/v2/swagger.yml",
@@ -1676,6 +1898,53 @@
       "bytes": 2503084
     }
   ],
+  "maven": [
+    {
+      "source": "github:apache/maven-site@master:content/markdown/repositories/layout.md",
+      "url": "https://raw.githubusercontent.com/apache/maven-site/12d1911f5734cfde2f241e3ea42c31eb80fcb88f/content/markdown/repositories/layout.md",
+      "commit": "12d1911f5734cfde2f241e3ea42c31eb80fcb88f",
+      "sha256": "21132cd7303302803b6c5745083948a3cb377175cdcd2aa5526e2db22ebabdea",
+      "bytes": 3939,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:apache/maven-site@master:content/markdown/repositories/metadata.md",
+      "url": "https://raw.githubusercontent.com/apache/maven-site/12d1911f5734cfde2f241e3ea42c31eb80fcb88f/content/markdown/repositories/metadata.md",
+      "commit": "12d1911f5734cfde2f241e3ea42c31eb80fcb88f",
+      "sha256": "06090eb96653a4ffbfe6f17bd877ae7de76c8c3e943d20bbd254eabe267a5bb5",
+      "bytes": 5051,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:apache/maven-site@master:content/markdown/repositories/remote.md",
+      "url": "https://raw.githubusercontent.com/apache/maven-site/12d1911f5734cfde2f241e3ea42c31eb80fcb88f/content/markdown/repositories/remote.md",
+      "commit": "12d1911f5734cfde2f241e3ea42c31eb80fcb88f",
+      "sha256": "0057c26342cf3c056296d29843f23b7d2e967250257e6d253876446e05daab96",
+      "bytes": 3965,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "https://central.sonatype.com/swagger.json",
+      "url": "https://central.sonatype.com/swagger.json",
+      "sha256": "0d236109799f3aa771524cebbe4e4a2a9dd92a4da690097cb73ea8cc6ddb233d",
+      "bytes": 48578,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "https://central.sonatype.org/publish/publish-portal-api/",
+      "url": "https://central.sonatype.org/publish/publish-portal-api/",
+      "sha256": "aadb17ba5615d3a03b343194b6738c38563ae1b5904b7ac839f09a0a79aaacc1",
+      "bytes": 79959,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "https://central.sonatype.org/search/rest-api-guide/",
+      "url": "https://central.sonatype.org/search/rest-api-guide/",
+      "sha256": "d1860d74db182adbccfaac3194220bf02b65975d7a2300bff0f19b990232f6e3",
+      "bytes": 63000,
+      "checked_at": "2026-12-01T20:14:04Z"
+    }
+  ],
   "message_bird": [
     {
       "source": "github:messagebird/openapi-specs@main:sms/openapi.yaml",
@@ -1693,6 +1962,16 @@
       "commit": "d6b2903ccd7c5fce732d94cbdee718b29e52eb92",
       "sha256": "19bfd8fb9e6ad7c487c3df816d4e5081e4856058e0c19df3ecbe4ed5d4bc7397",
       "bytes": 1718062
+    }
+  ],
+  "metacpan": [
+    {
+      "source": "github:metacpan/metacpan-api@master:docs/API-docs.md",
+      "url": "https://raw.githubusercontent.com/metacpan/metacpan-api/4e02ff91051fa018dc07c65bb4202f3848e75aa6/docs/API-docs.md",
+      "commit": "4e02ff91051fa018dc07c65bb4202f3848e75aa6",
+      "sha256": "88d0701ac4ba29ee330f755ecf54a49834515942ce165e06f2a9c1132def864c",
+      "bytes": 19097,
+      "checked_at": "2026-12-01T20:14:02Z"
     }
   ],
   "microsoft_entra": [
@@ -2101,31 +2380,235 @@
   "npm": [
     {
       "source": "github:npm/api-documentation@main:api/registry.npmjs.com/publish.yaml",
-      "url": "https://raw.githubusercontent.com/npm/api-documentation/8ea7e00e2266fd7c5632b90cf4c0885bb0b63577/api/registry.npmjs.com/publish.yaml",
-      "commit": "8ea7e00e2266fd7c5632b90cf4c0885bb0b63577",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/publish.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
       "sha256": "e073d856d69801a8a51b9c6b453c5dac3097c886cbefc55b7c1ad4ebc2c5aba4",
-      "bytes": 6863
+      "bytes": 6863,
+      "checked_at": "2026-12-01T19:38:27Z",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/shared-components.yaml",
+          "sha256": "9a16644a632b702326fcc9a08db79136b81e5a25386d2e56345c885136c0237f"
+        }
+      ]
     },
     {
       "source": "github:npm/api-documentation@main:api/registry.npmjs.com/search.yaml",
-      "url": "https://raw.githubusercontent.com/npm/api-documentation/8ea7e00e2266fd7c5632b90cf4c0885bb0b63577/api/registry.npmjs.com/search.yaml",
-      "commit": "8ea7e00e2266fd7c5632b90cf4c0885bb0b63577",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/search.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
       "sha256": "bb88b1f03681612d7e10a3fc7cba2b5253165f11d98d256fd8eac139281fa8ed",
-      "bytes": 8162
+      "bytes": 8162,
+      "checked_at": "2026-12-01T19:38:27Z"
     },
     {
       "source": "github:npm/api-documentation@main:api/registry.npmjs.com/access.yaml",
-      "url": "https://raw.githubusercontent.com/npm/api-documentation/8ea7e00e2266fd7c5632b90cf4c0885bb0b63577/api/registry.npmjs.com/access.yaml",
-      "commit": "8ea7e00e2266fd7c5632b90cf4c0885bb0b63577",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/access.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
       "sha256": "a0711624e2371b03457091f8ca2df51c1fe888414e7f89cb41a41eca1b3b38db",
-      "bytes": 7648
+      "bytes": 7648,
+      "checked_at": "2026-12-01T19:38:27Z",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/shared-components.yaml",
+          "sha256": "9a16644a632b702326fcc9a08db79136b81e5a25386d2e56345c885136c0237f"
+        }
+      ]
     },
     {
       "source": "github:npm/api-documentation@main:api/registry.npmjs.com/token.yaml",
-      "url": "https://raw.githubusercontent.com/npm/api-documentation/8ea7e00e2266fd7c5632b90cf4c0885bb0b63577/api/registry.npmjs.com/token.yaml",
-      "commit": "8ea7e00e2266fd7c5632b90cf4c0885bb0b63577",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/token.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
       "sha256": "5dd7707d2d6e53f2c56bb100e800b1438723ed5e5ad4c3e7dbf2e749e4398e77",
-      "bytes": 32591
+      "bytes": 32591,
+      "checked_at": "2026-12-01T19:38:27Z",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/shared-components.yaml",
+          "sha256": "9a16644a632b702326fcc9a08db79136b81e5a25386d2e56345c885136c0237f"
+        }
+      ]
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/audit.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/audit.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "a977f157ae26a2eceed364a8e99a39b0f4dd540cf994ca2e73549d0f796006d0",
+      "bytes": 3605,
+      "checked_at": "2026-12-01T19:38:27Z"
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/oidc.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/oidc.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "f8eaf09ddf30ab3546c8cdf51edb33ac656fdc546ed764392359d5a0ba367811",
+      "bytes": 3387,
+      "checked_at": "2026-12-01T19:38:27Z"
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/org.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/org.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "2d5b37ed3fc079abe5dbe5d3c76b25c3134908a8a9103576d2c4a89390b5bb88",
+      "bytes": 4345,
+      "checked_at": "2026-12-01T19:38:27Z",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/shared-components.yaml",
+          "sha256": "9a16644a632b702326fcc9a08db79136b81e5a25386d2e56345c885136c0237f"
+        }
+      ]
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/package-version-status.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/package-version-status.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "2dde56e48ed1f201eec5ed86d29108eb822570bdf3e7dea7271e46833f3f409a",
+      "bytes": 5651,
+      "checked_at": "2026-12-01T19:38:27Z"
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/stage.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/stage.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "bda3fe3c1c997789f94b809eaa12e6d6840ad2debcfdd1bedcbbcfc30030caaa",
+      "bytes": 29100,
+      "checked_at": "2026-12-01T19:38:27Z"
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/team.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/team.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "ab7cba1b94504fbd33096d32a8651b5c44ff3ac3ee6fd633d94ba79072a47b46",
+      "bytes": 6917,
+      "checked_at": "2026-12-01T19:38:27Z",
+      "files": [
+        {
+          "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/shared-components.yaml",
+          "sha256": "9a16644a632b702326fcc9a08db79136b81e5a25386d2e56345c885136c0237f"
+        }
+      ]
+    },
+    {
+      "source": "github:npm/api-documentation@main:api/registry.npmjs.com/trust.yaml",
+      "url": "https://raw.githubusercontent.com/npm/api-documentation/5355f8e981b2fa42aad8999db8d6ee739f954750/api/registry.npmjs.com/trust.yaml",
+      "commit": "5355f8e981b2fa42aad8999db8d6ee739f954750",
+      "sha256": "d22ac6a0f59635da0e280ffa6155b2c9a8e3411cdc751c09f2990618640b6439",
+      "bytes": 38355,
+      "checked_at": "2026-12-01T19:38:27Z"
+    },
+    {
+      "source": "github:npm/registry@main:docs/REGISTRY-API.md",
+      "url": "https://raw.githubusercontent.com/npm/registry/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REGISTRY-API.md",
+      "commit": "ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1",
+      "sha256": "c1a02613e268b1cc22304eadb37861fe3ee7deaaceae31def8e98670308b3e48",
+      "bytes": 7670,
+      "checked_at": "2026-12-01T19:38:28Z"
+    },
+    {
+      "source": "github:npm/registry@main:docs/responses/package-metadata.md",
+      "url": "https://raw.githubusercontent.com/npm/registry/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/responses/package-metadata.md",
+      "commit": "ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1",
+      "sha256": "7341c2f55b6b6b9756e20dbc9e6ec7e767a13e36597f59e6907b5f3210744f8b",
+      "bytes": 11207,
+      "checked_at": "2026-12-01T19:38:28Z"
+    }
+  ],
+  "nuget": [
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/overview.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/overview.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "430eac0edd339bdb280f76929e8eba27727b84b11193b8bb64427a41a019f081",
+      "bytes": 10011,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/service-index.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/service-index.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "255d1a0d403e7ca6be85d1a8ba9bdfb7804f6cda313867eb681921e6417380ad",
+      "bytes": 3855,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/package-base-address-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/package-base-address-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "0f9178d53ec42b72986d01e99b933fa402fd3875150dd53fd21f83076103a545",
+      "bytes": 6915,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/registration-base-url-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/registration-base-url-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "602e22ad2131c900f9a4e138eda3f8ea136f350bcd6a602fbb8fa320b71d8d04",
+      "bytes": 19693,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/search-query-service-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/search-query-service-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "520969d40e70f6e6986ab76feef55b8fa563a4a38b1ad0794808d4d2be66edb5",
+      "bytes": 10611,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/search-autocomplete-service-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/search-autocomplete-service-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "fcb25896faafcc70cdaac3a45c6dd6924998262602242ec97beea8f27e3c4b1a",
+      "bytes": 7437,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/package-publish-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/package-publish-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "3ef3d966f1d7ce58a05c517b0d3d68d40198255a8f2d3851323981485137ff6f",
+      "bytes": 5146,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/symbol-package-publish-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/symbol-package-publish-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "6a4b37c3693d8ab0da2b3532bda593465ca57aa3f734005dd21d7eedae5bf49e",
+      "bytes": 2970,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/vulnerability-info.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/vulnerability-info.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "e5c2481d1edc62f655196f49d4cccdea680dbc9a51f426339b2cdeac5bc88d43",
+      "bytes": 6796,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/readme-template-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/readme-template-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "62ea6802425226b6c7774084270c57b165074aea4d2331f7d2725383fea9c23c",
+      "bytes": 2220,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/repository-signatures-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/repository-signatures-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "b29a2399d26ce6bfcf1ab98d8ad2b7c277f5e7ddab3384b3c6ed6821eeb67844",
+      "bytes": 5602,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:NuGet/docs.microsoft.com-nuget@main:docs/api/catalog-resource.md",
+      "url": "https://raw.githubusercontent.com/NuGet/docs.microsoft.com-nuget/30c0a128b39a56cdfc275e1101d65c166aadb4fe/docs/api/catalog-resource.md",
+      "commit": "30c0a128b39a56cdfc275e1101d65c166aadb4fe",
+      "sha256": "3667ddc6b2a2ce9e864865b65c7ea24df8f59acd957e5c1b821e947f1a427fc7",
+      "bytes": 22594,
+      "checked_at": "2026-12-01T20:14:03Z"
     }
   ],
   "nvidia": [
@@ -2135,6 +2618,48 @@
       "commit": "ff85a56f29b0ae0faeb29b263149df535572e819",
       "sha256": "be1bc46610f8a0a72f68794f8fbee86bf6a1124f71bff2602d049a4dbfaaff77",
       "bytes": 3969105
+    }
+  ],
+  "oci": [
+    {
+      "source": "github:opencontainers/distribution-spec@main:spec.md",
+      "url": "https://raw.githubusercontent.com/opencontainers/distribution-spec/97274622c11112caa21efb8c52acca3c6b8fa7f1/spec.md",
+      "commit": "97274622c11112caa21efb8c52acca3c6b8fa7f1",
+      "sha256": "424901daf1487a0921b3dcb09c1541b2c7dc6109c7782507e3f197a9a40d5d22",
+      "bytes": 54228,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:distribution/distribution@main:docs/content/spec/auth/token.md",
+      "url": "https://raw.githubusercontent.com/distribution/distribution/83264b36678b830a36faebd2d89a877fd207eeb0/docs/content/spec/auth/token.md",
+      "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+      "sha256": "f0a23288bcb4fe5ce662b18578e5436d7834b66b6dd648e36ca186e443ddee86",
+      "bytes": 11893,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:distribution/distribution@main:docs/content/spec/auth/oauth.md",
+      "url": "https://raw.githubusercontent.com/distribution/distribution/83264b36678b830a36faebd2d89a877fd207eeb0/docs/content/spec/auth/oauth.md",
+      "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+      "sha256": "f88910c69c25aa662ae0219381bcc095041bea948037742e19fab694a0ecdc70",
+      "bytes": 7231,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:distribution/distribution@main:docs/content/spec/api.md",
+      "url": "https://raw.githubusercontent.com/distribution/distribution/83264b36678b830a36faebd2d89a877fd207eeb0/docs/content/spec/api.md",
+      "commit": "83264b36678b830a36faebd2d89a877fd207eeb0",
+      "sha256": "140f85a6b36e6b0dfe0728dff09b6ed4884d15aa64c046ac1a788aa1954f0215",
+      "bytes": 147116,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:kubernetes/registry.k8s.io@main:cmd/archeio/docs/request-handling.md",
+      "url": "https://raw.githubusercontent.com/kubernetes/registry.k8s.io/d46e48b8ba4816f6062bf0577044fb5917732910/cmd/archeio/docs/request-handling.md",
+      "commit": "d46e48b8ba4816f6062bf0577044fb5917732910",
+      "sha256": "3ab0142e308ed0040e144d5cf76c77878b70a5345c6ed98b45cc828660fa260d",
+      "bytes": 7847,
+      "checked_at": "2026-12-01T20:14:04Z"
     }
   ],
   "okta": [
@@ -2173,6 +2698,16 @@
       "checked_at": "2026-11-19T00:39:31Z"
     }
   ],
+  "opam": [
+    {
+      "source": "github:ocaml/opam@master:doc/pages/Manual.md",
+      "url": "https://raw.githubusercontent.com/ocaml/opam/7c54d654ec91d8a235da63aa7b3c659b585866ba/doc/pages/Manual.md",
+      "commit": "7c54d654ec91d8a235da63aa7b3c659b585866ba",
+      "sha256": "d62269d827dbbbdfe2856a39b1211548aa6d7caf5bd36604b884bcf0eed250da",
+      "bytes": 91028,
+      "checked_at": "2026-12-01T20:14:02Z"
+    }
+  ],
   "open_ai": [
     {
       "source": "github:openai/openai-openapi@main:openapi.yaml",
@@ -2207,6 +2742,24 @@
       "sha256": "235e5f2f762756fc37ea24a894d184a4cdb92743c7d2b909b13ace924bd8a73d",
       "bytes": 468367,
       "checked_at": "2026-11-19T00:29:55Z"
+    }
+  ],
+  "packagist": [
+    {
+      "source": "github:composer/composer@main:doc/05-repositories.md",
+      "url": "https://raw.githubusercontent.com/composer/composer/7d519e57e48c87bb871431940b7cd2564571fca4/doc/05-repositories.md",
+      "commit": "7d519e57e48c87bb871431940b7cd2564571fca4",
+      "sha256": "7a9b07593391ff5c704a23e3f9013a455260af4de15370b7ab2ca3486fafee1f",
+      "bytes": 35489,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:composer/packagist@main:templates/api_doc/index.html.twig",
+      "url": "https://raw.githubusercontent.com/composer/packagist/adb5f3999d109400de06211057686bb8abb4f37c/templates/api_doc/index.html.twig",
+      "commit": "adb5f3999d109400de06211057686bb8abb4f37c",
+      "sha256": "711152127dd72f165f9f6c49799f958240c8268f9b2ff9fc93847a372f15a594",
+      "bytes": 32757,
+      "checked_at": "2026-12-01T20:14:03Z"
     }
   ],
   "pager_duty": [
@@ -2430,6 +2983,32 @@
       "bytes": 28016
     }
   ],
+  "pub_dev": [
+    {
+      "source": "github:dart-lang/pub@master:doc/repository-spec-v2.md",
+      "url": "https://raw.githubusercontent.com/dart-lang/pub/6088c9e7a75ddd5e4dd75cf65bd17060e3067161/doc/repository-spec-v2.md",
+      "commit": "6088c9e7a75ddd5e4dd75cf65bd17060e3067161",
+      "sha256": "b96f43c92312c9f436a6cdbd3e1ad677b2429117e3910101b5b442b7e2b36f4f",
+      "bytes": 19618,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:dart-lang/pub-dev@master:app/lib/frontend/handlers/pubapi.dart",
+      "url": "https://raw.githubusercontent.com/dart-lang/pub-dev/95314cb7355cc4f57a6ab55b1929a40693ee7716/app/lib/frontend/handlers/pubapi.dart",
+      "commit": "95314cb7355cc4f57a6ab55b1929a40693ee7716",
+      "sha256": "0f67fecea20f3632844f812cb1b629d6c7f0163d15273394f409e1fd6334ebb8",
+      "bytes": 21614,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:dart-lang/pub-dev@master:app/lib/package/upload_signer_service.dart",
+      "url": "https://raw.githubusercontent.com/dart-lang/pub-dev/95314cb7355cc4f57a6ab55b1929a40693ee7716/app/lib/package/upload_signer_service.dart",
+      "commit": "95314cb7355cc4f57a6ab55b1929a40693ee7716",
+      "sha256": "50a0309d5b9b048055a03ede3d29ecc036c158dbfda0725693d5915f6d0bdab8",
+      "bytes": 4537,
+      "checked_at": "2026-12-01T20:14:03Z"
+    }
+  ],
   "pushcut": [
     {
       "source": "github:microsoft/PowerPlatformConnectors@dev:certified-connectors/Pushcut/apiDefinition.swagger.json",
@@ -2438,6 +3017,48 @@
       "sha256": "6a320662ba1764f4a7b0856f002dfaa41829ccee9cf324b195ce31d83b61cfaf",
       "bytes": 8239,
       "checked_at": "2026-11-19T00:23:40Z"
+    }
+  ],
+  "pypi": [
+    {
+      "source": "github:pypi/warehouse@main:warehouse/api/openapi.yaml",
+      "url": "https://raw.githubusercontent.com/pypi/warehouse/187575374282c732d616440badf2aa80568f9583/warehouse/api/openapi.yaml",
+      "commit": "187575374282c732d616440badf2aa80568f9583",
+      "sha256": "cd359d91be9781cdbab831a99bfa7fac49c2aa8a7b06c7197aca0f4dc48b642a",
+      "bytes": 5587,
+      "checked_at": "2026-12-01T19:48:59Z"
+    },
+    {
+      "source": "github:pypa/packaging.python.org@main:source/specifications/simple-repository-api.rst",
+      "url": "https://raw.githubusercontent.com/pypa/packaging.python.org/2589be9e544be4a03156f4eabc62f12f61990bdf/source/specifications/simple-repository-api.rst",
+      "commit": "2589be9e544be4a03156f4eabc62f12f61990bdf",
+      "sha256": "3a17dc809bfa6b8b880726b2cea8365b1367ceb52855a4063700ba0d469a3f14",
+      "bytes": 46001,
+      "checked_at": "2026-12-01T19:49:00Z"
+    },
+    {
+      "source": "github:pypi/warehouse@main:docs/user/api/index-api.md",
+      "url": "https://raw.githubusercontent.com/pypi/warehouse/187575374282c732d616440badf2aa80568f9583/docs/user/api/index-api.md",
+      "commit": "187575374282c732d616440badf2aa80568f9583",
+      "sha256": "cd6547f8adf9c4e0670382cf274ff34be97bc97c6b3245b86b445316b2a515ba",
+      "bytes": 10000,
+      "checked_at": "2026-12-01T19:49:00Z"
+    },
+    {
+      "source": "github:pypi/warehouse@main:docs/user/api/json.md",
+      "url": "https://raw.githubusercontent.com/pypi/warehouse/187575374282c732d616440badf2aa80568f9583/docs/user/api/json.md",
+      "commit": "187575374282c732d616440badf2aa80568f9583",
+      "sha256": "37f14f105da2d0fd3aa46f7d81c6e25d27c2e0ce85d43db6804e5d49b7eb5fed",
+      "bytes": 22127,
+      "checked_at": "2026-12-01T19:49:00Z"
+    },
+    {
+      "source": "github:pypi/warehouse@main:docs/user/api/upload.md",
+      "url": "https://raw.githubusercontent.com/pypi/warehouse/187575374282c732d616440badf2aa80568f9583/docs/user/api/upload.md",
+      "commit": "187575374282c732d616440badf2aa80568f9583",
+      "sha256": "b5cee5b7d48900cad23a7287e12c367572789fa406947e78af4691756f9580ae",
+      "bytes": 2729,
+      "checked_at": "2026-12-01T19:49:00Z"
     }
   ],
   "qdrant": [
@@ -2546,6 +3167,40 @@
       "sha256": "38a428cd408ea315e3e70399202ad7221c2c1b1dcc64682c28f600430a4f62c5",
       "bytes": 602007,
       "checked_at": "2026-11-19T00:25:09Z"
+    }
+  ],
+  "rubygems": [
+    {
+      "source": "github:rubygems/guides@main:rubygems-org-api.md",
+      "url": "https://raw.githubusercontent.com/rubygems/guides/a59d014be781e5fbc8a97bdabc5ef13df35a1b17/rubygems-org-api.md",
+      "commit": "a59d014be781e5fbc8a97bdabc5ef13df35a1b17",
+      "sha256": "a11ffa7b96f68923588f59643faf77d5117b1a4c3f7dd354e065446f8a1d3b94",
+      "bytes": 26361,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:rubygems/guides@main:rubygems-org-compact-index-api.md",
+      "url": "https://raw.githubusercontent.com/rubygems/guides/a59d014be781e5fbc8a97bdabc5ef13df35a1b17/rubygems-org-compact-index-api.md",
+      "commit": "a59d014be781e5fbc8a97bdabc5ef13df35a1b17",
+      "sha256": "9c2ecbe3b3020d7e18874eab9497af62d9c9df0eca7a81289d048ec8549262af",
+      "bytes": 13122,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:rubygems/rubygems.org@master:config/routes.rb",
+      "url": "https://raw.githubusercontent.com/rubygems/rubygems.org/805db53e6b5e7ea1aa3068f9a9c02edb65a3e828/config/routes.rb",
+      "commit": "805db53e6b5e7ea1aa3068f9a9c02edb65a3e828",
+      "sha256": "c0908d977449399f4ab400c40a97cc9c3957bb2f16f6a72494b60fbd40eaf555",
+      "bytes": 14935,
+      "checked_at": "2026-12-01T20:14:03Z"
+    },
+    {
+      "source": "github:ruby/rubygems@master:lib/rubygems/source.rb",
+      "url": "https://raw.githubusercontent.com/ruby/rubygems/bfef517e2f022b7f51a4cc02293c96ccfe8754dd/lib/rubygems/source.rb",
+      "commit": "bfef517e2f022b7f51a4cc02293c96ccfe8754dd",
+      "sha256": "eb89bba45d536a36dcc03ce59549439b5004916e59579880e28035f56e0e8c70",
+      "bytes": 13816,
+      "checked_at": "2026-12-01T20:14:04Z"
     }
   ],
   "rundeck": [
@@ -3668,6 +4323,40 @@
       "sha256": "9d41a5b184556de0520141c0f129b7d94c2e93fa8c47ef615ced9ae82b1e6dd7",
       "bytes": 956950,
       "checked_at": "2026-11-19T00:05:26Z"
+    }
+  ],
+  "terraform_registry": [
+    {
+      "source": "github:opentofu/opentofu@main:website/docs/internals/remote-service-discovery.mdx",
+      "url": "https://raw.githubusercontent.com/opentofu/opentofu/408fcf8c6f1db111a39a37c572a92df1e480efba/website/docs/internals/remote-service-discovery.mdx",
+      "commit": "408fcf8c6f1db111a39a37c572a92df1e480efba",
+      "sha256": "5559c5188d1535cd65401f4217f3b31a048496f7556037a7cc39b02241c44936",
+      "bytes": 5005,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:opentofu/opentofu@main:website/docs/internals/provider-registry-protocol.mdx",
+      "url": "https://raw.githubusercontent.com/opentofu/opentofu/408fcf8c6f1db111a39a37c572a92df1e480efba/website/docs/internals/provider-registry-protocol.mdx",
+      "commit": "408fcf8c6f1db111a39a37c572a92df1e480efba",
+      "sha256": "660a8f002b35f96752b293cf604a69cbd705c83bcc4147dc0e3b31af8f376081",
+      "bytes": 17936,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:opentofu/opentofu@main:website/docs/internals/module-registry-protocol.mdx",
+      "url": "https://raw.githubusercontent.com/opentofu/opentofu/408fcf8c6f1db111a39a37c572a92df1e480efba/website/docs/internals/module-registry-protocol.mdx",
+      "commit": "408fcf8c6f1db111a39a37c572a92df1e480efba",
+      "sha256": "c3ab0ab9617f6d3d5a22a173bd964492e7780b0a89de22b1889de6027d4beeb0",
+      "bytes": 9754,
+      "checked_at": "2026-12-01T20:14:02Z"
+    },
+    {
+      "source": "github:hashicorp/web-unified-docs@main:content/terraform-docs-common/docs/registry/api-docs.mdx",
+      "url": "https://raw.githubusercontent.com/hashicorp/web-unified-docs/91b911b28720e8820669e335f90242e1f4a8f156/content/terraform-docs-common/docs/registry/api-docs.mdx",
+      "commit": "91b911b28720e8820669e335f90242e1f4a8f156",
+      "sha256": "223979a3d7a099506bea9bae7aa1ab3e7802e2324cba673c5d8c2a4a21de45e7",
+      "bytes": 25881,
+      "checked_at": "2026-12-01T20:14:03Z"
     }
   ],
   "the_hive": [
