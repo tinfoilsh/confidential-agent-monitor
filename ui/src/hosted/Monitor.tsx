@@ -11,6 +11,7 @@ import {
 import App from "../App";
 import { AuthCard, AuthScreen, Icon, Loading, askConfirm } from "../components";
 import type { TinfoilApiKey } from "../monitor";
+import { OwnerError, UPGRADE_REQUIRED } from "../owner";
 import { UUID } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
@@ -26,6 +27,8 @@ import {
 } from "./sandboxes";
 import { MONITOR_REPO, STARTING, type Session } from "./session";
 import "./console.css";
+
+const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
 
 // A Monitor link names only its resource; inventory and saved keys supply the rest.
 // The signed-in user's own inference keys that still work. In an organization,
@@ -60,6 +63,7 @@ export default function Monitor(props: { session: Session }) {
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
   const [error, setError] = createSignal("");
+  const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   const [cancelled, setCancelled] = createSignal(false);
@@ -161,12 +165,16 @@ export default function Monitor(props: { session: Session }) {
           });
       }
     } catch (cause) {
-      if (!current.signal.aborted)
+      if (!current.signal.aborted) {
         setError(
           cause instanceof Error
             ? cause.message
             : "Could not open the Perimeter.",
         );
+        setOutdated(
+          cause instanceof OwnerError && cause.status === UPGRADE_REQUIRED,
+        );
+      }
       current.abort();
     } finally {
       if (attempt === current) setBusy(false);
@@ -237,7 +245,15 @@ export default function Monitor(props: { session: Session }) {
                 <AuthScreen title={title()}>
                   <AuthCard>
                     <Show when={error()}>
-                      <p role="alert">{error()}</p>
+                      <p role="alert">
+                        {error()}
+                        <Show when={outdated()}>
+                          {" "}
+                          <a href={UPDATE_PERIMETER}>Update it</a> to manage it
+                          here, or view it without updating with{" "}
+                          <code>tinfoil perimeter open {row()?.name}</code>.
+                        </Show>
+                      </p>
                     </Show>
                     <Switch>
                       <Match when={inventory().loading && !inventory().value}>
