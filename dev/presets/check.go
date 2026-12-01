@@ -108,7 +108,7 @@ func checkReport(r generationReport, src source, locked []lockEntry, digest stri
 		}
 		ids[id] = true
 	}
-	if len(r.Operations) == 0 {
+	if len(r.Operations) == 0 && slices.ContainsFunc(src.Specs, func(ref specRef) bool { return ref.Format != "reference" }) {
 		return fmt.Errorf("source inventory is empty")
 	}
 	counts := map[string]int{}

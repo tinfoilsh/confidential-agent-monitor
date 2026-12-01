@@ -1,0 +1,115 @@
+{
+  "catalog": {
+    "actions": {
+      "modules": {
+        "title": "Modules"
+      },
+      "modules.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Find and download modules"
+      },
+      "providers": {
+        "title": "Providers"
+      },
+      "providers.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Find and download providers"
+      },
+      "registry": {
+        "title": "Registry"
+      },
+      "registry.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Discover registry services"
+      },
+      "releases": {
+        "title": "Releases"
+      },
+      "releases.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Download provider packages and tools from HashiCorp releases"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "registry.opentofu.org",
+          "releases.hashicorp.com"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://registry.terraform.io",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://registry.terraform.io",
+        "hint": "Any Terraform or OpenTofu registry host that serves the provider and module protocols at /v1/providers and /v1/modules, such as https://terraform.acme.com.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for a private registry.",
+        "key": "token",
+        "label": "API token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Terraform registry",
+  "http": {
+    "origins": {"origin":["https://registry.opentofu.org"]},
+    "operations": {
+      "discovery.get": {"action":"registry.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/.well-known/terraform.json","scope":{}},
+      "modules.download": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}/{version}/download","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"},"version":{"at":"version","from":"path"}}},
+      "modules.downloads.summary": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}/downloads/summary","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"}}},
+      "modules.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}/{version}","path_patterns":{"version":"v?[0-9][^/]*"},"scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"},"version":{"at":"version","from":"path"}}},
+      "modules.latest": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","params":["offset","limit"],"path":"/v1/modules/{namespace}/{name}","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"}}},
+      "modules.latest.download": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}/download","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"}}},
+      "modules.list": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","params":["offset","limit","provider","verified"],"path":"/v1/modules","scope":{}},
+      "modules.namespace.list": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","params":["offset","limit","provider","verified"],"path":"/v1/modules/{namespace}","path_patterns":{"namespace":"[^/]{1,5}|[^/]{7,}|[^s/][^/]{5}|s[^e/][^/]{4}|se[^a/][^/]{3}|sea[^r/][^/]{2}|sear[^c/][^/]|searc[^h/]"},"scope":{"namespace":{"at":"namespace","from":"path"}}},
+      "modules.search": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","params":["q","offset","limit","provider","namespace","verified"],"path":"/v1/modules/search","scope":{"q":{"at":"q","from":"query","optional":true}}},
+      "modules.system.latest": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"}}},
+      "modules.versions": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/modules/{namespace}/{name}/{system}/versions","scope":{"name":{"at":"name","from":"path"},"namespace":{"at":"namespace","from":"path"},"system":{"at":"system","from":"path"}}},
+      "providers.download": {"action":"providers.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/providers/{namespace}/{type}/{version}/download/{os}/{arch}","scope":{"arch":{"at":"arch","from":"path"},"namespace":{"at":"namespace","from":"path"},"os":{"at":"os","from":"path"},"type":{"at":"type","from":"path"},"version":{"at":"version","from":"path"}}},
+      "providers.versions": {"action":"providers.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/v1/providers/{namespace}/{type}/versions","scope":{"namespace":{"at":"namespace","from":"path"},"type":{"at":"type","from":"path"}}},
+      "releases.file.get": {"action":"releases.read","effects":["read"],"method":"GET","origin":"https://releases.hashicorp.com","path":"/{product}/{version}/{file}","scope":{"file":{"at":"file","from":"path"},"product":{"at":"product","from":"path"},"version":{"at":"version","from":"path"}}},
+      "releases.file.head": {"action":"releases.read","effects":["read"],"method":"HEAD","origin":"https://releases.hashicorp.com","path":"/{product}/{version}/{file}","scope":{"file":{"at":"file","from":"path"},"product":{"at":"product","from":"path"},"version":{"at":"version","from":"path"}}},
+      "releases.index": {"action":"releases.read","effects":["read"],"method":"GET","origin":"https://releases.hashicorp.com","path":"/index.json","scope":{}},
+      "releases.product.index": {"action":"releases.read","effects":["read"],"method":"GET","origin":"https://releases.hashicorp.com","path":"/{product}/index.json","scope":{"product":{"at":"product","from":"path"}}}
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Look up and install formulae and casks"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "ghcr.io",
+          "pkg-containers.githubusercontent.com"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://formulae.brew.sh/api",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://formulae.brew.sh/api",
+        "hint": "Any mirror of the Homebrew JSON API, as set in HOMEBREW_API_DOMAIN, such as https://mirrors.ustc.edu.cn/homebrew-bottles/api.",
+        "key": "origin",
+        "label": "API URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for a private API mirror.",
+        "key": "token",
+        "label": "Mirror password",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Homebrew",
+  "http": {
+    "sensitive_query": ["hmac","sig"],
+    "operations": {
+      "analytics.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/analytics/{path*}","path_patterns":{"path":"[a-z-]+(?:/[a-z-]+)?/[a-z0-9]+\\.json"},"scope":{"path":{"at":"path","from":"path"}}},
+      "bottle.blob.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://ghcr.io","path":"/v2/homebrew/core/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/sha256:[0-9a-f]{64}"},"scope":{"path":{"at":"path","from":"path"}}},
+      "bottle.download": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://pkg-containers.githubusercontent.com","params":["se","sig","ske","skoid","sks","skt","sktid","skv","sp","spr","sr","sv","hmac"],"path":"/ghcr1/blobs/{digest}","path_patterns":{"digest":"sha256:[0-9a-f]{64}"},"scope":{"digest":{"at":"digest","from":"path"}}},
+      "bottle.manifest.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://ghcr.io","path":"/v2/homebrew/core/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/manifests/(?:[a-zA-Z0-9_][a-zA-Z0-9._-]*|[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+)"},"scope":{"path":{"at":"path","from":"path"}}},
+      "cask.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/cask/{cask}.json","path_patterns":{"cask":"[a-z0-9@+._-]+"},"scope":{"cask":{"at":"cask","from":"path"}}},
+      "formula.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/formula/{formula}.json","path_patterns":{"formula":"[a-z0-9@+._-]+"},"scope":{"formula":{"at":"formula","from":"path"}}},
+      "index.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{file}","path_patterns":{"file":"(?:formula|cask)(?:\\.jws)?\\.json|(?:formula|cask)_tap_migrations\\.jws\\.json"},"scope":{"file":{"at":"file","from":"path"}}},
+      "internal.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/internal/{file}","path_patterns":{"file":"(?:packages|formula|cask)\\.[a-z0-9_]+\\.jws\\.json"},"scope":{"file":{"at":"file","from":"path"}}}
+    }
+  }
+}

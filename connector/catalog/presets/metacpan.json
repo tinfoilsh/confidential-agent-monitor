@@ -1,0 +1,82 @@
+{
+  "catalog": {
+    "actions": {
+      "modules": {
+        "title": "Modules"
+      },
+      "modules.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up modules"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "www.cpan.org",
+          "cpan.org",
+          "backpan.perl.org",
+          "fastapi.metacpan.org",
+          "api.metacpan.org",
+          "cpanmetadb.plackperl.org"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://cpan.metacpan.org",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://cpan.metacpan.org",
+        "hint": "Any CPAN mirror or private DarkPAN, such as https://mirror.example.edu/CPAN or a Pinto or OrePAN2 repository.",
+        "key": "origin",
+        "label": "Mirror URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only for a private DarkPAN, sent as the Basic authentication password.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "CPAN",
+  "http": {
+    "origins": {"api":["https://fastapi.metacpan.org","https://api.metacpan.org"],"origin":["https://www.cpan.org","https://cpan.org","https://backpan.perl.org"]},
+    "operations": {
+      "api.get": {"action":"modules.read","effects":["read"],"method":"GET","open_params":true,"origin":"{api}","path":"/v1/{path*}","path_patterns":{"path":"(activity|author|changes|contributor|cover|cve|diff|distribution|favorite|file|mirror|module|package|permission|pod|pod_render|release|reverse_dependencies|search|source)(/.*)?|_search/scroll(/.*)?"},"scope":{"path":{"at":"path","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
+      "api.query": {"action":"modules.read","body":"any","effects":["read"],"method":"POST","open_params":true,"origin":"{api}","path":"/v1/{path*}","path_patterns":{"path":"(activity|author|changes|contributor|cover|cve|diff|distribution|favorite|file|mirror|module|package|permission|pod|pod_render|release|reverse_dependencies|search|source)(/.*)?|_search/scroll(/.*)?"},"scope":{"path":{"at":"path","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
+      "distribution.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"authors/id/[^/]/[^/]{2}/[^/]+(/.*)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "download_url.distribution.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{api}","params":["version","dev"],"path":"/v1/download_url/distribution/{distribution}","scope":{"distribution":{"at":"distribution","from":"path"},"version":{"at":"version","from":"query","optional":true}}},
+      "download_url.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{api}","params":["version","dev"],"path":"/v1/download_url/{module}","scope":{"module":{"at":"module","from":"path"},"version":{"at":"version","from":"query","optional":true}}},
+      "files.head": {"action":"modules.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"authors/id/[^/]/[^/]{2}/[^/]+(/.*)?|modules/(02packages\\.details\\.txt|03modlist\\.data|06perms\\.txt)(\\.gz)?|authors/(01mailrc\\.txt(\\.gz)?|00whois\\.xml)|MIRRORED\\.BY"},"scope":{"path":{"at":"path","from":"path"}}},
+      "index.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":"modules/(02packages\\.details\\.txt|03modlist\\.data|06perms\\.txt)(\\.gz)?|authors/(01mailrc\\.txt(\\.gz)?|00whois\\.xml)|MIRRORED\\.BY"},"scope":{"path":{"at":"path","from":"path"}}},
+      "metadb.get": {"action":"modules.read","effects":["read"],"method":"GET","origin":"https://cpanmetadb.plackperl.org","path":"/v1.0/{kind}/{module}","path_patterns":{"kind":"package|history"},"scope":{"kind":{"at":"kind","from":"path"},"module":{"at":"module","from":"path"}}}
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "catalog": {
+    "actions": {
+      "account": {
+        "title": "Account"
+      },
+      "account.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Check the signed-in account"
+      },
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.observations": {
+        "title": "Observations"
+      },
+      "packages.observations.send": {
+        "effects": [
+          "send"
+        ],
+        "title": "Report malware and spam to PyPI"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Upload packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Mint trusted publishing tokens"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "files.pythonhosted.org",
+          "upload.pypi.org"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://pypi.org",
+            "value": "token"
+          },
+          {
+            "basic": "password",
+            "origin": "https://upload.pypi.org",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://pypi.org",
+        "hint": "The index without its trailing /simple, such as https://test.pypi.org or https://acme.jfrog.io/artifactory/api/pypi/pypi.",
+        "key": "origin",
+        "label": "Index URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to upload or to use a private index. For PyPI, use the username __token__.",
+        "key": "token",
+        "label": "API token or password",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "PyPI",
+  "http": {
+    "trailing_slash": true,
+    "operations": {
+      "echoUsername": {"action":"account.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/danger-api/echo","scope":{}},
+      "files.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://files.pythonhosted.org","path":"/packages/{path*}","scope":{"path":{"at":"path","from":"path"}}},
+      "files.index": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{path*}","path_patterns":{"path":".+\\.(whl|tar\\.gz|zip|tar\\.bz2|egg)(\\.metadata)?"},"scope":{"path":{"at":"path","from":"path"}}},
+      "integrity.provenance": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/integrity/{project}/{version}/{filename}/provenance","scope":{"filename":{"at":"filename","from":"path"},"project":{"at":"project","from":"path"},"version":{"at":"version","from":"path"}}},
+      "json.project": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/pypi/{project}/json","scope":{"project":{"at":"project","from":"path"}}},
+      "json.release": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/pypi/{project}/{version}/json","scope":{"project":{"at":"project","from":"path"},"version":{"at":"version","from":"path"}}},
+      "oidc.audience": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/_/oidc/audience","scope":{}},
+      "oidc.mint_token": {"action":"tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/_/oidc/mint-token","scope":{}},
+      "rss": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/rss/{path*}","path_patterns":{"path":"updates\\.xml|packages\\.xml|project/[^/]+/releases\\.xml"},"scope":{"path":{"at":"path","from":"path"}}},
+      "simple.index": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/simple/","scope":{}},
+      "simple.project": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["format"],"path":"/simple/{project}/","scope":{"project":{"at":"project","from":"path"}}},
+      "submitObservation": {"action":"packages.observations.send","body":"json","effects":["send"],"method":"POST","origin":"{origin}","path":"/danger-api/projects/{name}/observations","scope":{"inspector_url":{"at":"/inspector_url","from":"body","optional":true},"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "upload": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://upload.pypi.org","path":"/legacy/","scope":{}},
+      "upload.index": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/","scope":{}}
+    }
+  }
+}

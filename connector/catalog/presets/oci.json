@@ -1,0 +1,177 @@
+{
+  "catalog": {
+    "actions": {
+      "repositories": {
+        "title": "Repositories"
+      },
+      "repositories.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete images, tags and uploads"
+      },
+      "repositories.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Push images and tags"
+      },
+      "repositories.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Pull images, list tags and search"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Sign in for refresh tokens"
+      },
+      "tokens.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Get access tokens for pulls and pushes"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "registry-1.docker.io",
+          "index.docker.io",
+          "auth.docker.io",
+          "production.cloudfront.docker.com",
+          "ghcr.io",
+          "pkg-containers.githubusercontent.com",
+          "quay.io",
+          "cdn.quay.io",
+          "cdn01.quay.io",
+          "cdn02.quay.io",
+          "cdn03.quay.io",
+          "public.ecr.aws",
+          "d2glxqk2uabbnd.cloudfront.net",
+          "mcr.microsoft.com",
+          "*.data.mcr.microsoft.com",
+          "registry.k8s.io",
+          "cdn.registry.k8s.io",
+          "prod-registry-k8s-io-*.s3.dualstack.*.amazonaws.com",
+          "gcr.io",
+          "*.gcr.io",
+          "*-docker.pkg.dev"
+        ],
+        "slots": [
+          {
+            "basic": "password",
+            "origin": "https://registry-1.docker.io",
+            "value": "token"
+          },
+          {
+            "header": "Authorization",
+            "origin": "https://registry-1.docker.io",
+            "prefix": "Bearer ",
+            "value": "token"
+          },
+          {
+            "basic": "password",
+            "origin": "https://auth.docker.io",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://registry-1.docker.io",
+        "hint": "The registry the credential is for, such as https://ghcr.io, https://quay.io, https://acme.azurecr.io or https://us-docker.pkg.dev. Public images on Docker Hub, GitHub, Quay, Amazon ECR Public, Microsoft, Kubernetes and Google registries can be pulled without changing it.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            1,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "default": "https://auth.docker.io",
+        "hint": "The realm in the registry's WWW-Authenticate challenge, where clients sign in for tokens. Most registries issue their own, so use the registry URL, or https://gitlab.com for GitLab.",
+        "key": "token_service",
+        "label": "Token service URL",
+        "paths": [
+          [
+            "http",
+            "slots",
+            2,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to push or to pull private images. Clients send it as the Basic authentication password with your username, or as a Bearer token.",
+        "key": "token",
+        "label": "Password or access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "Container registry",
+  "http": {
+    "origins": {"k8s_blobs":["https://cdn.registry.k8s.io","https://{bucket}.s3.dualstack.{region}.amazonaws.com"],"mcr_data":["https://{region}.data.mcr.microsoft.com"],"quay_cdn":["https://cdn.quay.io","https://cdn01.quay.io","https://cdn02.quay.io","https://cdn03.quay.io"]},
+    "sensitive_query": ["Encoded","Signature","X-Amz-Signature","akamai_signature","hmac","sig"],
+    "operations": {
+      "api.check": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","path":"/v2/","scope":{"registry":{"at":"/origin","from":"http"}}},
+      "blob.delete": {"action":"repositories.delete","effects":["delete"],"method":"DELETE","origin":"*","path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["rid"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "blob.head": {"action":"repositories.read","effects":["read"],"method":"HEAD","origin":"*","params":["rid"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "catalog.list": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["n","last"],"path":"/v2/_catalog","scope":{"registry":{"at":"/origin","from":"http"}}},
+      "dockerhub.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"https://production.cloudfront.docker.com","params":["Expires","Signature","Key-Pair-Id"],"path":"/registry-v2/docker/registry/v2/blobs/{algorithm}/{prefix}/{digest}/data","path_patterns":{"algorithm":"sha256|sha512","digest":"[0-9a-f]+","prefix":"[0-9a-f]{2}"},"scope":{"algorithm":{"at":"algorithm","from":"path"},"digest":{"at":"digest","from":"path"}}},
+      "ecr_public.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"https://d2glxqk2uabbnd.cloudfront.net","params":["Encoded","Expires","Signature","Key-Pair-Id"],"path":"/v2/{store}/{object}","path_patterns":{"object":"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}","store":"[0-9a-f]+-[0-9]{12}-[0-9a-f-]+"},"scope":{"object":{"at":"object","from":"path"},"store":{"at":"store","from":"path"}}},
+      "ghcr.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"https://pkg-containers.githubusercontent.com","params":["se","sig","ske","skoid","sks","skt","sktid","skv","sp","spr","sr","sv","hmac"],"path":"/ghcr1/blobs/{digest}","path_patterns":{"digest":"[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"digest":{"at":"digest","from":"path"}}},
+      "k8s.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"{k8s_blobs}","params":["rid"],"path":"/containers/images/{digest}","path_patterns":{"digest":"[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"digest":{"at":"digest","from":"path"}}},
+      "k8s.blob.head": {"action":"repositories.read","effects":["read"],"method":"HEAD","origin":"{k8s_blobs}","params":["rid"],"path":"/containers/images/{digest}","path_patterns":{"digest":"[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"digest":{"at":"digest","from":"path"}}},
+      "manifest.delete": {"action":"repositories.delete","effects":["delete"],"method":"DELETE","origin":"*","path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/manifests/(?:[a-zA-Z0-9_][a-zA-Z0-9._-]*|[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+)"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "manifest.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["rid"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/manifests/(?:[a-zA-Z0-9_][a-zA-Z0-9._-]*|[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+)"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "manifest.head": {"action":"repositories.read","effects":["read"],"method":"HEAD","origin":"*","params":["rid"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/manifests/(?:[a-zA-Z0-9_][a-zA-Z0-9._-]*|[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+)"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "manifest.put": {"action":"repositories.publish","body":"any","effects":["publish"],"method":"PUT","origin":"*","params":["tag"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/manifests/(?:[a-zA-Z0-9_][a-zA-Z0-9._-]*|[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+)"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"},"tags":{"at":"tag","from":"query","optional":true,"type":"array"}}},
+      "mcr.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"{mcr_data}","params":["se","sig","ske","skoid","sks","skt","sktid","skv","sp","spr","sr","sv","regid"],"path":"/{store}//docker/registry/v2/blobs/{algorithm}/{prefix}/{digest}/data","path_patterns":{"algorithm":"sha256|sha512","digest":"[0-9a-f]+","prefix":"[0-9a-f]{2}"},"scope":{"algorithm":{"at":"algorithm","from":"path"},"digest":{"at":"digest","from":"path"}}},
+      "quay.blob.get": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"{quay_cdn}","params":["X-Amz-Algorithm","X-Amz-Credential","X-Amz-Date","X-Amz-Expires","X-Amz-SignedHeaders","X-Amz-Signature","region","namespace","repo_name","akamai_signature"],"path":"/quayio-production-s3/{algorithm}/{prefix}/{digest}","path_patterns":{"algorithm":"sha256|sha512","digest":"[0-9a-f]+","prefix":"[0-9a-f]{2}"},"scope":{"algorithm":{"at":"algorithm","from":"path"},"digest":{"at":"digest","from":"path"}}},
+      "referrers.list": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["artifactType","rid"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/referrers/[a-z0-9]+(?:[+._-][a-z0-9]+)*:[a-zA-Z0-9=_-]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "search": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["q","n","page"],"path":"/v1/search","scope":{"q":{"at":"q","from":"query"},"registry":{"at":"/origin","from":"http"}}},
+      "tags.list": {"action":"repositories.read","effects":["read"],"method":"GET","origin":"*","params":["n","last","rid"],"path":"/v2/{path*}","path_patterns":{"path":"(?:[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/)?tags/list"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "token.get": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"*","params":["service","scope","account","client_id"],"path":"/{path*}","path_patterns":{"path":"token/?|v2/token|v2/auth|service/token|oauth2/token|jwt/auth"},"query":{"offline_token":null},"scope":{"registry":{"at":"/origin","from":"http"},"scope":{"at":"scope","from":"query","optional":true,"type":"array"},"service":{"at":"service","from":"query","optional":true}}},
+      "token.login": {"action":"tokens.admin","effects":["admin"],"method":"GET","origin":"*","params":["service","scope","account","client_id"],"path":"/{path*}","path_patterns":{"path":"token/?|v2/token|v2/auth|service/token|oauth2/token|jwt/auth"},"query":{"offline_token":true},"scope":{"registry":{"at":"/origin","from":"http"},"scope":{"at":"scope","from":"query","optional":true,"type":"array"},"service":{"at":"service","from":"query","optional":true}}},
+      "token.oauth": {"action":"tokens.read","body":"form","effects":["read"],"fields":{"access_type":null},"method":"POST","origin":"*","path":"/{path*}","path_patterns":{"path":"token/?|v2/token|v2/auth|service/token|oauth2/token|jwt/auth"},"scope":{"registry":{"at":"/origin","from":"http"},"scope":{"at":"scope","from":"form","optional":true},"service":{"at":"service","from":"form","optional":true}}},
+      "token.oauth.offline": {"action":"tokens.admin","body":"form","effects":["admin"],"fields":{"access_type":"offline"},"method":"POST","origin":"*","path":"/{path*}","path_patterns":{"path":"token/?|v2/token|v2/auth|service/token|oauth2/token|jwt/auth"},"scope":{"registry":{"at":"/origin","from":"http"},"scope":{"at":"scope","from":"form","optional":true},"service":{"at":"service","from":"form","optional":true}}},
+      "upload.cancel": {"action":"repositories.delete","effects":["delete"],"grant":["registry"],"method":"DELETE","origin":"*","params":["_state"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/[^/]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "upload.chunk": {"action":"repositories.publish","body":"any","effects":["publish"],"grant":["registry"],"method":"PATCH","origin":"*","params":["_state"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/[^/]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "upload.finish": {"action":"repositories.publish","body":"any","effects":["publish"],"grant":["registry"],"method":"PUT","origin":"*","params":["_state","digest"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/[^/]+"},"scope":{"digest":{"at":"digest","from":"query","optional":true},"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "upload.mount": {"action":"repositories.publish","effects":["publish"],"method":"POST","origin":"*","params":["from"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/?"},"query":{"mount":true},"scope":{"from":{"at":"from","from":"query","optional":true},"mount":{"at":"mount","from":"query"},"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "upload.start": {"action":"repositories.publish","body":"any","effects":["publish"],"method":"POST","origin":"*","params":["digest","digest-algorithm"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/?"},"query":{"mount":null},"scope":{"digest":{"at":"digest","from":"query","optional":true},"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}},
+      "upload.status": {"action":"repositories.read","effects":["read"],"grant":["registry"],"method":"GET","origin":"*","params":["_state"],"path":"/v2/{path*}","path_patterns":{"path":"[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\\.|_|__|-+)[a-z0-9]+)*)*/blobs/uploads/[^/]+"},"scope":{"path":{"at":"path","from":"path"},"registry":{"at":"/origin","from":"http"}}}
+    }
+  }
+}

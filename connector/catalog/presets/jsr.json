@@ -1,0 +1,258 @@
+{
+  "catalog": {
+    "actions": {
+      "account": {
+        "title": "Account"
+      },
+      "account.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Accept and decline scope invites"
+      },
+      "account.read": {
+        "title": "Read"
+      },
+      "authorizations": {
+        "title": "Authorizations"
+      },
+      "authorizations.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Authorize publishing from the CLI"
+      },
+      "authorizations.read": {
+        "title": "Read"
+      },
+      "metadata": {
+        "title": "Metadata"
+      },
+      "metadata.read": {
+        "title": "Read"
+      },
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete packages and versions"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish packages"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Download and look up packages"
+      },
+      "packages.settings": {
+        "title": "Settings"
+      },
+      "packages.settings.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Create packages and edit settings"
+      },
+      "packages.yank": {
+        "title": "Yank"
+      },
+      "packages.yank.delete": {
+        "effects": [
+          "delete",
+          "publish"
+        ],
+        "title": "Yank and unyank versions"
+      },
+      "scopes": {
+        "title": "Scopes"
+      },
+      "scopes.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Create, edit and delete scopes"
+      },
+      "scopes.invites": {
+        "title": "Invites"
+      },
+      "scopes.invites.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Cancel invites"
+      },
+      "scopes.invites.read": {
+        "title": "Read"
+      },
+      "scopes.members": {
+        "title": "Members"
+      },
+      "scopes.members.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Add, change and remove members"
+      },
+      "scopes.members.read": {
+        "title": "Read"
+      },
+      "scopes.read": {
+        "title": "Read"
+      },
+      "tickets": {
+        "title": "Tickets"
+      },
+      "tickets.read": {
+        "title": "Read"
+      },
+      "tickets.send": {
+        "effects": [
+          "send"
+        ],
+        "title": "Contact JSR support"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin",
+          "delete"
+        ],
+        "title": "Create and delete tokens"
+      },
+      "tokens.read": {
+        "title": "Read"
+      },
+      "users": {
+        "title": "Users"
+      },
+      "users.packages": {
+        "title": "Packages"
+      },
+      "users.packages.read": {
+        "title": "Read"
+      },
+      "users.read": {
+        "title": "Read"
+      },
+      "users.scopes": {
+        "title": "Scopes"
+      },
+      "users.scopes.read": {
+        "title": "Read"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "jsr.io",
+          "api.jsr.io",
+          "npm.jsr.io"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://api.jsr.io",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "credential": true,
+        "hint": "Needed only to publish or manage scopes. Create one at jsr.io/account/tokens.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "JSR",
+  "http": {
+    "operations": {
+      "acceptScopeInvite": {"action":"account.admin","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/user/invites/{scope}","scope":{"scope":{"at":"scope","from":"path"}}},
+      "addScopeMember": {"action":"scopes.members.admin","body":"json","effects":["admin","share"],"method":"POST","origin":"https://api.jsr.io","path":"/scopes/{scope}/members","scope":{"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "addTicketMessage": {"action":"tickets.send","body":"json","effects":["send"],"method":"POST","origin":"https://api.jsr.io","path":"/tickets/{id}","scope":{"id":{"at":"id","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "approveAuthorization": {"action":"authorizations.admin","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/authorizations/approve/{code}","scope":{"code":{"at":"code","from":"path"}}},
+      "createAuthorization": {"action":"authorizations.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/authorizations","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createPackage": {"action":"packages.settings.write","body":"json","effects":["write"],"method":"POST","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages","scope":{"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "createPackageVersion": {"action":"packages.publish","body":"any","effects":["publish"],"method":"POST","origin":"https://api.jsr.io","params":["config"],"path":"/scopes/{scope}/packages/{package}/versions/{version}","scope":{"package":{"at":"package","from":"path"},"query":{"at":"","from":"query","type":"object"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "createScope": {"action":"scopes.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/scopes","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createTicket": {"action":"tickets.send","body":"json","effects":["send"],"method":"POST","origin":"https://api.jsr.io","path":"/tickets","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "createToken": {"action":"tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/user/tokens","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "declineScopeInvite": {"action":"account.admin","effects":["admin"],"method":"DELETE","origin":"https://api.jsr.io","path":"/user/invites/{scope}","scope":{"scope":{"at":"scope","from":"path"}}},
+      "deletePackage": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "deletePackageVersion": {"action":"packages.delete","effects":["delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "deleteScope": {"action":"scopes.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/scopes/{scope}","scope":{"scope":{"at":"scope","from":"path"}}},
+      "deleteScopeInvite": {"action":"scopes.invites.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/scopes/{scope}/invites/{userId}","scope":{"scope":{"at":"scope","from":"path"},"userId":{"at":"userId","from":"path"}}},
+      "deleteToken": {"action":"tokens.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/user/tokens/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "denyAuthorization": {"action":"authorizations.admin","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/authorizations/deny/{code}","scope":{"code":{"at":"code","from":"path"}}},
+      "exchangeAuthorizationCode": {"action":"authorizations.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.jsr.io","path":"/authorizations/exchange","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "getAuthorizationDetails": {"action":"authorizations.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/authorizations/details/{code}","scope":{"code":{"at":"code","from":"path"}}},
+      "getDependencyGraph": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}/dependencies/graph","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getMetrics": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/metrics","scope":{}},
+      "getPackage": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "getPackageDownloads": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/downloads","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "getPackageScore": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/score","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "getPackageVersion": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPackageVersionDocs": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","params":["all_symbols","entrypoint","symbol"],"path":"/scopes/{scope}/packages/{package}/versions/{version}/docs","scope":{"package":{"at":"package","from":"path"},"query":{"at":"","from":"query","type":"object"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPackageVersionDocsSearch": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}/docs/search","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPackageVersionDocsSearchStructured": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}/docs/search_structured","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPackageVersionSource": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","params":["path"],"path":"/scopes/{scope}/packages/{package}/versions/{version}/source","scope":{"package":{"at":"package","from":"path"},"query":{"at":"","from":"query","type":"object"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "getPublishingTask": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/publishing_tasks/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "getScope": {"action":"scopes.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}","scope":{"scope":{"at":"scope","from":"path"}}},
+      "getSelfUser": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user","scope":{}},
+      "getSelfUserScopeMember": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user/member/{scope}","scope":{"scope":{"at":"scope","from":"path"}}},
+      "getStats": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/stats","scope":{}},
+      "getTicket": {"action":"tickets.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/tickets/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "getUser": {"action":"users.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/users/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "listDependencies": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}/dependencies","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "listPackageDependents": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","params":["limit","page","versions_per_package_limit"],"path":"/scopes/{scope}/packages/{package}/dependents","scope":{"package":{"at":"package","from":"path"},"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "listPackagePublishingTasks": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/publishing_tasks","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "listPackageVersions": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions","scope":{"package":{"at":"package","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "listPackages": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","params":["limit","page","query"],"path":"/packages","scope":{"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "listScopeInvites": {"action":"scopes.invites.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/invites","scope":{"scope":{"at":"scope","from":"path"}}},
+      "listScopeMembers": {"action":"scopes.members.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/scopes/{scope}/members","scope":{"scope":{"at":"scope","from":"path"}}},
+      "listScopePackages": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","params":["limit","page"],"path":"/scopes/{scope}/packages","scope":{"page":{"at":"page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "listSelfUserInvites": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user/invites","scope":{}},
+      "listSelfUserScopes": {"action":"account.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user/scopes","scope":{}},
+      "listSelfUserTickets": {"action":"tickets.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user/tickets","scope":{}},
+      "listTokens": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/user/tokens","scope":{}},
+      "listUserPackages": {"action":"users.packages.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/users/{id}/packages","scope":{"id":{"at":"id","from":"path"}}},
+      "listUserScopes": {"action":"users.scopes.read","effects":["read"],"method":"GET","origin":"https://api.jsr.io","path":"/users/{id}/scopes","scope":{"id":{"at":"id","from":"path"}}},
+      "meta": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://jsr.io","path":"/@{scope}/{name}/meta.json","scope":{"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}},
+      "npm.package": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://npm.jsr.io","path":"/@jsr/{name}","scope":{"name":{"at":"name","from":"path"}}},
+      "npm.tarball": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://npm.jsr.io","path":"/~/{revision}/@jsr/{name}/{file}","path_patterns":{"file":".+\\.tgz"},"scope":{"file":{"at":"file","from":"path"},"name":{"at":"name","from":"path"}}},
+      "removeScopeMember": {"action":"scopes.members.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://api.jsr.io","path":"/scopes/{scope}/members/{userId}","scope":{"scope":{"at":"scope","from":"path"},"userId":{"at":"userId","from":"path"}}},
+      "updatePackage": {"action":"packages.settings.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}","scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "updatePackageVersion": {"action":"packages.yank.delete","body":"json","effects":["delete","publish"],"method":"PATCH","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}","scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "updateScope": {"action":"scopes.admin","body":"json","effects":["admin"],"method":"PATCH","origin":"https://api.jsr.io","path":"/scopes/{scope}","scope":{"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"}}},
+      "updateScopeMember": {"action":"scopes.members.admin","body":"json","effects":["admin","share"],"method":"PATCH","origin":"https://api.jsr.io","path":"/scopes/{scope}/members/{userId}","scope":{"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"},"userId":{"at":"userId","from":"path"}}},
+      "uploadProvenance": {"action":"packages.publish","body":"json","effects":["publish"],"method":"POST","origin":"https://api.jsr.io","path":"/scopes/{scope}/packages/{package}/versions/{version}/provenance","scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"object"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.file": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://jsr.io","path":"/@{scope}/{name}/{version}/{path*}","path_patterns":{"version":"[0-9][^/]*"},"scope":{"name":{"at":"name","from":"path"},"path":{"at":"path","from":"path"},"scope":{"at":"scope","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.meta": {"action":"packages.read","effects":["read"],"method":"GET","origin":"https://jsr.io","path":"/@{scope}/{name}/{file}","path_patterns":{"file":"[^/]+_meta\\.json"},"scope":{"file":{"at":"file","from":"path"},"name":{"at":"name","from":"path"},"scope":{"at":"scope","from":"path"}}}
+    }
+  }
+}

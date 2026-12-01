@@ -1,0 +1,129 @@
+{
+  "catalog": {
+    "actions": {
+      "packages": {
+        "title": "Packages"
+      },
+      "packages.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Change package settings and automated publishing"
+      },
+      "packages.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Retract versions"
+      },
+      "packages.owners": {
+        "effects": [
+          "admin",
+          "share"
+        ],
+        "title": "Change uploaders and transfer packages to a publisher"
+      },
+      "packages.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish uploaded versions and restore retracted ones"
+      },
+      "packages.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up packages"
+      },
+      "packages.upload": {
+        "effects": [
+          "write"
+        ],
+        "title": "Upload package archives"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "pub.dartlang.org",
+          "storage.googleapis.com"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://pub.dev",
+            "prefix": "Bearer ",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://pub.dev",
+        "hint": "Any hosted pub repository, such as https://acme.jfrog.io/artifactory/api/pub/pub.",
+        "key": "origin",
+        "label": "Repository URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to publish or to use a private repository.",
+        "key": "token",
+        "label": "Access token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "pub.dev",
+  "http": {
+    "origins": {"origin":["https://pub.dartlang.org"]},
+    "operations": {
+      "advisories.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/packages/{package}/advisories","scope":{"package":{"at":"package","from":"path"}}},
+      "archive.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/archives/{archive}.tar.gz","path_patterns":{"archive":"[^-/]+-.+"},"scope":{"archive":{"at":"archive","from":"path"}}},
+      "archive.head": {"action":"packages.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/api/archives/{archive}.tar.gz","path_patterns":{"archive":"[^-/]+-.+"},"scope":{"archive":{"at":"archive","from":"path"}}},
+      "archive.legacy": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/packages/{package}/versions/{version}.tar.gz","scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "archive.redirect": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/packages/{package}/versions/{version}/archive.tar.gz","scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "automated_publishing.set": {"action":"packages.admin","body":"json","effects":["admin"],"method":"PUT","origin":"{origin}","path":"/api/packages/{package}/{setting}","path_patterns":{"setting":"automated-publishing|publishing"},"scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "documentation.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/documentation/{package}","scope":{"package":{"at":"package","from":"path"}}},
+      "options.set": {"action":"packages.admin","body":"json","effects":["admin","publish"],"method":"PUT","origin":"{origin}","path":"/api/packages/{package}/options","scope":{"package":{"at":"package","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "package.details": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["version"],"path":"/api/packages/{package}/{detail}","path_patterns":{"detail":"score|metrics|options|publisher|likes|feed\\.atom"},"scope":{"detail":{"at":"detail","from":"path"},"package":{"at":"package","from":"path"},"version":{"at":"version","from":"query","optional":true}}},
+      "package.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/packages/{package}","scope":{"package":{"at":"package","from":"path"}}},
+      "package_name_completion.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/package-name-completion-data","scope":{}},
+      "package_names.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/package-names","scope":{}},
+      "packages.list": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["page","compact"],"path":"/api/packages","scope":{}},
+      "publisher.set": {"action":"packages.owners","body":"json","effects":["admin","share"],"method":"PUT","origin":"{origin}","path":"/api/packages/{package}/publisher","scope":{"package":{"at":"package","from":"path"},"publisherId":{"at":"/publisherId","from":"body"}}},
+      "search": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","params":["q","page","sort"],"path":"/api/search","scope":{"q":{"at":"q","from":"query","optional":true}}},
+      "upload.finish": {"action":"packages.publish","effects":["publish"],"method":"GET","origin":"{origin}","params":["upload_id"],"path":"/api/packages/versions/newUploadFinish","scope":{"upload_id":{"at":"upload_id","from":"query"}}},
+      "upload.finish.id": {"action":"packages.publish","effects":["publish"],"method":"GET","origin":"{origin}","path":"/api/packages/versions/newUploadFinish/{upload_id}","scope":{"upload_id":{"at":"upload_id","from":"path"}}},
+      "upload.send": {"action":"packages.upload","body":"any","effects":["write"],"method":"POST","origin":"https://storage.googleapis.com","path":"/","scope":{}},
+      "upload.start": {"action":"packages.upload","effects":["write"],"method":"GET","origin":"{origin}","path":"/api/packages/versions/new","scope":{}},
+      "uploaders.add": {"action":"packages.owners","body":"form","effects":["admin","share"],"method":"POST","origin":"{origin}","path":"/api/packages/{package}/uploaders","scope":{"email":{"at":"email","from":"form"},"package":{"at":"package","from":"path"}}},
+      "uploaders.invite": {"action":"packages.owners","body":"json","effects":["admin","share"],"method":"POST","origin":"{origin}","path":"/api/packages/{package}/invite-uploader","scope":{"email":{"at":"/email","from":"body"},"package":{"at":"package","from":"path"}}},
+      "uploaders.remove": {"action":"packages.owners","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/api/packages/{package}/uploaders/{email}","scope":{"email":{"at":"email","from":"path"},"package":{"at":"package","from":"path"}}},
+      "uploaders.remove.web": {"action":"packages.owners","body":"json","effects":["admin","delete"],"method":"POST","origin":"{origin}","path":"/api/packages/{package}/remove-uploader","scope":{"email":{"at":"/email","from":"body"},"package":{"at":"package","from":"path"}}},
+      "version.details": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/packages/{package}/versions/{version}/{detail}","path_patterns":{"detail":"score|options"},"scope":{"detail":{"at":"detail","from":"path"},"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.get": {"action":"packages.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/packages/{package}/versions/{version}","scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.retract": {"action":"packages.delete","body":"json","effects":["delete"],"fields":{"/isRetracted":true},"method":"PUT","origin":"{origin}","path":"/api/packages/{package}/versions/{version}/options","scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}},
+      "version.unretract": {"action":"packages.publish","body":"json","effects":["publish"],"fields":{"/isRetracted":false},"method":"PUT","origin":"{origin}","path":"/api/packages/{package}/versions/{version}/options","scope":{"package":{"at":"package","from":"path"},"version":{"at":"version","from":"path"}}}
+    }
+  }
+}

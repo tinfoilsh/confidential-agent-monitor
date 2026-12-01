@@ -1,0 +1,231 @@
+{
+  "catalog": {
+    "actions": {
+      "crates": {
+        "title": "Crates"
+      },
+      "crates.following": {
+        "title": "Following"
+      },
+      "crates.following.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Follow crates"
+      },
+      "crates.owners": {
+        "title": "Owners"
+      },
+      "crates.owners.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Add and remove owners"
+      },
+      "crates.owners.invitations": {
+        "title": "Invitations"
+      },
+      "crates.owners.invitations.admin": {
+        "title": "Manage"
+      },
+      "crates.owners.invitations.read": {
+        "title": "Read"
+      },
+      "crates.owners.read": {
+        "title": "Read"
+      },
+      "crates.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Publish crates"
+      },
+      "crates.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Download and look up crates"
+      },
+      "crates.settings": {
+        "title": "Settings"
+      },
+      "crates.settings.admin": {
+        "title": "Manage"
+      },
+      "crates.yank": {
+        "title": "Yank"
+      },
+      "crates.yank.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Yank versions"
+      },
+      "crates.yank.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Unyank versions"
+      },
+      "metadata": {
+        "title": "Metadata"
+      },
+      "metadata.read": {
+        "title": "Read"
+      },
+      "teams": {
+        "title": "Teams"
+      },
+      "teams.read": {
+        "title": "Read"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "title": "Manage"
+      },
+      "tokens.read": {
+        "title": "Read"
+      },
+      "trusted_publishing": {
+        "title": "Trusted publishing"
+      },
+      "trusted_publishing.github_configs": {
+        "title": "Github configs"
+      },
+      "trusted_publishing.github_configs.admin": {
+        "title": "Manage"
+      },
+      "trusted_publishing.github_configs.read": {
+        "title": "Read"
+      },
+      "trusted_publishing.gitlab_configs": {
+        "title": "Gitlab configs"
+      },
+      "trusted_publishing.gitlab_configs.admin": {
+        "title": "Manage"
+      },
+      "trusted_publishing.gitlab_configs.read": {
+        "title": "Read"
+      },
+      "trusted_publishing.tokens": {
+        "title": "Tokens"
+      },
+      "trusted_publishing.tokens.admin": {
+        "title": "Manage"
+      },
+      "users": {
+        "title": "Users"
+      },
+      "users.admin": {
+        "title": "Manage"
+      },
+      "users.read": {
+        "title": "Read"
+      },
+      "users.stats": {
+        "title": "Stats"
+      },
+      "users.stats.read": {
+        "title": "Read"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "crates.io",
+          "index.crates.io",
+          "static.crates.io"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://crates.io",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "credential": true,
+        "hint": "Needed only to publish, yank or manage owners. Create one at crates.io/settings/tokens.",
+        "key": "token",
+        "label": "API token",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "crates.io",
+  "http": {
+    "operations": {
+      "accept_crate_owner_invitation_with_token": {"action":"crates.owners.invitations.admin","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/me/crate_owner_invitations/accept/{token}","scope":{"token":{"at":"token","from":"path"}}},
+      "add_owners": {"action":"crates.owners.admin","body":"json","effects":["admin","share"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/crates/{name}/owners","scope":{"name":{"at":"name","from":"path"},"owners":{"at":"/owners","from":"body","optional":true,"type":"array"},"request":{"at":"","from":"body","type":"object"},"users":{"at":"/users","from":"body","optional":true,"type":"array"}}},
+      "confirm_user_email": {"action":"users.admin","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/confirm/{email_token}","scope":{"email_token":{"at":"email_token","from":"path"}}},
+      "create_trustpub_github_config": {"action":"trusted_publishing.github_configs.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://crates.io","path":"/api/v1/trusted_publishing/github_configs","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "create_trustpub_gitlab_config": {"action":"trusted_publishing.gitlab_configs.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://crates.io","path":"/api/v1/trusted_publishing/gitlab_configs","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "delete_trustpub_github_config": {"action":"trusted_publishing.github_configs.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/trusted_publishing/github_configs/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "delete_trustpub_gitlab_config": {"action":"trusted_publishing.gitlab_configs.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/trusted_publishing/gitlab_configs/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "download": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://static.crates.io","path":"/crates/{name}/{version}/download","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "download.file": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://static.crates.io","path":"/crates/{name}/{file}","path_patterns":{"file":".+\\.crate"},"scope":{"file":{"at":"file","from":"path"},"name":{"at":"name","from":"path"}}},
+      "download_version": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/download","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "exchange_trustpub_token": {"action":"trusted_publishing.tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://crates.io","path":"/api/v1/trusted_publishing/tokens","scope":{"request":{"at":"","from":"body","type":"object"}}},
+      "find_api_token": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/me/tokens/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "find_category": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/categories/{category}","scope":{"category":{"at":"category","from":"path"}}},
+      "find_crate": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["include"],"path":"/api/v1/crates/{name}","path_patterns":{"name":"[^n].*|n(?:|[^e].*|e(?:|[^w].*|w.+))"},"scope":{"name":{"at":"name","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
+      "find_keyword": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/keywords/{keyword}","scope":{"keyword":{"at":"keyword","from":"path"}}},
+      "find_new_crate": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/new","scope":{}},
+      "find_team": {"action":"teams.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/teams/{team}","scope":{"team":{"at":"team","from":"path"}}},
+      "find_user": {"action":"users.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["include"],"path":"/api/v1/users/{user}","scope":{"query":{"at":"","from":"query","type":"object"},"user":{"at":"user","from":"path"}}},
+      "find_version": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}","path_patterns":{"version":"[^dorv].*|d(?:|[^o].*|o(?:|[^w].*|w(?:|[^n].*|n(?:|[^l].*|l(?:|[^o].*|o(?:|[^a].*|a(?:|[^d].*|d(?:|[^s].*|s.+))))))))|o(?:|[^w].*|w(?:|[^n].*|n(?:|[^e].*|e(?:|[^r].*|r(?:|[^_s].*|_(?:|[^tu].*|t(?:|[^e].*|e(?:|[^a].*|a(?:|[^m].*|m.+)))|u(?:|[^s].*|s(?:|[^e].*|e(?:|[^r].*|r.+))))|s.+)))))|r(?:|[^e].*|e(?:|[^v].*|v(?:|[^e].*|e(?:|[^r].*|r(?:|[^s].*|s(?:|[^e].*|e(?:|[^_].*|_(?:|[^d].*|d(?:|[^e].*|e(?:|[^p].*|p(?:|[^e].*|e(?:|[^n].*|n(?:|[^d].*|d(?:|[^e].*|e(?:|[^n].*|n(?:|[^c].*|c(?:|[^i].*|i(?:|[^e].*|e(?:|[^s].*|s.+)))))))))))))))))))|v(?:|[^e].*|e(?:|[^r].*|r(?:|[^s].*|s(?:|[^i].*|i(?:|[^o].*|o(?:|[^n].*|n(?:|[^s].*|s.+)))))))"},"scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "follow_crate": {"action":"crates.following.write","effects":["write"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/crates/{name}/follow","scope":{"name":{"at":"name","from":"path"}}},
+      "get_crate_downloads": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["include"],"path":"/api/v1/crates/{name}/downloads","scope":{"name":{"at":"name","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
+      "get_site_metadata": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/site_metadata","scope":{}},
+      "get_summary": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/summary","scope":{}},
+      "get_team_owners": {"action":"crates.owners.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/owner_team","scope":{"name":{"at":"name","from":"path"}}},
+      "get_user_owners": {"action":"crates.owners.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/owner_user","scope":{"name":{"at":"name","from":"path"}}},
+      "get_user_stats": {"action":"users.stats.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/users/{id}/stats","scope":{"id":{"at":"id","from":"path"}}},
+      "get_version_authors": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/authors","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "get_version_dependencies": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/dependencies","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "get_version_downloads": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["before_date"],"path":"/api/v1/crates/{name}/{version}/downloads","scope":{"name":{"at":"name","from":"path"},"query":{"at":"","from":"query","type":"object"},"version":{"at":"version","from":"path"}}},
+      "get_version_readme": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/readme","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "handle_crate_owner_invitation": {"action":"crates.owners.invitations.admin","body":"json","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/me/crate_owner_invitations/{crate_id}","scope":{"crate_id":{"at":"crate_id","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "index.config": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://index.crates.io","path":"/config.json","scope":{}},
+      "index.get": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://index.crates.io","path":"/{path*}","path_patterns":{"path":"[12]/[^/]+|3/[^/]/[^/]+|[^/]{2}/[^/]{2}/[^/]+"},"scope":{"path":{"at":"path","from":"path"}}},
+      "list_categories": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["sort","page","per_page","seek"],"path":"/api/v1/categories","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "list_category_slugs": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/category_slugs","scope":{}},
+      "list_crate_owner_invitations": {"action":"crates.owners.invitations.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["crate_name","invitee_id","page","per_page","seek"],"path":"/api/v1/crate_owner_invitations","scope":{"crate_name":{"at":"crate_name","from":"query","optional":true},"invitee_id":{"at":"invitee_id","from":"query","optional":true},"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "list_crates": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["sort","q","include_yanked","category","all_keywords","keyword","letter","user_id","team_id","following","ids[]","page","per_page","seek"],"path":"/api/v1/crates","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"team_id":{"at":"team_id","from":"query","optional":true},"user_id":{"at":"user_id","from":"query","optional":true}}},
+      "list_keywords": {"action":"metadata.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["sort","page","per_page","seek"],"path":"/api/v1/keywords","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "list_owners": {"action":"crates.owners.read","effects":["read"],"method":"GET","origin":"https://crates.io","path":"/api/v1/crates/{name}/owners","scope":{"name":{"at":"name","from":"path"}}},
+      "list_reverse_dependencies": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["page","per_page","seek"],"path":"/api/v1/crates/{name}/reverse_dependencies","scope":{"name":{"at":"name","from":"path"},"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "list_trustpub_github_configs": {"action":"trusted_publishing.github_configs.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["crate","user_id","page","per_page","seek"],"path":"/api/v1/trusted_publishing/github_configs","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"user_id":{"at":"user_id","from":"query","optional":true}}},
+      "list_trustpub_gitlab_configs": {"action":"trusted_publishing.gitlab_configs.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["crate","user_id","page","per_page","seek"],"path":"/api/v1/trusted_publishing/gitlab_configs","scope":{"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"},"user_id":{"at":"user_id","from":"query","optional":true}}},
+      "list_versions": {"action":"crates.read","effects":["read"],"method":"GET","origin":"https://crates.io","params":["include","sort","nums[]","page","per_page","seek"],"path":"/api/v1/crates/{name}/versions","scope":{"name":{"at":"name","from":"path"},"page":{"at":"page","from":"query","optional":true},"per_page":{"at":"per_page","from":"query","optional":true},"query":{"at":"","from":"query","type":"object"}}},
+      "publish": {"action":"crates.publish","body":"any","effects":["publish"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/crates/new","scope":{}},
+      "remove_owners": {"action":"crates.owners.admin","body":"json","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/crates/{name}/owners","scope":{"name":{"at":"name","from":"path"},"owners":{"at":"/owners","from":"body","optional":true,"type":"array"},"request":{"at":"","from":"body","type":"object"},"users":{"at":"/users","from":"body","optional":true,"type":"array"}}},
+      "resend_email_verification": {"action":"users.admin","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/users/{id}/resend","scope":{"id":{"at":"id","from":"path"}}},
+      "revoke_api_token": {"action":"tokens.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/me/tokens/{id}","scope":{"id":{"at":"id","from":"path"}}},
+      "revoke_current_api_token": {"action":"tokens.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/tokens/current","scope":{}},
+      "revoke_trustpub_token": {"action":"trusted_publishing.tokens.admin","effects":["admin","delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/trusted_publishing/tokens","scope":{}},
+      "unfollow_crate": {"action":"crates.following.write","effects":["write"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/crates/{name}/follow","scope":{"name":{"at":"name","from":"path"}}},
+      "unyank_version": {"action":"crates.yank.publish","effects":["publish"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/unyank","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}},
+      "update_crate": {"action":"crates.settings.admin","body":"json","effects":["admin"],"method":"PATCH","origin":"https://crates.io","path":"/api/v1/crates/{name}","scope":{"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "update_crate_owner_invitation": {"action":"crates.owners.invitations.admin","body":"json","effects":["admin"],"method":"PATCH","origin":"https://crates.io","path":"/api/v1/crate_owner_invitations/{id}","scope":{"id":{"at":"id","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "update_email_notifications": {"action":"users.admin","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/me/email_notifications","scope":{}},
+      "update_user": {"action":"users.admin","body":"json","effects":["admin"],"method":"PUT","origin":"https://crates.io","path":"/api/v1/users/{user}","scope":{"request":{"at":"","from":"body","type":"object"},"user":{"at":"user","from":"path"}}},
+      "update_version": {"action":"crates.yank.delete","body":"json","effects":["delete","publish"],"method":"PATCH","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}","scope":{"name":{"at":"name","from":"path"},"request":{"at":"","from":"body","type":"object"},"version":{"at":"version","from":"path"}}},
+      "yank_version": {"action":"crates.yank.delete","effects":["delete"],"method":"DELETE","origin":"https://crates.io","path":"/api/v1/crates/{name}/{version}/yank","scope":{"name":{"at":"name","from":"path"},"version":{"at":"version","from":"path"}}}
+    }
+  }
+}

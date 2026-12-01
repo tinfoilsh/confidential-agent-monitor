@@ -2859,6 +2859,61 @@
   ],
   "note": "The OpenAI compatibility API (/compatibility/v1 on api.cohere.ai and api.cohere.com) has no spec; its routes are maintained in the preset."
  },
+ "conda": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0026.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0036.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0016.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0012.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0038.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0006.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "conda/ceps",
+    "ref": "main",
+    "file": "cep-0050.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The pinned conda Enhancement Proposals describe channel and subdir paths, repodata files and their compressed variants, sharded repodata, run_exports.json, channeldata.json, channel notices and attestation sidecars; prefix.dev's signed download redirects and content-addressed packages are hand-written from observed responses. The preset is read-only, since no pinned official document describes anaconda.org's upload API.",
+  "preset": "conda"
+ },
  "confluence": {
   "specs": [
    {
@@ -3021,9 +3076,133 @@
   "specs": [],
   "note": "TheHive Cortex publishes no machine-readable spec."
  },
+ "cran": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "wch/r-source",
+    "ref": "trunk",
+    "file": "doc/manual/R-admin.texi",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "wch/r-source",
+    "ref": "trunk",
+    "file": "src/library/tools/R/CRANtools.R",
+    "kind": "vendor"
+   }
+  ],
+  "note": "R Installation and Administration describes CRAN-style source and binary trees and their PACKAGES indexes, and the tools package names the CRAN database files R reads; the archive, recommended-package, web page and Posit Package Manager download routes are hand-written. CRAN has no upload API: packages are submitted through a web form.",
+  "preset": "cran"
+ },
  "crate_db": {
   "native": "postgres",
   "specs": []
+ },
+ "crates_io": {
+  "specs": [
+   {
+    "format": "openapi",
+    "url": "https://crates.io/api/openapi.json",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "rust-lang/cargo",
+    "ref": "master",
+    "file": "doc/book/src/reference/registry-index.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "rust-lang/cargo",
+    "ref": "master",
+    "file": "doc/book/src/reference/registry-web-api.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The crates.io OpenAPI document covers its web API; the sparse index and crate downloads, described in the Cargo book, are hand-written.",
+  "preset": "crates_io",
+  "opaque": [
+   "publish"
+  ],
+  "effects": {
+   "admin": [
+    "confirm_user_email",
+    "update_crate_owner_invitation",
+    "update_crate",
+    "accept_crate_owner_invitation_with_token",
+    "handle_crate_owner_invitation",
+    "update_email_notifications",
+    "create_trustpub_github_config",
+    "create_trustpub_gitlab_config",
+    "resend_email_verification"
+   ],
+   "admin,delete": [
+    "remove_owners",
+    "revoke_api_token",
+    "revoke_current_api_token",
+    "delete_trustpub_github_config",
+    "delete_trustpub_gitlab_config",
+    "revoke_trustpub_token"
+   ],
+   "admin,share": [
+    "add_owners"
+   ],
+   "delete,publish": [
+    "update_version"
+   ],
+   "publish": [
+    "unyank_version"
+   ],
+   "write": [
+    "follow_crate",
+    "unfollow_crate"
+   ]
+  },
+  "groups": {
+   "publish": "crates",
+   "find_new_crate": "crates",
+   "list_crates": "crates",
+   "find_crate": "crates",
+   "find_version": "crates",
+   "list_versions": "crates",
+   "get_version_authors": "crates",
+   "get_version_dependencies": "crates",
+   "get_crate_downloads": "crates",
+   "get_version_downloads": "crates",
+   "get_version_readme": "crates",
+   "list_reverse_dependencies": "crates",
+   "update_crate": "crates.settings",
+   "follow_crate": "crates.following",
+   "unfollow_crate": "crates.following",
+   "list_owners": "crates.owners",
+   "add_owners": "crates.owners",
+   "remove_owners": "crates.owners",
+   "get_team_owners": "crates.owners",
+   "get_user_owners": "crates.owners",
+   "list_crate_owner_invitations": "crates.owners.invitations",
+   "update_crate_owner_invitation": "crates.owners.invitations",
+   "accept_crate_owner_invitation_with_token": "crates.owners.invitations",
+   "handle_crate_owner_invitation": "crates.owners.invitations",
+   "yank_version": "crates.yank",
+   "unyank_version": "crates.yank",
+   "update_version": "crates.yank",
+   "find_api_token": "tokens",
+   "revoke_api_token": "tokens",
+   "revoke_current_api_token": "tokens",
+   "confirm_user_email": "users",
+   "update_email_notifications": "users",
+   "resend_email_verification": "users",
+   "list_categories": "metadata",
+   "find_category": "metadata",
+   "list_category_slugs": "metadata",
+   "list_keywords": "metadata",
+   "find_keyword": "metadata",
+   "get_site_metadata": "metadata",
+   "get_summary": "metadata"
+  }
  },
  "crypto": {
   "native": "local, no service",
@@ -7220,6 +7399,19 @@
    "upload_protocol"
   ]
  },
+ "go_modules": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "golang/website",
+    "ref": "master",
+    "file": "_content/ref/mod.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The GOPROXY protocol and checksum database are described in prose in the Go Modules Reference; there is no publishing API, since a version is published by tagging its repository.",
+  "preset": "go_modules"
+ },
  "go_to_webinar": {
   "specs": [
    {
@@ -8205,6 +8397,31 @@
   "specs": [],
   "note": "No vendor spec; only an unofficial community spec (flowoid/gumroad-openapi)."
  },
+ "hackage": {
+  "specs": [
+   {
+    "format": "reference",
+    "url": "https://hackage.haskell.org/api",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "haskell/hackage-security",
+    "ref": "master",
+    "file": "hackage-security/src/Hackage/Security/TUF/Layout/Repo.hs",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "haskell/cabal",
+    "ref": "master",
+    "file": "cabal-install/src/Distribution/Client/Upload.hs",
+    "kind": "vendor"
+   }
+  ],
+  "note": "Hackage's server API listing names its resources and methods, the hackage-security layout names the index, TUF metadata and tarball paths cabal fetches, and cabal-install's upload module names its package and documentation upload routes; every route is hand-written, and tokens are sent as Authorization: X-ApiKey.",
+  "preset": "hackage"
+ },
  "halo_psa": {
   "specs": [],
   "auth": {
@@ -8228,6 +8445,127 @@
    "prefix": "Bearer "
   },
   "note": "No public machine-readable spec for the Inbox API v2."
+ },
+ "hex_pm": {
+  "specs": [
+   {
+    "format": "openapi",
+    "url": "https://hexpm.github.io/hexpm/openapi.json",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "hexpm/specifications",
+    "ref": "main",
+    "file": "registry-v2.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "hexpm/specifications",
+    "ref": "main",
+    "file": "endpoints.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The OpenAPI document generated from hexpm covers the hex.pm API; repository downloads on repo.hex.pm and installer builds on builds.hex.pm, described in the registry specification, are hand-written.",
+  "preset": "hex_pm",
+  "opaque": [
+   "createRelease",
+   "publishReleaseDocs",
+   "publishRelease",
+   "createReleaseInRepository",
+   "publishReleaseDocsInRepository",
+   "publishReleaseInRepository"
+  ],
+  "effects": {
+   "publish": [
+    "createRelease",
+    "publishReleaseDocs",
+    "publishRelease",
+    "createReleaseInRepository",
+    "publishReleaseDocsInRepository",
+    "publishReleaseInRepository",
+    "retireRelease",
+    "unretireRelease",
+    "retirePackage",
+    "retireReleaseInRepository",
+    "unretireReleaseInRepository",
+    "retirePackageInRepository"
+   ],
+   "admin": [
+    "createDeviceAuthorization",
+    "createSSOAuthorization"
+   ],
+   "admin,delete": [
+    "revokeAllKeys",
+    "revokeKey",
+    "revokeAllKeysInOrganization",
+    "revokeKeyInOrganization",
+    "revokeToken",
+    "revokeTokenByHash",
+    "removeOrganizationMember",
+    "removePackageOwner",
+    "removePackageOwnerInRepository"
+   ],
+   "admin,share": [
+    "inviteOrganizationMember",
+    "updateOrganizationMember",
+    "addPackageOwner",
+    "addPackageOwnerInRepository"
+   ]
+  },
+  "groups": {
+   "getIndex": "account",
+   "verifyAuthentication": "account",
+   "getCurrentUser": "account",
+   "listCurrentUserAuditLogs": "account",
+   "getOIDCAudience": "account",
+   "listPackages": "packages",
+   "getPackage": "packages",
+   "getRelease": "packages",
+   "getStagedRelease": "packages",
+   "listPackageAuditLogs": "packages",
+   "createRelease": "packages",
+   "publishRelease": "packages",
+   "deleteRelease": "packages",
+   "getReleaseDocs": "packages.docs",
+   "getStagedDocs": "packages.docs",
+   "publishReleaseDocs": "packages.docs",
+   "deleteReleaseDocs": "packages.docs",
+   "retireRelease": "packages.retire",
+   "unretireRelease": "packages.retire",
+   "retirePackage": "packages.retire",
+   "listPackageOwners": "packages.owners",
+   "getPackageOwner": "packages.owners",
+   "addPackageOwner": "packages.owners",
+   "removePackageOwner": "packages.owners",
+   "listPackagesInRepository": "repos.packages",
+   "getPackageInRepository": "repos.packages",
+   "getReleaseInRepository": "repos.packages",
+   "getStagedReleaseInRepository": "repos.packages",
+   "listPackageAuditLogsInRepository": "repos.packages",
+   "createReleaseInRepository": "repos.packages",
+   "publishReleaseInRepository": "repos.packages",
+   "deleteReleaseInRepository": "repos.packages",
+   "getReleaseDocsInRepository": "repos.packages.docs",
+   "getStagedDocsInRepository": "repos.packages.docs",
+   "publishReleaseDocsInRepository": "repos.packages.docs",
+   "deleteReleaseDocsInRepository": "repos.packages.docs",
+   "retireReleaseInRepository": "repos.packages.retire",
+   "unretireReleaseInRepository": "repos.packages.retire",
+   "retirePackageInRepository": "repos.packages.retire",
+   "listPackageOwnersInRepository": "repos.packages.owners",
+   "getPackageOwnerInRepository": "repos.packages.owners",
+   "addPackageOwnerInRepository": "repos.packages.owners",
+   "removePackageOwnerInRepository": "repos.packages.owners",
+   "createDeviceAuthorization": "oauth",
+   "createSSOAuthorization": "oauth",
+   "revokeToken": "oauth",
+   "revokeTokenByHash": "oauth",
+   "createToken": "oauth",
+   "createShortURL": "short_urls"
+  }
  },
  "high_level": {
   "specs": [
@@ -8477,6 +8815,33 @@
    "prefix": "Bearer "
   },
   "note": "No published OpenAPI for the Home Assistant REST API; self-hosted."
+ },
+ "homebrew": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "Homebrew/formulae.brew.sh",
+    "ref": "main",
+    "file": "docs/api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "Homebrew/brew",
+    "ref": "main",
+    "file": "Library/Homebrew/api.rb",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "Homebrew/brew",
+    "ref": "main",
+    "file": "Library/Homebrew/bottle.rb",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The pinned API document covers the formula, cask and analytics JSON files, and Homebrew's API client and bottle code show the signed API files and GitHub Packages bottle downloads it fetches; there is no publishing API, since formulae and casks change through pull requests on GitHub.",
+  "preset": "homebrew"
  },
  "hubspot": {
   "specs": [
@@ -9225,6 +9590,125 @@
   },
   "note": "No public spec. The host depends on the account (api.jotform.com, eu-api, hipaa-api)."
  },
+ "jsr": {
+  "specs": [
+   {
+    "format": "openapi",
+    "url": "https://api.jsr.io/.well-known/openapi",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "jsr-io/jsr",
+    "ref": "main",
+    "file": "frontend/docs/api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "jsr-io/jsr",
+    "ref": "main",
+    "file": "frontend/docs/npm-compatibility.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The JSR OpenAPI document covers the management and publishing API on api.jsr.io; module downloads from jsr.io and the npm compatibility registry, described in the JSR docs, are hand-written.",
+  "preset": "jsr",
+  "opaque": [
+   "createPackageVersion"
+  ],
+  "effects": {
+   "publish": [
+    "createPackageVersion",
+    "uploadProvenance"
+   ],
+   "admin": [
+    "createAuthorization",
+    "approveAuthorization",
+    "denyAuthorization",
+    "exchangeAuthorizationCode",
+    "createScope",
+    "updateScope",
+    "acceptScopeInvite",
+    "declineScopeInvite"
+   ],
+   "admin,delete": [
+    "deleteScope",
+    "deleteScopeInvite",
+    "removeScopeMember",
+    "deleteToken"
+   ],
+   "admin,share": [
+    "addScopeMember",
+    "updateScopeMember"
+   ],
+   "delete,publish": [
+    "updatePackageVersion"
+   ],
+   "send": [
+    "createTicket",
+    "addTicketMessage"
+   ]
+  },
+  "groups": {
+   "createAuthorization": "authorizations",
+   "approveAuthorization": "authorizations",
+   "denyAuthorization": "authorizations",
+   "getAuthorizationDetails": "authorizations",
+   "exchangeAuthorizationCode": "authorizations",
+   "listPackages": "packages",
+   "getPackage": "packages",
+   "listScopePackages": "packages",
+   "listPackageDependents": "packages",
+   "getPackageDownloads": "packages",
+   "getPackageScore": "packages",
+   "listPackageVersions": "packages",
+   "getPackageVersion": "packages",
+   "listDependencies": "packages",
+   "getDependencyGraph": "packages",
+   "getPackageVersionDocs": "packages",
+   "getPackageVersionDocsSearch": "packages",
+   "getPackageVersionDocsSearchStructured": "packages",
+   "getPackageVersionSource": "packages",
+   "listPackagePublishingTasks": "packages",
+   "getPublishingTask": "packages",
+   "createPackageVersion": "packages",
+   "uploadProvenance": "packages",
+   "deletePackage": "packages",
+   "deletePackageVersion": "packages",
+   "createPackage": "packages.settings",
+   "updatePackage": "packages.settings",
+   "updatePackageVersion": "packages.yank",
+   "getSelfUser": "account",
+   "listSelfUserScopes": "account",
+   "getSelfUserScopeMember": "account",
+   "listSelfUserInvites": "account",
+   "acceptScopeInvite": "account",
+   "declineScopeInvite": "account",
+   "listTokens": "tokens",
+   "createToken": "tokens",
+   "deleteToken": "tokens",
+   "createTicket": "tickets",
+   "addTicketMessage": "tickets",
+   "getTicket": "tickets",
+   "listSelfUserTickets": "tickets",
+   "getStats": "metadata",
+   "getMetrics": "metadata"
+  }
+ },
+ "julia": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "JuliaLang/Pkg.jl",
+    "ref": "master",
+    "file": "docs/src/protocol.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The Pkg protocol reference describes the registry, package and artifact resources package servers serve over GET and HEAD, and bearer-token authentication; the routes are hand-written, including the regional servers and the storage host they redirect downloads to. New versions are registered by pull request to the registry on GitHub, so publishing is not covered.",
+  "preset": "julia"
+ },
  "kafka": {
   "native": "kafka (Part 2)",
   "specs": []
@@ -9753,6 +10237,78 @@
   "specs": [],
   "note": "No public spec. The API Platform v2 docs exist only on each instance's /api/v2."
  },
+ "maven": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "apache/maven-site",
+    "ref": "master",
+    "file": "content/markdown/repositories/layout.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "apache/maven-site",
+    "ref": "master",
+    "file": "content/markdown/repositories/metadata.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "apache/maven-site",
+    "ref": "master",
+    "file": "content/markdown/repositories/remote.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "openapi",
+    "url": "https://central.sonatype.com/swagger.json",
+    "kind": "vendor",
+    "origin": "https://central.sonatype.com"
+   },
+   {
+    "format": "reference",
+    "url": "https://central.sonatype.org/publish/publish-portal-api/",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "url": "https://central.sonatype.org/search/rest-api-guide/",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The Maven site documents the repository layout, metadata and remote repositories behind the hand-written download and deploy routes, with deletion as repository managers such as Nexus and Artifactory accept it; the Central Publisher API comes from its official OpenAPI document and Central Search from its REST API guide.",
+  "preset": "maven",
+  "wildcards": [
+   "relativePath"
+  ],
+  "effects": {
+   "read": [
+    "browseDeployment",
+    "getDeploymentStatus"
+   ],
+   "publish": [
+    "publishDeployment"
+   ],
+   "delete": [
+    "dropDeployment"
+   ]
+  },
+  "groups": {
+   "browseDeployment": "deployments",
+   "checkComponentPublished": "deployments",
+   "downloadDeploymentFile": "deployments",
+   "downloadDeploymentFiles": "deployments",
+   "dropDeployment": "deployments",
+   "getDeploymentStatus": "deployments",
+   "listDeployments": "deployments",
+   "publishDeployment": "deployments",
+   "uploadDeploymentBundle": "deployments"
+  },
+  "opaque": [
+   "uploadDeploymentBundle"
+  ]
+ },
  "mcp_client": {
   "native": "mcp",
   "specs": []
@@ -9916,6 +10472,19 @@
    "get-api-table-card__:id-fks": "The spec writes the card's virtual-table ID literally as card__:id; a hand-written descriptor matches card__{id}.",
    "get-api-table-card__:id-query_metadata": "The spec writes the card's virtual-table ID literally as card__:id; a hand-written descriptor matches card__{id}."
   }
+ },
+ "metacpan": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "metacpan/metacpan-api",
+    "ref": "master",
+    "file": "docs/API-docs.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The MetaCPAN API documentation covers the read-only API, including its POST search queries; the CPAN mirror layout, the CPAN Meta DB lookups cpanm makes by default and the routes are hand-written. PAUSE uploads use a web form with no documented API, so publishing is not covered.",
+  "preset": "metacpan"
  },
  "microsoft_agent365": {
   "specs": []
@@ -13976,7 +14545,8 @@
     "ref": "main",
     "file": "api/registry.npmjs.com/publish.yaml",
     "kind": "vendor",
-    "origin": "https://registry.npmjs.org"
+    "origin": "{origin}",
+    "refs": "../../"
    },
    {
     "format": "openapi",
@@ -13984,7 +14554,8 @@
     "ref": "main",
     "file": "api/registry.npmjs.com/search.yaml",
     "kind": "vendor",
-    "origin": "https://registry.npmjs.org"
+    "origin": "{origin}",
+    "refs": "../../"
    },
    {
     "format": "openapi",
@@ -13992,7 +14563,8 @@
     "ref": "main",
     "file": "api/registry.npmjs.com/access.yaml",
     "kind": "vendor",
-    "origin": "https://registry.npmjs.org"
+    "origin": "{origin}",
+    "refs": "../../"
    },
    {
     "format": "openapi",
@@ -14000,10 +14572,248 @@
     "ref": "main",
     "file": "api/registry.npmjs.com/token.yaml",
     "kind": "vendor",
-    "origin": "https://registry.npmjs.org"
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/audit.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/oidc.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/org.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/package-version-status.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/stage.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/team.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "openapi",
+    "github": "npm/api-documentation",
+    "ref": "main",
+    "file": "api/registry.npmjs.com/trust.yaml",
+    "kind": "vendor",
+    "origin": "{origin}",
+    "refs": "../../"
+   },
+   {
+    "format": "reference",
+    "github": "npm/registry",
+    "ref": "main",
+    "file": "docs/REGISTRY-API.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "npm/registry",
+    "ref": "main",
+    "file": "docs/responses/package-metadata.md",
+    "kind": "vendor"
    }
   ],
-  "note": "official spec is split into path fragments (no openapi header) merged via api/merge-config.yaml; package metadata GET /{pkg} and dist-tags are not described"
+  "note": "Official OpenAPI fragments, merged upstream with references resolving from the api directory; the pinned registry API document covers package metadata, versions and tarballs, and the hand-written definitions cover dist-tags, unpublishing and owner changes, which no published document describes.",
+  "preset": "npm",
+  "effects": {
+   "read": [
+    "bulkAudit"
+   ],
+   "admin": [
+    "exchangeOidcToken",
+    "putScopeTeam",
+    "configureTrustedPublisher"
+   ],
+   "admin,delete": [
+    "deleteToken",
+    "deleteOrgMembership",
+    "deleteTeam",
+    "deleteTeamMembership",
+    "deleteTeamPackageGrant",
+    "deleteTrustedPublisher"
+   ],
+   "admin,share": [
+    "changeOrgMembership",
+    "createTeamMembership",
+    "createTeamPackageGrant"
+   ],
+   "admin,publish": [
+    "setPackageAccess"
+   ],
+   "publish": [
+    "publish",
+    "approveStagePackageVersion"
+   ]
+  },
+  "groups": {
+   "exchangeOidcToken": "tokens",
+   "listTokens": "tokens",
+   "createToken": "tokens",
+   "deleteToken": "tokens",
+   "bulkAudit": "advisories",
+   "getOrgPackages": "orgs.packages",
+   "getScopeTeams": "orgs.teams",
+   "putScopeTeam": "orgs.teams",
+   "deleteTeam": "orgs.teams",
+   "getOrgMembership": "orgs.members",
+   "changeOrgMembership": "orgs.members",
+   "deleteOrgMembership": "orgs.members",
+   "getTeamMembership": "orgs.teams.members",
+   "createTeamMembership": "orgs.teams.members",
+   "deleteTeamMembership": "orgs.teams.members",
+   "getTeamPackageGrants": "orgs.teams.packages",
+   "createTeamPackageGrant": "orgs.teams.packages",
+   "deleteTeamPackageGrant": "orgs.teams.packages",
+   "setPackageAccess": "packages.access",
+   "getPackageCollaborators": "packages.access",
+   "getPackageVisibility": "packages.access",
+   "getPackageVersionStatus": "packages",
+   "getsearch": "packages",
+   "publish": "packages",
+   "getTrustedPublishers": "packages.trust",
+   "configureTrustedPublisher": "packages.trust",
+   "deleteTrustedPublisher": "packages.trust",
+   "getStageItems": "packages.stage",
+   "stagePackageVersion": "packages.stage",
+   "deleteStagePackageVersion": "packages.stage",
+   "getStagePackageVersion": "packages.stage",
+   "approveStagePackageVersion": "packages.stage",
+   "getStagePackageTarball": "packages.stage"
+  },
+  "opaque": [
+   "publish",
+   "bulkAudit"
+  ]
+ },
+ "nuget": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/overview.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/service-index.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/package-base-address-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/registration-base-url-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/search-query-service-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/search-autocomplete-service-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/package-publish-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/symbol-package-publish-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/vulnerability-info.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/readme-template-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/repository-signatures-resource.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "NuGet/docs.microsoft.com-nuget",
+    "ref": "main",
+    "file": "docs/api/catalog-resource.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The NuGet Server API reference describes the service index and each resource; the hand-written routes cover the resources nuget.org lists on its fixed hosts, plus method-based push, unlist and relist routes under a configurable feed address because private feeds place their resources at server-specific paths.",
+  "preset": "nuget"
  },
  "nvidia": {
   "specs": [
@@ -14030,6 +14840,47 @@
     "createEmbedding"
    ]
   }
+ },
+ "oci": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "opencontainers/distribution-spec",
+    "ref": "main",
+    "file": "spec.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "distribution/distribution",
+    "ref": "main",
+    "file": "docs/content/spec/auth/token.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "distribution/distribution",
+    "ref": "main",
+    "file": "docs/content/spec/auth/oauth.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "distribution/distribution",
+    "ref": "main",
+    "file": "docs/content/spec/api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "kubernetes/registry.k8s.io",
+    "ref": "main",
+    "file": "cmd/archeio/docs/request-handling.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The OCI Distribution Specification covers pulls, pushes, referrers and deletion, Distribution's token, OAuth and API documents cover token requests and the catalog, and the Kubernetes registry document describes its redirects; search, token realm paths and the blob download hosts are hand-written from observed responses.",
+  "preset": "oci"
  },
  "odoo": {
   "specs": [],
@@ -14186,6 +15037,19 @@
    "basic": true
   },
   "note": "official Postman workspace exists but raw collection JSON needs a Postman API key; ReadMe docs expose no single spec"
+ },
+ "opam": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "ocaml/opam",
+    "ref": "master",
+    "file": "doc/pages/Manual.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The opam manual describes the HTTP repository layout, its index archive and repo file, and the checksum-addressed archive cache; the routes are hand-written. Package sources come from their upstream hosts, and new versions are published by pull request to the repository on GitHub, so neither is covered.",
+  "preset": "opam"
  },
  "open_ai": {
   "specs": [
@@ -14449,6 +15313,26 @@
   ],
   "note": "URL is versioned and changes on releases; current link is on cloud.ouraring.com/v2/docs",
   "preset": "oura"
+ },
+ "packagist": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "composer/composer",
+    "ref": "main",
+    "file": "doc/05-repositories.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "composer/packagist",
+    "ref": "main",
+    "file": "templates/api_doc/index.html.twig",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The Composer repository document describes packages.json, metadata, notification and advisory URLs, and the Packagist API page lists the packagist.org endpoints; all routes are hand-written, with generic reads for private repositories whose file layout varies.",
+  "preset": "packagist"
  },
  "paddle": {
   "specs": [],
@@ -15290,6 +16174,33 @@
   },
   "note": "no public spec; ProfitWell is now part of Paddle"
  },
+ "pub_dev": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "dart-lang/pub",
+    "ref": "master",
+    "file": "doc/repository-spec-v2.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "dart-lang/pub-dev",
+    "ref": "master",
+    "file": "app/lib/frontend/handlers/pubapi.dart",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "dart-lang/pub-dev",
+    "ref": "master",
+    "file": "app/lib/package/upload_signer_service.dart",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The Hosted Pub Repository Specification covers listing, archives, advisories and publishing; the pub.dev route table and upload signer cover its search, package and version options, uploaders, publisher transfer and the signed archive upload to storage.googleapis.com. Every operation is hand-written; pub.dev publishes no OpenAPI document.",
+  "preset": "pub_dev"
+ },
  "pushbullet": {
   "specs": [],
   "auth": {
@@ -15322,6 +16233,57 @@
    "query": "token"
   },
   "note": "No vendor spec; only a third-party Power Platform connector exists. Token also accepted as a form body field"
+ },
+ "pypi": {
+  "specs": [
+   {
+    "format": "openapi",
+    "github": "pypi/warehouse",
+    "ref": "main",
+    "file": "warehouse/api/openapi.yaml",
+    "kind": "vendor",
+    "origin": "{origin}"
+   },
+   {
+    "format": "reference",
+    "github": "pypa/packaging.python.org",
+    "ref": "main",
+    "file": "source/specifications/simple-repository-api.rst",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "pypi/warehouse",
+    "ref": "main",
+    "file": "docs/user/api/index-api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "pypi/warehouse",
+    "ref": "main",
+    "file": "docs/user/api/json.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "pypi/warehouse",
+    "ref": "main",
+    "file": "docs/user/api/upload.md",
+    "kind": "vendor"
+   }
+  ],
+  "note": "Warehouse's OpenAPI document covers only its beta management API; the simple repository API, JSON API, file downloads and uploads, described in the packaging specification and Warehouse's API documents, are hand-written.",
+  "preset": "pypi",
+  "effects": {
+   "send": [
+    "submitObservation"
+   ]
+  },
+  "groups": {
+   "echoUsername": "account",
+   "submitObservation": "packages.observations"
+  }
  },
  "qdrant": {
   "specs": [
@@ -15652,6 +16614,40 @@
    "post-api-v1-emoji-custom.update",
    "post-api-v1-livechat-upload"
   ]
+ },
+ "rubygems": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "rubygems/guides",
+    "ref": "main",
+    "file": "rubygems-org-api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "rubygems/guides",
+    "ref": "main",
+    "file": "rubygems-org-compact-index-api.md",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "rubygems/rubygems.org",
+    "ref": "master",
+    "file": "config/routes.rb",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "ruby/rubygems",
+    "ref": "master",
+    "file": "lib/rubygems/source.rb",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The pinned guides cover the JSON API and the compact index, the rubygems.org routes cover trusted publishers, OIDC roles, WebAuthn and key revocation, and the RubyGems client source covers the legacy Marshal indexes and gem downloads; every operation is hand-written.",
+  "preset": "rubygems"
  },
  "rundeck": {
   "specs": [
@@ -17578,6 +18574,40 @@
   "encodings": [
    "form"
   ]
+ },
+ "terraform_registry": {
+  "specs": [
+   {
+    "format": "reference",
+    "github": "opentofu/opentofu",
+    "ref": "main",
+    "file": "website/docs/internals/remote-service-discovery.mdx",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "opentofu/opentofu",
+    "ref": "main",
+    "file": "website/docs/internals/provider-registry-protocol.mdx",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "opentofu/opentofu",
+    "ref": "main",
+    "file": "website/docs/internals/module-registry-protocol.mdx",
+    "kind": "vendor"
+   },
+   {
+    "format": "reference",
+    "github": "hashicorp/web-unified-docs",
+    "ref": "main",
+    "file": "content/terraform-docs-common/docs/registry/api-docs.mdx",
+    "kind": "vendor"
+   }
+  ],
+  "note": "The pinned documents cover service discovery, the provider and module registry protocols and the public registry module API; the hand-written definitions add the provider packages, checksums and signatures that registry.terraform.io points to on releases.hashicorp.com. There is no publishing API: providers and modules are published from repository tags.",
+  "preset": "terraform_registry"
  },
  "the_hive": {
   "specs": [

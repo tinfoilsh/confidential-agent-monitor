@@ -1,0 +1,214 @@
+{
+  "catalog": {
+    "actions": {
+      "account": {
+        "title": "Account"
+      },
+      "account.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Check the signed-in account"
+      },
+      "gems": {
+        "title": "Gems"
+      },
+      "gems.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Yank gems"
+      },
+      "gems.owners": {
+        "title": "Owners"
+      },
+      "gems.owners.admin": {
+        "effects": [
+          "admin",
+          "share"
+        ],
+        "title": "Add, change and remove owners"
+      },
+      "gems.owners.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "List owners"
+      },
+      "gems.publish": {
+        "effects": [
+          "publish"
+        ],
+        "title": "Push gems"
+      },
+      "gems.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Install and look up gems"
+      },
+      "gems.trust": {
+        "title": "Trust"
+      },
+      "gems.trust.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Add and remove trusted publishers"
+      },
+      "gems.trust.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "List trusted publishers"
+      },
+      "tokens": {
+        "title": "Tokens"
+      },
+      "tokens.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Sign in and manage API keys"
+      },
+      "tokens.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Check sign-in status and API key roles"
+      },
+      "webhooks": {
+        "title": "Webhooks"
+      },
+      "webhooks.admin": {
+        "effects": [
+          "admin"
+        ],
+        "title": "Add, remove and test webhooks"
+      },
+      "webhooks.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "List webhooks"
+      }
+    },
+    "connection": {
+      "http": {
+        "hosts": [
+          "index.rubygems.org"
+        ],
+        "slots": [
+          {
+            "header": "Authorization",
+            "origin": "https://rubygems.org",
+            "value": "token"
+          },
+          {
+            "basic": "password",
+            "origin": "https://rubygems.org",
+            "value": "token"
+          }
+        ]
+      }
+    },
+    "defaults": {
+      "contents": "anyone",
+      "sends": "anyone",
+      "strangers": true
+    },
+    "fields": [
+      {
+        "default": "https://rubygems.org",
+        "hint": "Any RubyGems-compatible gem server, such as https://rubygems.pkg.github.com/acme or https://acme.jfrog.io/artifactory/api/gems/gems.",
+        "key": "origin",
+        "label": "Registry URL",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            1,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "credential": true,
+        "hint": "Needed only to push gems or to use a private gem server.",
+        "key": "token",
+        "label": "API key",
+        "optional": true,
+        "secret": true
+      }
+    ],
+    "group": "api"
+  },
+  "title": "RubyGems",
+  "http": {
+    "format_suffixes": [".json",".yaml"],
+    "origins": {"origin":["https://index.rubygems.org"]},
+    "operations": {
+      "activity.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/activity/{feed}","path_patterns":{"feed":"(latest|just_updated)(\\.(json|yaml))?"},"scope":{}},
+      "api_key.create": {"action":"tokens.admin","body":"form","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/api_key","scope":{"name":{"at":"name","from":"form","optional":true}}},
+      "api_key.patch": {"action":"tokens.admin","body":"form","effects":["admin"],"method":"PATCH","origin":"{origin}","path":"/api/v1/api_key","scope":{}},
+      "api_key.revoke": {"action":"tokens.admin","body":"any","effects":["admin","delete"],"method":"POST","origin":"{origin}","path":"/api/v1/api_key/revoke","scope":{}},
+      "api_key.update": {"action":"tokens.admin","body":"form","effects":["admin"],"method":"PUT","origin":"{origin}","path":"/api/v1/api_key","scope":{}},
+      "attestations.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/attestations/{full_name}.json","scope":{"full_name":{"at":"full_name","from":"path"}}},
+      "dependencies.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["gems"],"path":"/api/v1/dependencies","scope":{"gems":{"at":"gems","from":"query","optional":true}}},
+      "downloads.all": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/downloads/all","scope":{}},
+      "downloads.total": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/downloads","scope":{}},
+      "downloads.version": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/downloads/{full_name}.json","path_patterns":{"full_name":".+-[0-9][^/]*"},"scope":{"full_name":{"at":"full_name","from":"path"}}},
+      "gem.download": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/gems/{file}","path_patterns":{"file":".+\\.gem"},"scope":{"file":{"at":"file","from":"path"}}},
+      "gem.download.head": {"action":"gems.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/gems/{file}","path_patterns":{"file":".+\\.gem"},"scope":{"file":{"at":"file","from":"path"}}},
+      "gem.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/gems/{gem}.json","scope":{"gem":{"at":"gem","from":"path"}}},
+      "gem.push": {"action":"gems.publish","body":"any","effects":["publish"],"method":"POST","origin":"{origin}","path":"/api/v1/gems","scope":{}},
+      "gem.yank": {"action":"gems.delete","body":"form","effects":["delete"],"method":"DELETE","origin":"{origin}","path":"/api/v1/gems/yank","scope":{"gem_name":{"at":"gem_name","from":"form"},"platform":{"at":"platform","from":"form","optional":true},"ruby_abi":{"at":"ruby_abi","from":"form","optional":true},"version":{"at":"version","from":"form"}}},
+      "gems.owned": {"action":"account.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/gems","scope":{}},
+      "gemspec.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/quick/Marshal.4.8/{spec}","path_patterns":{"spec":".+\\.gemspec\\.rz"},"scope":{"spec":{"at":"spec","from":"path"}}},
+      "index.info": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/info/{gem}","scope":{"gem":{"at":"gem","from":"path"}}},
+      "index.names": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/names","scope":{}},
+      "index.versions": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/versions","scope":{}},
+      "index.versions.head": {"action":"gems.read","effects":["read"],"method":"HEAD","origin":"{origin}","path":"/versions","scope":{}},
+      "oidc.exchange": {"action":"tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/oidc/trusted_publisher/exchange_token","scope":{}},
+      "oidc.roles.assume": {"action":"tokens.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/oidc/api_key_roles/{token}/assume_role","scope":{"token":{"at":"token","from":"path"}}},
+      "oidc.roles.get": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/oidc/api_key_roles/{token}","scope":{"token":{"at":"token","from":"path"}}},
+      "oidc.roles.list": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/oidc/api_key_roles","scope":{}},
+      "owners.add": {"action":"gems.owners.admin","body":"form","effects":["admin","share"],"method":"POST","origin":"{origin}","path":"/api/v1/gems/{gem}/owners","scope":{"email":{"at":"email","from":"form"},"gem":{"at":"gem","from":"path"},"role":{"at":"role","from":"form","optional":true}}},
+      "owners.gems": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/owners/{handle}/gems","scope":{"handle":{"at":"handle","from":"path"}}},
+      "owners.list": {"action":"gems.owners.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/gems/{gem}/owners","scope":{"gem":{"at":"gem","from":"path"}}},
+      "owners.remove": {"action":"gems.owners.admin","body":"form","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/api/v1/gems/{gem}/owners","scope":{"email":{"at":"email","from":"form"},"gem":{"at":"gem","from":"path"}}},
+      "owners.update": {"action":"gems.owners.admin","body":"form","effects":["admin","share"],"method":"PATCH","origin":"{origin}","path":"/api/v1/gems/{gem}/owners","scope":{"email":{"at":"email","from":"form"},"gem":{"at":"gem","from":"path"},"role":{"at":"role","from":"form","optional":true}}},
+      "profile.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/profiles/{handle}","scope":{"handle":{"at":"handle","from":"path"}}},
+      "profile.me": {"action":"account.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/profile/me","scope":{}},
+      "reverse_dependencies.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["only"],"path":"/api/v1/gems/{gem}/reverse_dependencies","scope":{"gem":{"at":"gem","from":"path"}}},
+      "search": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["query","page"],"path":"/api/v1/search","scope":{"query":{"at":"query","from":"query","optional":true}}},
+      "search.autocomplete": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["query"],"path":"/api/v1/search/autocomplete","scope":{"query":{"at":"query","from":"query","optional":true}}},
+      "specs.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/{index}","path_patterns":{"index":"(latest_|prerelease_)?specs\\.4\\.8(\\.gz)?"},"scope":{"index":{"at":"index","from":"path"}}},
+      "timeframe_versions.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["from","to","page"],"path":"/api/v1/timeframe_versions","scope":{"query":{"at":"","from":"query","type":"object"}}},
+      "trusted_publishers.create": {"action":"gems.trust.admin","body":"json","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/gems/{gem}/trusted_publishers","scope":{"gem":{"at":"gem","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
+      "trusted_publishers.delete": {"action":"gems.trust.admin","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/api/v1/gems/{gem}/trusted_publishers/{id}","scope":{"gem":{"at":"gem","from":"path"},"id":{"at":"id","from":"path"}}},
+      "trusted_publishers.get": {"action":"gems.trust.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/gems/{gem}/trusted_publishers/{id}","scope":{"gem":{"at":"gem","from":"path"},"id":{"at":"id","from":"path"}}},
+      "trusted_publishers.list": {"action":"gems.trust.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/gems/{gem}/trusted_publishers","scope":{"gem":{"at":"gem","from":"path"}}},
+      "version.contents": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["platform","ruby_abi"],"path":"/api/v2/rubygems/{gem}/versions/{version}/{contents}","path_patterns":{"contents":"contents\\.(json|yaml|sha256)"},"scope":{"gem":{"at":"gem","from":"path"},"platform":{"at":"platform","from":"query","optional":true},"version":{"at":"version","from":"path"}}},
+      "version.get": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","params":["platform","ruby_abi"],"path":"/api/v2/rubygems/{gem}/versions/{version}.json","scope":{"gem":{"at":"gem","from":"path"},"platform":{"at":"platform","from":"query","optional":true},"version":{"at":"version","from":"path"}}},
+      "versions.latest": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/versions/{gem}/latest","scope":{"gem":{"at":"gem","from":"path"}}},
+      "versions.list": {"action":"gems.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/versions/{gem}.json","scope":{"gem":{"at":"gem","from":"path"}}},
+      "web_hooks.create": {"action":"webhooks.admin","body":"form","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/web_hooks","scope":{"gem_name":{"at":"gem_name","from":"form"},"url":{"at":"url","from":"form"}}},
+      "web_hooks.fire": {"action":"webhooks.admin","body":"form","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/web_hooks/fire","scope":{"gem_name":{"at":"gem_name","from":"form"},"url":{"at":"url","from":"form"}}},
+      "web_hooks.list": {"action":"webhooks.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/web_hooks","scope":{}},
+      "web_hooks.remove": {"action":"webhooks.admin","body":"form","effects":["admin","delete"],"method":"DELETE","origin":"{origin}","path":"/api/v1/web_hooks/remove","scope":{"gem_name":{"at":"gem_name","from":"form"},"url":{"at":"url","from":"form"}}},
+      "webauthn.create": {"action":"tokens.admin","effects":["admin"],"method":"POST","origin":"{origin}","path":"/api/v1/webauthn_verification","scope":{}},
+      "webauthn.status": {"action":"tokens.read","effects":["read"],"method":"GET","origin":"{origin}","path":"/api/v1/webauthn_verification/{webauthn_token}/status","scope":{"webauthn_token":{"at":"webauthn_token","from":"path"}}}
+    }
+  }
+}

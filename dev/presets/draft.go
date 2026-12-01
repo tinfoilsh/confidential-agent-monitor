@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"net/url"
 	"path"
 	"regexp"
 	"slices"
@@ -38,9 +39,19 @@ type specRef struct {
 	Group   string            `json:"group,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
 	Pointer string            `json:"pointer,omitempty"`
+	Refs    string            `json:"refs,omitempty"`
 
 	Variables map[string]string `json:"variables,omitempty"`
 	Captures  map[string]string `json:"captures,omitempty"`
+}
+
+// base is where the document's relative references resolve: its own location, or the directory refs names relative to it.
+func (r specRef) base(location string) string {
+	u, err := url.Parse(location)
+	if r.Refs == "" || err != nil {
+		return location
+	}
+	return u.ResolveReference(&url.URL{Path: r.Refs + path.Base(u.Path)}).String()
 }
 
 func (r specRef) source() string {
