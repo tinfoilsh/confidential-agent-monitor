@@ -266,6 +266,9 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return s.catalogUpdates(r.Context())
 	}))
 	mux.Handle("GET /audit", authorizedListHandler(m, config.AuditRead, func(r *http.Request, shows func(string) bool) (any, error) {
+		if query := r.URL.Query(); query.Has("after") {
+			return s.readAuditFeed(r.Context(), query.Get("after"), shows)
+		}
 		return s.readAuditPage(r.Context(), r.URL.Query().Get("before"), shows)
 	}))
 	mux.Handle("GET /audit/{segment}/{id}", authorizedHandler(m, 0, subjectReadCalls(config.AuditRead, auditRecordSubject), func(r *http.Request, _ struct{}) (any, error) {

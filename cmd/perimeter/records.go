@@ -289,6 +289,46 @@ func (s *state) readAuditPage(ctx context.Context, before string, shows func(sub
 	return page, cmp.Or(err, malformed)
 }
 
+type auditFeed struct {
+	Records  []auditEntry `json:"records"`
+	Next     string       `json:"next"`
+	Unsealed int          `json:"unsealed"`
+}
+
+type auditEntry struct {
+	Segment string `json:"segment"`
+	*record
+}
+
+// A feed keeps records still in memory, unlike a page, and counts those not yet written to a segment.
+func (s *state) readAuditFeed(ctx context.Context, after string, shows func(subject string) bool) (auditFeed, error) {
+	reader, _ := callerFrom(ctx)
+	visible := func(r *record) bool {
+		f := r.summaryFacts()
+		// A reader's own reads would feed it a new record each poll, so it skips them before shows counts their subject.
+		ownRead := f.Principal.Name == reader.Name && f.Connection == config.PerimeterConnection && f.Operation != nil && f.Operation.Action == config.AuditRead
+		return !ownRead && shows(f.Principal.Name)
+	}
+	feed := auditFeed{Records: []auditEntry{}}
+	// Counted first, so a segment written meanwhile is counted twice rather than missed.
+	for _, line := range s.audit.Unsealed() {
+		if r, err := decodeRecord(line); err == nil && visible(r) {
+			feed.Unsealed++
+		}
+	}
+	var err, malformed error
+	feed.Next, err = s.audit.After(ctx, after, func(segment string, line []byte) bool {
+		r, err := decodeRecord(line)
+		malformed = cmp.Or(malformed, err)
+		if err != nil || !visible(r) {
+			return false
+		}
+		feed.Records = append(feed.Records, auditEntry{segment, r})
+		return true
+	})
+	return feed, cmp.Or(err, malformed)
+}
+
 func (s *state) readAuditRecord(ctx context.Context, segment, id string) (*record, error) {
 	lines, err := s.audit.Read(ctx, segment)
 	if gcerrors.Code(err) == gcerrors.NotFound {
