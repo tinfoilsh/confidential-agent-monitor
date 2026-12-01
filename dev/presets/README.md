@@ -35,10 +35,15 @@ A source's `origin` and `path` replace only the document server's origin and bas
 path; operation and path servers keep theirs, and a templated server host takes the
 preset origin set that covers it.
 A source's `pointer` names the JSON pointer of a document, string or object,
-embedded in a downloaded JSON page. Postman sources take `variables`, values for
+embedded in a downloaded JSON page. Its `refs` names the directory, relative to the
+document, that its relative `$ref`s resolve from, for fragments written to be merged
+elsewhere, such as `"../../"` for npm's. Postman sources take `variables`, values for
 collection variables the export leaves undefined, and `captures`, which turn each
 path segment matching a pattern, such as `{"version": "v[0-9]+\\.[0-9]+"}`, into
-that capture.
+that capture. A `reference` source pins a prose protocol document behind a
+hand-written definition, such as a package registry's download protocol. `update`
+locks and refreshes it like any other source, but it yields no operations, so the
+descriptors it documents stay `unmapped_shipped`.
 
 Discovery operation IDs are method IDs without the API name; an ID an earlier
 document of the source already uses gains the document's version as a prefix, such

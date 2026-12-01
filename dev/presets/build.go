@@ -128,7 +128,7 @@ func resolve(ref specRef, old lockEntry) (lockEntry, []byte, error) {
 		if old.Commit == e.Commit {
 			if src, err := os.ReadFile(cached(old.SHA256)); err == nil {
 				old.CheckedAt = time.Now().UTC().Format(time.RFC3339)
-				old.Files, err = referencedFiles(ref, old.URL, src)
+				old.Files, err = referencedFiles(ref, ref.base(old.URL), src)
 				return old, nil, err
 			}
 		}
@@ -146,7 +146,7 @@ func resolve(ref specRef, old lockEntry) (lockEntry, []byte, error) {
 	e.Bytes = len(src)
 	e.CheckedAt = time.Now().UTC().Format(time.RFC3339)
 	if err == nil {
-		e.Files, err = referencedFiles(ref, e.URL, src)
+		e.Files, err = referencedFiles(ref, ref.base(e.URL), src)
 	}
 	if err == nil {
 		if _, err = parseSpec(ref, src, e, nil); err != nil {
@@ -508,7 +508,7 @@ func parseSpec(ref specRef, src []byte, e lockEntry, encodings []string) (parsed
 		if err != nil {
 			return parsed{}, err
 		}
-		return parseOpenAPI(src, ref.Format == "swagger", e.URL, ref.Path, files, encodings)
+		return parseOpenAPI(src, ref.Format == "swagger", ref.base(e.URL), ref.Path, files, encodings)
 	case "slack":
 		return parseDocumentation(src)
 	case "discovery":
@@ -519,6 +519,8 @@ func parseSpec(ref specRef, src []byte, e lockEntry, encodings []string) (parsed
 		return parseBotocore(src)
 	case "postman":
 		return parsePostman(src, ref)
+	case "reference":
+		return parsed{}, nil
 	}
 	return parsed{}, fmt.Errorf("unknown format %s", ref.Format)
 }
