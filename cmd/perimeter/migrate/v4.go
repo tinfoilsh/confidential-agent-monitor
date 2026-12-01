@@ -68,12 +68,6 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	paid, _ := source[paidInference].(bool)
-	// A model call carries generate and pay; paid inference waived its pay ask unless the account's table set pay.
-	modelPay, chosen := accountEffect(source, "pay")
-	if paid && !chosen {
-		modelPay = config.ModeAllow
-	}
 	defaults, identities, connections := tomledit.Table(source, "default_access"), tomledit.Table(source, "identities"), tomledit.Table(source, "connections")
 	operations, unlisted := map[string]map[string][][]string{}, map[string]func(string) [][]string{}
 	for c := range connections {
@@ -136,10 +130,7 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 			}
 		}
 		// Where this block's own pay or generate entry would decide a model call otherwise, it keeps what they made of it.
-		was := legacy["generate"]
-		if _, set := legacyEffect(source, identity, connection, "pay"); set || modelPay != config.ModeAllow {
-			was = max(was, legacy["pay"])
-		}
+		was := max(legacy["generate"], legacy["pay.metered"])
 		// An inheriting block without its own pay or generate entry decides a model call as default_access does.
 		_, ownPay := effects["pay"]
 		_, ownGenerate := effects["generate"]
@@ -173,10 +164,7 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 		}
 		restrict := func(effects []string, mode config.Mode) config.Mode {
 			for _, e := range effects {
-				m, set := legacyEffect(source, identity, connection, e)
-				if e == "pay.metered" && !set {
-					m = modelPay
-				}
+				m, _ := legacyEffect(source, identity, connection, e)
 				mode = max(mode, m)
 			}
 			return mode
@@ -255,6 +243,9 @@ func ruleChanges(source map[string]any) []tomledit.Change {
 					requirements = append(requirements, r)
 				}
 			}
+			waive := func(e string) {
+				add(config.Requirement{ID: "effect." + e, Message: fmt.Sprintf("The %s effect requires approval (Ask).", e)})
+			}
 			listed, _ := rule["requirements"].([]any)
 			for _, value := range listed {
 				r, _ := value.(map[string]any)
@@ -262,11 +253,15 @@ func ruleChanges(source map[string]any) []tomledit.Change {
 				message, _ := r["message"].(string)
 				if id != "ask" {
 					add(config.Requirement{ID: id, Message: message})
+					// A model call's pay is now pay.metered, which a waiver of pay covered.
+					if id == "effect.pay" {
+						waive("pay.metered")
+					}
 					continue
 				}
 				for _, e := range slices.Sorted(maps.Keys(config.Vocabulary)) {
 					if mode, _ := legacyEffect(source, tomledit.Table(source, "identities", identity), connection, e); mode == config.ModeAllow {
-						add(config.Requirement{ID: "effect." + e, Message: fmt.Sprintf("The %s effect requires approval (Ask).", e)})
+						waive(e)
 					}
 				}
 			}
@@ -281,7 +276,7 @@ func ruleChanges(source map[string]any) []tomledit.Change {
 // An access block with a level replaced default_access whole; the most specific effects table that set the effect won.
 // Set reports only a table more specific than the account's. A legacy table named whole effects only.
 func legacyEffect(source, identity map[string]any, connection, effect string) (config.Mode, bool) {
-	effect, _, _ = strings.Cut(effect, ".")
+	whole, _, _ := strings.Cut(effect, ".")
 	own := tomledit.Table(identity, "connections", connection)
 	scopes := []map[string]any{tomledit.Table(own, "effects")}
 	if level, _ := own["level"].(string); level == "" {
@@ -289,23 +284,27 @@ func legacyEffect(source, identity map[string]any, connection, effect string) (c
 	}
 	scopes = append(scopes, tomledit.Table(identity, "effects"), tomledit.Table(source, "connections", connection, "effects"))
 	for _, scope := range scopes {
-		if mode, set := scope[effect].(string); set {
+		if mode, set := scope[whole].(string); set {
 			return config.Mode(mode), true
 		}
 	}
-	mode, _ := accountEffect(source, effect)
-	return mode, false
+	return accountEffect(source, effect), false
 }
 
 // The account's effects table, or else the ask level allow made.
-func accountEffect(source map[string]any, effect string) (config.Mode, bool) {
-	if mode, set := tomledit.Table(source, "effects")[effect].(string); set {
-		return config.Mode(mode), true
+func accountEffect(source map[string]any, effect string) config.Mode {
+	whole, _, _ := strings.Cut(effect, ".")
+	if mode, set := tomledit.Table(source, "effects")[whole].(string); set {
+		return config.Mode(mode)
 	}
-	if slices.Contains(legacyAsks, effect) {
-		return config.ModeAsk, false
+	// A model call carries generate and pay; paid inference waived its pay ask unless the account's table set pay.
+	if paid, _ := source[paidInference].(bool); paid && effect == "pay.metered" {
+		return config.ModeAllow
 	}
-	return config.ModeAllow, false
+	if slices.Contains(legacyAsks, whole) {
+		return config.ModeAsk
+	}
+	return config.ModeAllow
 }
 
 func carriesModel(operations map[string][][]string) bool {
