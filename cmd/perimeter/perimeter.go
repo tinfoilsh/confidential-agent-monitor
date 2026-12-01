@@ -73,6 +73,24 @@ func bodyCall(action string, parameters ...string) routeCalls {
 	}
 }
 
+const maxPreviewSamples = 64
+
+// Each sample explains its identity's access, so an identity previews one only where it may explain that identity.
+func previewCalls(_ adminMount, _ *http.Request, input any) ([]facts.Observation, error) {
+	samples := input.(sourceInput).Samples
+	if len(samples) > maxPreviewSamples {
+		return nil, fmt.Errorf("a preview takes at most %d samples", maxPreviewSamples)
+	}
+	calls, names := []facts.Observation{perimeterCall(config.PolicyPreview, map[string]any{})}, map[string]bool{}
+	for _, in := range samples {
+		names[in.Identity] = true
+	}
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		calls = append(calls, perimeterCall(config.IdentityExplain, map[string]any{"identity": name}))
+	}
+	return calls, nil
+}
+
 var errUnreviewed = httpError{errors.New("an identity writes the policy only with the revision it reviewed"), http.StatusBadRequest}
 
 func policyWriteCall(m adminMount, revision *uint64, credentials format.Secrets, edit func(before string) string) ([]facts.Observation, error) {

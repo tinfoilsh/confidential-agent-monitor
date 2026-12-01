@@ -125,8 +125,9 @@ type unlockInput struct {
 }
 
 type sourceInput struct {
-	Revision *uint64 `json:"revision,omitempty"`
-	Source   string  `json:"source"`
+	Revision *uint64  `json:"revision,omitempty"`
+	Source   string   `json:"source"`
+	Samples  []sample `json:"samples,omitempty"`
 }
 
 type editsInput struct {
@@ -192,14 +193,14 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return result, err
 	}))
 	mux.Handle("GET /explain", authorizedLockedHandler(m, pathCall(config.IdentityExplain, "identity"), held.explainIdentity))
-	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(r *http.Request, input sourceInput) (any, error) {
+	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, previewCalls, func(r *http.Request, input sourceInput) (any, error) {
 		return writeLocked(s, func(base format.Document, before *settings) (*policyDiff, error) {
 			if !owner {
 				if err := checkFetchesUnchanged(base.Policy, input.Source); err != nil {
 					return nil, err
 				}
 			}
-			return s.previewPolicy(r.Context(), base, before, input.Source)
+			return s.previewPolicy(r.Context(), base, before, input.Source, input.Samples)
 		})
 	}))
 	mux.Handle("POST /policy", authorizedHandler(m, maxDocumentBytes, policyWriteCalls, func(r *http.Request, input sourceInput) (any, error) {
