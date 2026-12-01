@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -40,7 +41,7 @@ type Notice struct {
 }
 
 // An effects entry in an access block beats its level, so each block takes what its level and every table in scope made of each effect.
-func upgradeV4(plain []byte) ([]byte, *Migration, error) {
+func upgradeV4[F any](plain []byte) ([]byte, *Migration, error) {
 	var v4 struct {
 		Version int    `json:"version"`
 		Policy  string `json:"policy"`
@@ -208,14 +209,29 @@ func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	for _, c := range slices.Sorted(maps.Keys(connections)) {
 		changes = append(changes, tomledit.Change{Path: []string{"connections", c, "effects"}, Delete: true})
 	}
-	policies := tomledit.Table(source, "policies")
+	policies, upgraded := tomledit.Table(source, "policies"), map[string]string{}
 	for _, name := range slices.Sorted(maps.Keys(policies)) {
-		switch text, _ := policies[name].(string); {
+		text, _ := policies[name].(string)
+		switch upgraded[name] = text; {
 		case text == legacyAllowKnown:
-			changes = append(changes, tomledit.Change{Path: []string{"policies", name}, Value: allowKnown})
+			upgraded[name] = allowKnown
 		case text != allowKnown && strings.Contains(text, "input.facts.operation"):
 			migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path("policies", name), Hint: operationHint})
 		}
+	}
+	// One policy that no longer compiles would refuse every unlock, and setting aside only it could drop an approval another relies on.
+	_, broken := config.PreparePolicy[F](context.Background(), &config.Config{Policies: upgraded}, "")
+	for _, name := range slices.Sorted(maps.Keys(upgraded)) {
+		text := upgraded[name]
+		if broken != nil {
+			text = "package " + ownerPackage + "\n\n# " + strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\n# ") + "\n"
+		}
+		if text != policies[name] {
+			changes = append(changes, tomledit.Change{Path: []string{"policies", name}, Value: text})
+		}
+	}
+	if broken != nil {
+		migration.Notices = append(migration.Notices, Notice{Path: tomledit.Path("policies"), Hint: "every policy is commented out, so nothing passes until they are rewritten: " + broken.Error()})
 	}
 	if policy, err = tomledit.Edit(policy, changes); err != nil {
 		return nil, nil, err

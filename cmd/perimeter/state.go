@@ -140,7 +140,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 
 	var migration *migrate.Migration
 	doc, sealer, initialized, err := format.Load(ctx, s.bucket, key, minimum, func(plain []byte) (upgraded []byte, err error) {
-		upgraded, migration, err = migrate.Document(plain)
+		upgraded, migration, err = migrate.Document[requestFacts](plain)
 		return upgraded, err
 	})
 	if errors.Is(err, sealedlog.ErrInvalidSecret) {
