@@ -9,6 +9,14 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 )
 
+// ActionNode is one action of a connection's tree, which is the same for every identity.
+type ActionNode struct {
+	Key      string       `json:"key"`
+	Title    string       `json:"title"`
+	Effects  []string     `json:"effects"`
+	Children []ActionNode `json:"children,omitempty"`
+}
+
 type ResolvedNode struct {
 	Key     string   `json:"key"`
 	Title   string   `json:"title"`
@@ -36,7 +44,7 @@ func segmentTitle(segment string) string {
 	return strings.ToUpper(segment[:min(1, len(segment))]) + strings.NewReplacer("_", " ", "-", " ").Replace(segment[min(1, len(segment)):])
 }
 
-func (c *Config) tree(connection string, t tiers) []ResolvedNode {
+func (c *Config) actionTree(connection string) []ActionNode {
 	preset := c.Preset(connection)
 	if preset == nil {
 		return nil
@@ -72,19 +80,47 @@ func (c *Config) tree(connection string, t tiers) []ResolvedNode {
 		}
 		children[parent] = append(children[parent], key)
 	}
-	var build func(parent string) []ResolvedNode
-	build = func(parent string) []ResolvedNode {
-		var nodes []ResolvedNode
+	var build func(parent string) []ActionNode
+	build = func(parent string) []ActionNode {
+		var nodes []ActionNode
 		for _, key := range slices.Sorted(slices.Values(children[parent])) {
 			title, named := titles[key]
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			n := ResolvedNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Children: build(key)}
-			n.Setting = strictest(t.modes(catalog.Lineage(key), n.Effects))
-			nodes = append(nodes, n)
+			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Children: build(key)})
 		}
 		return nodes
 	}
 	return build("")
+}
+
+func (t tiers) setting(n ActionNode) Setting {
+	return strictest(t.modes(catalog.Lineage(n.Key), n.Effects))
+}
+
+func (t tiers) tree(nodes []ActionNode) []ResolvedNode {
+	var resolved []ResolvedNode
+	for _, n := range nodes {
+		resolved = append(resolved, ResolvedNode{Key: n.Key, Title: n.Title, Effects: n.Effects, Setting: t.setting(n), Children: t.tree(n.Children)})
+	}
+	return resolved
+}
+
+// indexed lists each node's setting, depth first, as an index into settings, which holds each distinct setting once.
+func (t tiers) indexed(nodes []ActionNode) (settings []Setting, indexes []int) {
+	var walk func([]ActionNode)
+	walk = func(nodes []ActionNode) {
+		for _, n := range nodes {
+			s := t.setting(n)
+			i := slices.Index(settings, s)
+			if i < 0 {
+				i, settings = len(settings), append(settings, s)
+			}
+			indexes = append(indexes, i)
+			walk(n.Children)
+		}
+	}
+	walk(nodes)
+	return settings, indexes
 }

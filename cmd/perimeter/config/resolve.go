@@ -200,12 +200,18 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 }
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
+	r, t := c.resolve(identity, groups, connection)
+	r.Tree = t.tree(c.actionTree(connection))
+	return r
+}
+
+func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
 	t := c.tiersFor(identity, groups, connection)
-	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions, Tree: c.tree(connection, t)}
+	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
-	return r
+	return r, t
 }
 
 // The most specific tier with a level decides it; within a tier the most permissive block does.
