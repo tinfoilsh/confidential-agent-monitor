@@ -80,10 +80,8 @@ A Tinfoil-hosted perimeter has a WebUI that can be opened via `tinfoil perimeter
   credentials are stored separately from policy.
 - **Agent proposals:** Bunkers and trusted devices can inspect their policy with
   `perimeter policy show` and submit service-scoped changes for owner review with
-  `perimeter policy propose`. Trusted devices receive a credential-free, expanded
-  configuration projection, while bunkers see only their own access and reachable
-  service semantics. This view materializes inherited settings and is not source
-  TOML. Both remain limited to service-scoped proposals. See the
+  `perimeter policy propose`. Each sees only its own access and reachable service
+  semantics. This view materializes inherited settings and is not source TOML. Both remain limited to service-scoped proposals. See the
   [Perimeter skill](client/skills/perimeter/SKILL.md) for using connections and
   proposing changes from either.
 - **Owner API:** The owner API is root authority and applies full-policy changes
