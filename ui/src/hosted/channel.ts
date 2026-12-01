@@ -119,7 +119,7 @@ export async function openChannel(
   };
 }
 
-type Reply = { id: number; status: number; body: string };
+type Reply = { id: number; status: number; body: string; etag?: string };
 
 // Owner RPC over a channel opened on first use. Replies arrive by id in any order. A
 // dropped socket fails its calls as outcome unknown, and the next call reconnects. A
@@ -129,6 +129,8 @@ export function rpcChannel(
   refresh: () => Promise<unknown>,
 ): OwnerRpc {
   let current: ReturnType<typeof connect> | undefined;
+  // As over HTTP, an unchanged GET comes back empty as a 304, so the last reply of each is kept with its ETag until a write.
+  const cache = new Map<string, { etag: string; value: unknown }>();
   async function connect() {
     const channel = await open().catch(async () => (await refresh(), open()));
     const pending = new Map<number, (reply: Reply | Error) => void>();
@@ -169,17 +171,29 @@ export function rpcChannel(
       throw cause;
     }));
     const encoded = method === "GET" ? "" : JSON.stringify(body);
+    const known = method === "GET" && cache.get(path);
+    if (method !== "GET") cache.clear();
     const reply = await send(
-      { method, path, generation, body: toBase64(utf8ToBytes(encoded)) },
+      {
+        method,
+        path,
+        generation,
+        body: toBase64(utf8ToBytes(encoded)),
+        ...(known && { etag: known.etag }),
+      },
       signal,
     );
+    if (reply.status === 304 && known) return known.value;
     const text = decoder.decode(fromBase64(reply.body ?? ""));
     if (reply.status >= 400)
       throw new OwnerError(
         text.trim() || `Request failed (${reply.status})`,
         reply.status,
       );
-    return text ? JSON.parse(text) : null;
+    const value = text ? JSON.parse(text) : null;
+    if (method === "GET" && reply.etag)
+      cache.set(path, { etag: reply.etag, value });
+    return value;
   };
 }
 

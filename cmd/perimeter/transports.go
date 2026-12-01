@@ -422,9 +422,12 @@ func (s *state) ownerRPC(api http.Handler) func(context.Context, noisetransport.
 		if call.Method == http.MethodPost {
 			r.Header.Set("Content-Type", "application/json")
 		}
+		if call.ETag != "" {
+			r.Header.Set("If-None-Match", call.ETag)
+		}
 		recorder := httptest.NewRecorder()
 		api.ServeHTTP(recorder, r)
-		return noisetransport.Reply{Status: recorder.Code, Body: recorder.Body.Bytes()}
+		return noisetransport.Reply{Status: recorder.Code, Body: recorder.Body.Bytes(), ETag: recorder.Header().Get("ETag")}
 	}
 }
 

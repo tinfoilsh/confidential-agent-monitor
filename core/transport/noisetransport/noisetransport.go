@@ -54,12 +54,14 @@ type Call struct {
 	Path       string `json:"path"`
 	Generation uint64 `json:"generation"`
 	Body       []byte `json:"body"`
+	ETag       string `json:"etag,omitempty"`
 }
 
 type Reply struct {
 	ID     uint64 `json:"id"`
 	Status int    `json:"status"`
 	Body   []byte `json:"body"`
+	ETag   string `json:"etag,omitempty"`
 }
 
 func LoadKey(path string) (noise.DHKey, error) {
