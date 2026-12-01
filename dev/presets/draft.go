@@ -50,7 +50,7 @@ func (r specRef) source() string {
 	return r.URL
 }
 
-var effectOrder = []string{"pay", "publish", "share", "send", "delete", "admin", "execute", "generate", "write", "read", "session"}
+var effectOrder = []string{"pay", "pay.metered", "publish", "share", "send", "delete", "admin", "execute", "generate", "write", "read", "session"}
 
 var (
 	words       = regexp.MustCompile(`[A-Z]?[a-z]+|[A-Z]+(?:[^a-z]|$)|[0-9]+`)

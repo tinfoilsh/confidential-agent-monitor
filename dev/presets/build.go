@@ -914,7 +914,7 @@ func draftOps(p parsed, ai bool) []drafted {
 		if len(d.effects) == 0 {
 			d.effects = []string{d.effect}
 			if ai && d.effect == "generate" {
-				d.effects = []string{"generate", "pay", "send"}
+				d.effects = []string{"generate", "pay.metered", "send"}
 			}
 		} else {
 			d.effect = d.effects[0]

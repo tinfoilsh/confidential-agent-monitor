@@ -34,8 +34,8 @@ const (
 )
 
 var (
-	presetName    = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
-	catalogDigest = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
+	presetNamePattern    = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
+	catalogDigestPattern = regexp.MustCompile(`\A[0-9a-f]{64}\z`)
 )
 
 // No credential travels with the request, so redirects are followed.
@@ -66,7 +66,7 @@ func fetchCatalog(ctx context.Context, allowed []netip.Prefix, source string) ([
 
 // A catalog is one file of presets by name; once fetched it is kept under its SHA-256.
 func (s *state) readCatalog(ctx context.Context, sealer sealedlog.Sealer, allowed []netip.Prefix, pin, source string) ([]byte, error) {
-	if !catalogDigest.MatchString(pin) {
+	if !catalogDigestPattern.MatchString(pin) {
 		return nil, errors.New("a catalog is listed under its SHA-256 digest")
 	}
 	if sealed, err := s.bucket.ReadAll(ctx, catalogPrefix+pin); err == nil {
@@ -121,7 +121,7 @@ func (s *state) catalogUpdates(ctx context.Context) (map[string]catalogUpdate, e
 		switch {
 		case err != nil:
 			updates[pin] = catalogUpdate{Error: err.Error()}
-		case !catalogDigest.MatchString(latest):
+		case !catalogDigestPattern.MatchString(latest):
 			updates[pin] = catalogUpdate{Error: dir + latestCatalog + " does not name a SHA-256 digest"}
 		case latest != pin && st.Catalogs[latest] == "":
 			updates[pin] = catalogUpdate{Pin: latest, URL: dir + latest + ".json", Shipped: st.Catalogs[pin] == ""}
@@ -131,7 +131,7 @@ func (s *state) catalogUpdates(ctx context.Context) (map[string]catalogUpdate, e
 }
 
 // Listed catalogs add to the presets this build ships; a listed preset replaces the shipped one of its name.
-func (s *state) library(ctx context.Context, sealer sealedlog.Sealer) config.Library {
+func (s *state) presetLoader(ctx context.Context, sealer sealedlog.Sealer) config.PresetLoader {
 	return func(cfg *config.Config) (map[string]*catalog.Preset, error) {
 		if st := s.settings.Load(); st != nil && maps.Equal(st.Catalogs, cfg.Catalogs) {
 			return st.Presets, nil
@@ -150,7 +150,7 @@ func (s *state) library(ctx context.Context, sealer sealedlog.Sealer) config.Lib
 				err = json.Unmarshal(raw, &file)
 			}
 			for name, preset := range file {
-				if listed[name] || !presetName.MatchString(name) {
+				if listed[name] || !presetNamePattern.MatchString(name) {
 					err = errors.New("a name is lowercase letters, digits and underscores, and belongs to one listed catalog")
 				} else {
 					listed[name] = true
@@ -165,6 +165,6 @@ func (s *state) library(ctx context.Context, sealer sealedlog.Sealer) config.Lib
 				return nil, fmt.Errorf("catalog %s: %w", pin, err)
 			}
 		}
-		return presets, config.Compose(presets)
+		return presets, config.ComposePresets(presets)
 	}
 }

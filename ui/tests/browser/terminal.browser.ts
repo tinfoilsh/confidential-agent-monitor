@@ -6,10 +6,6 @@ const TOLERANCE = 1;
 const DESKTOP_ROW_HEIGHT = 48;
 const PETROL = "rgb(5, 37, 46)";
 const BONE = "rgb(249, 248, 246)";
-const SWITCH_COLORS = {
-  light: { track: "rgb(4, 120, 87)", thumb: "rgb(255, 255, 255)" },
-  dark: { track: "rgb(110, 231, 183)", thumb: "rgb(28, 28, 30)" },
-};
 
 test("an existing group override can change all tools and clear child exceptions", async ({
   page,
@@ -88,7 +84,7 @@ for (const theme of ["light", "dark"] as const) {
       );
       await page.goto("/app/tests/browser/terminal.html#connections");
       await page.evaluate(() => document.fonts.ready);
-      for (const name of ["Payments", "Dangerous"]) {
+      for (const name of ["Dangerous"]) {
         const section = page.locator(".settings-section").filter({
           has: page.getByRole("heading", { name, exact: true }),
         });
@@ -108,46 +104,6 @@ for (const theme of ["light", "dark"] as const) {
           TOLERANCE,
         );
       }
-
-      const payment = page.getByRole("switch", {
-        name: /^Ask before any payment/,
-      });
-      const inference = page.getByRole("switch", {
-        name: /^Allow AI inference without asking/,
-      });
-      await expect(payment).toBeChecked();
-      await expect(inference).not.toBeChecked();
-      await expect(payment).toHaveCSS(
-        "background-color",
-        SWITCH_COLORS[theme].track,
-      );
-      await expect
-        .poll(() =>
-          payment.evaluate(
-            (el) => getComputedStyle(el, "::before").backgroundColor,
-          ),
-        )
-        .toBe(SWITCH_COLORS[theme].thumb);
-      await payment.uncheck();
-      await inference.check();
-      await expect(payment).not.toHaveCSS(
-        "background-color",
-        SWITCH_COLORS[theme].track,
-      );
-      await expect(inference).toHaveCSS(
-        "background-color",
-        SWITCH_COLORS[theme].track,
-      );
-      await page.evaluate(() => {
-        location.hash = "#agents";
-      });
-      await expect(payment).toHaveCount(0);
-      await page.evaluate(() => {
-        location.hash = "#connections";
-      });
-      await expect(payment).not.toBeChecked();
-      await expect(inference).toBeChecked();
-      await payment.check();
 
       const unrestricted = page.getByRole("switch", {
         name: /^Allow everything/,

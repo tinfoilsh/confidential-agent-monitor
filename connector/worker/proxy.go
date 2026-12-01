@@ -290,6 +290,6 @@ func connectProxy(dial func(context.Context, string, string) (net.Conn, error), 
 			http.Error(w, "worker connection limit", 503)
 			return
 		}
-		netx.Connect(netx.Dial(dial, l.Drain)).ServeHTTP(w, r)
+		netx.Connect(netx.Proxy(dial, l.Drain)).ServeHTTP(w, r)
 	})
 }

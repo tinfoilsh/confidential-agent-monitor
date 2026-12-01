@@ -38,12 +38,12 @@ const (
 	identitySuffix    = ".sandbox"
 	bootstrapUser     = "sandbox-v2:"
 	fingerprintPrefix = "SHA256:"
-	Attribute         = "sandbox"
+	BootAttribute     = "sandbox"
 )
 
 var (
-	errRouteUnavailable  = errors.New("not connected to the Perimeter")
-	ErrDirectUnavailable = fmt.Errorf("route %w", sshtransport.ErrUnavailable)
+	errNoPublisher      = errors.New("not connected to the Perimeter")
+	ErrRouteUnavailable = fmt.Errorf("route %w", sshtransport.ErrUnavailable)
 )
 
 func routeName(fingerprint string) string {
@@ -130,7 +130,7 @@ func (f *Forwarder) DialContext(_ context.Context, _, address string) (net.Conn,
 	host, service, err := net.SplitHostPort(address)
 	port, invalid := strconv.ParseUint(service, 10, 16)
 	if err != nil || invalid != nil || port == 0 {
-		return nil, errRouteUnavailable
+		return nil, errNoPublisher
 	}
 	name := strings.TrimSuffix(strings.ToLower(host), ".")
 	f.mu.Lock()
@@ -140,7 +140,7 @@ func (f *Forwarder) DialContext(_ context.Context, _, address string) (net.Conn,
 			if candidate.Alias == name && candidate.forwards.Has(forwardHost, uint32(port)) {
 				if peer != nil {
 					f.mu.Unlock()
-					return nil, errRouteUnavailable
+					return nil, errNoPublisher
 				}
 				peer = candidate
 			}
@@ -148,11 +148,11 @@ func (f *Forwarder) DialContext(_ context.Context, _, address string) (net.Conn,
 	}
 	f.mu.Unlock()
 	if peer == nil {
-		return nil, errRouteUnavailable
+		return nil, errNoPublisher
 	}
 	conn, err := peer.forwards.Dial(forwardHost, uint32(port))
 	if err != nil {
-		return nil, errRouteUnavailable
+		return nil, errNoPublisher
 	}
 	return conn, nil
 }
@@ -168,7 +168,7 @@ func (f *Forwarder) RouteDial(hosts []string, keysOf func(name string) []string,
 		name, named := strings.CutSuffix(strings.TrimSuffix(strings.ToLower(host), "."), identitySuffix)
 		keys := keysOf(name)
 		if !routeAllowed(hosts, host) || !named || len(keys) != 1 {
-			return nil, errRouteUnavailable
+			return nil, errNoPublisher
 		}
 		server := net.JoinHostPort(routeName(keys[0]), socksPort)
 		socks, err := proxy.SOCKS5(network, server, nil, nil)
@@ -201,7 +201,7 @@ func RouteClaim(hosts []string, claim func(connector.Target) int) func(connector
 	}
 }
 
-func (f *Forwarder) Publisher(user string, key ssh.PublicKey, trusted func(fingerprint string) (bool, error)) (sshtransport.Session, error) {
+func (f *Forwarder) PublisherTunnel(user string, key ssh.PublicKey, trusted func(fingerprint string) (bool, error)) (sshtransport.Handler, error) {
 	instance, announced := strings.CutPrefix(user, bootstrapUser)
 	if !announced {
 		return nil, nil

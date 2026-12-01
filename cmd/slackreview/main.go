@@ -241,16 +241,16 @@ func (rv *reviewer) serve(address, hostKey, agentKeys, target string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	defer context.AfterFunc(ctx, func() { listener.Close() })()
-	sshtransport.Serve(listener, func() ssh.Signer { return host }, sshLimits, func(_ ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Session, func() error, error) {
+	sshtransport.Serve(listener, func() ssh.Signer { return host }, sshLimits, func(_ ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
 		fingerprint := ssh.FingerprintSHA256(key)
 		name, known := agents[fingerprint]
 		if !known {
-			return nil, nil, errors.New("unknown agent")
+			return nil, errors.New("unknown agent")
 		}
 		return func(conn *ssh.ServerConn, channels <-chan ssh.NewChannel, requests <-chan *ssh.Request) {
 			defer context.AfterFunc(ctx, func() { conn.Close() })()
 			sshtransport.ServeDirect(channels, requests, table.Open(facts.Principal{Key: fingerprint, Name: name}))
-		}, nil, nil
+		}, nil
 	}, func(err error) { log.Printf("ssh: %v", err) })
 	return nil
 }

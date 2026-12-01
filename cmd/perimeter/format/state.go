@@ -13,7 +13,7 @@ import (
 	"gocloud.dev/gcerrors"
 )
 
-const StateVersion = 4
+const StateVersion = 5
 
 const documentObject = "monitor.enc"
 
@@ -41,11 +41,8 @@ type Document struct {
 	Pending     map[string]json.RawMessage `json:"pending,omitempty"`
 }
 
-func DecodeDocument(plain []byte) (Document, error) {
-	plain, err := upgradeV2(plain)
-	if err == nil {
-		plain, err = upgradeV3(plain)
-	}
+func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {
+	plain, err := upgrade(plain)
 	if err != nil {
 		return Document{}, fmt.Errorf("stored state: %w", err)
 	}
@@ -59,13 +56,11 @@ func DecodeDocument(plain []byte) (Document, error) {
 	return d, nil
 }
 
-func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64) (Document, sealedlog.Sealer, bool, error) {
-	var doc Document
-	if len(key) < sealedlog.MinKeyBytes || len(key) > sealedlog.MaxKeyBytes {
-		return doc, sealedlog.Sealer{}, false, sealedlog.ErrKey
+func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64, upgrade func([]byte) ([]byte, error)) (doc Document, sealer sealedlog.Sealer, missing bool, err error) {
+	if len(key) < sealedlog.MinSecretBytes || len(key) > sealedlog.MaxSecretBytes {
+		return doc, sealedlog.Sealer{}, false, sealedlog.ErrInvalidSecret
 	}
 	raw, err := bucket.ReadAll(ctx, documentObject)
-	missing := false
 	if err != nil {
 		if missing, err = documentMissing(ctx, bucket, err); err != nil {
 			return doc, sealedlog.Sealer{}, false, err
@@ -74,14 +69,13 @@ func Load(ctx context.Context, bucket *blob.Bucket, key []byte, minimum uint64) 
 	if missing && minimum != 0 {
 		return doc, sealedlog.Sealer{}, false, fmt.Errorf("the Perimeter has no saved state, but generation %d was saved", minimum)
 	}
-	var sealer sealedlog.Sealer
 	if missing {
 		sealer, err = sealedlog.NewSealer(key)
 		doc = Document{Version: StateVersion, Labels: map[string]Label{}}
 	} else {
 		var plain []byte
 		if sealer, plain, err = sealedlog.OpenState(key, raw); err == nil {
-			doc, err = DecodeDocument(plain)
+			doc, err = DecodeDocument(plain, upgrade)
 		}
 	}
 	if err == nil && doc.Generation < minimum {

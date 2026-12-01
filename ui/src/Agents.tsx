@@ -3,6 +3,7 @@ import * as owner from "./owner.js";
 import {
   Copy,
   askConfirm,
+  askText,
   ConnectorIcon,
   Empty,
   DisclosureHeading,
@@ -21,7 +22,7 @@ import {
 } from "./components";
 import { useMonitor } from "./monitor";
 
-export function Agents(props: { expanded?: string }) {
+export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
   // Two kinds of row, nothing else: SANDBOXES are what the Monitor
   // contains and what you configure; TRUSTED DEVICES are your own keys
@@ -37,9 +38,12 @@ export function Agents(props: { expanded?: string }) {
         .map((name) => {
           const connections = owner
             .agentAccess(view, name)
-            .filter((access) => access.level !== "off").length;
+            .filter(
+              (access) =>
+                access.reaches && !owner.isBuiltin(access.connection),
+            ).length;
           const description = owner.isDevice(name)
-            ? view.config.identities![name].routes
+            ? owner.publishesRoutes(view, name)
               ? "Can reach bunkers"
               : "Bunker access off"
             : `${connections} ${connections === 1 ? "connection" : "connections"}`;
@@ -209,7 +213,190 @@ export function Agents(props: { expanded?: string }) {
           );
         }}
       </For>
+      <Show when={names().length || owner.groupNames(m.view()!).length}>
+        <Groups expanded={props.group} />
+      </Show>
     </>
+  );
+}
+function Groups(props: { expanded?: string }) {
+  const m = useMonitor();
+  const summary = (group: string) => {
+    const view = m.view()!,
+      own = owner.holders(view, "groups")[group]?.connections ?? {},
+      members = owner
+        .groupMembers(view, group)
+        .filter((name) => !owner.isDevice(name));
+    return (
+      <>
+        <For
+          each={owner
+            .agentAccess(view, group, undefined, "groups")
+            .filter(
+              (access) =>
+                access.reaches &&
+                Object.hasOwn(own, access.connection) &&
+                !owner.isBuiltin(access.connection),
+            )}
+        >
+          {(access) => <ConnectorIcon preset={access.preset} />}
+        </For>
+        <Show when={members.length}>
+          <span class="collection-description">→ {members.join(", ")}</span>
+        </Show>
+      </>
+    );
+  };
+  const add = async () => {
+    const name = (
+      await askText({
+        title: "New group",
+        description: "Bunkers you add to a group share the access you give it.",
+        confirmLabel: "Create group",
+        value: "",
+        validate: (name) => {
+          try {
+            owner.edits.addGroup(m.view()!, name.trim());
+          } catch (cause) {
+            return (cause as Error).message;
+          }
+        },
+      })
+    )?.trim();
+    if (name)
+      await m.edit(owner.edits.addGroup(m.view()!, name), href("group", name));
+  };
+  return (
+    <div class="resource-list collection-list group-list">
+      <div class="resource-heading">
+        <h2>
+          Groups <span class="count">{owner.groupNames(m.view()!).length}</span>
+        </h2>
+        <button class="button" disabled={m.busy()} onClick={() => void add()}>
+          <Icon name="plus" />
+          New group
+        </button>
+      </div>
+      <For
+        each={owner.groupNames(m.view()!)}
+        fallback={
+          <Empty title="No groups yet" icon="tag">
+            Groups let you manage sets of permissions at a time.
+          </Empty>
+        }
+      >
+        {(group) => (
+          <div class="menu-row">
+            <ResourceDisclosure
+              class="agent-item"
+              open={props.expanded === group}
+              summary={
+                <>
+                  <Icon name="tag" />
+                  <strong class="collection-name" title={group}>
+                    {group}
+                  </strong>
+                  <span class="collection-description">{summary(group)}</span>
+                  <span class="resource-meta" />
+                  <span class="collection-chevron">
+                    <Icon name="arrow" />
+                  </span>
+                </>
+              }
+            >
+              {() => (
+                <div class="agent-inline">
+                  <AgentAccess name={group} holder="groups" />
+                  <GroupMembers group={group} />
+                </div>
+              )}
+            </ResourceDisclosure>
+            <GroupMenu group={group} />
+          </div>
+        )}
+      </For>
+    </div>
+  );
+}
+function GroupMembers(props: { group: string }) {
+  const m = useMonitor();
+  return (
+    <div class="agent-settings">
+      <section>
+        <div class="setting-row">
+          <span>
+            Members
+            <small>
+              Bunkers here get the group's access wherever their own is not set.
+            </small>
+          </span>
+        </div>
+        <For
+          each={owner.sandboxNames(m.view()!)}
+          fallback={
+            <p class="muted">Enroll a bunker to add it to this group.</p>
+          }
+        >
+          {(name) => {
+            const id = createUniqueId();
+            return (
+              <div class="setting-row agent-connectivity">
+                <label for={id}>{name}</label>
+                <input
+                  id={id}
+                  type="checkbox"
+                  role="switch"
+                  checked={owner
+                    .groupMembers(m.view()!, props.group)
+                    .includes(name)}
+                  onChange={(e) =>
+                    void m.edit(
+                      owner.edits.setGroup(
+                        m.view()!,
+                        name,
+                        props.group,
+                        e.currentTarget.checked,
+                      ),
+                    )
+                  }
+                />
+              </div>
+            );
+          }}
+        </For>
+      </section>
+    </div>
+  );
+}
+function GroupMenu(props: { group: string }) {
+  const m = useMonitor();
+  return (
+    <RowMenu name={props.group}>
+      <RenameItem
+        name={props.group}
+        description="Bunkers in it keep its access. A certificate that names the old group no longer joins it."
+        changes={(to) => owner.edits.renameGroup(m.view()!, props.group, to)}
+        href={(to) => href("group", to)}
+      />
+      <button
+        class="danger"
+        disabled={m.busy()}
+        onClick={async () => {
+          if (
+            (await askConfirm({
+              title: `Remove ${props.group}?`,
+              description: "Bunkers in it lose the access it gives them.",
+              confirmLabel: "Remove group",
+              destructive: true,
+            })) &&
+            (await m.edit(owner.edits.removeGroup(m.view()!, props.group)))
+          )
+            location.hash = "#agents";
+        }}
+      >
+        Remove group
+      </button>
+    </RowMenu>
   );
 }
 function AgentMenu(props: { name: string }) {
@@ -358,18 +545,30 @@ function AccessSelect<T extends string>(props: {
   options: { [K in T]?: string };
   kind: "level" | "mode";
   disabled?: T[];
-  onChange: (value: T) => void;
+  title?: string;
+  onChange: (value: T) => Promise<boolean> | void;
 }) {
+  // The server resolves the shown value, so the choice is held until its edit returns.
+  const [chosen, setChosen] = createSignal<T>();
+  let latest = 0;
+  const value = () => chosen() ?? props.value;
   return (
     <select
       class={`access-select ${props.kind}`}
-      data-value={props.value ?? "mixed"}
+      data-value={value() ?? "mixed"}
       aria-label={props.label}
-      value={props.value ?? ""}
+      title={props.title}
+      value={value() ?? ""}
       onClick={(event) => event.stopPropagation()}
-      onChange={(event) => props.onChange(event.currentTarget.value as T)}
+      onChange={async (event) => {
+        const choice = event.currentTarget.value as T,
+          change = ++latest;
+        setChosen(() => choice);
+        await props.onChange(choice);
+        if (change === latest) setChosen(undefined);
+      }}
     >
-      <Show when={props.value === null}>
+      <Show when={value() === null}>
         <option value="" disabled>
           Mixed
         </option>
@@ -385,30 +584,54 @@ function AccessSelect<T extends string>(props: {
     </select>
   );
 }
-// Rows show action settings only; effects such as Payments apply separately.
+function ResetAccess(props: { label: string; onReset: () => unknown }) {
+  return (
+    <button
+      type="button"
+      class="icon-button access-reset"
+      aria-label={`Reset ${props.label}`}
+      title="Reset"
+      onClick={(event) => {
+        // Inside a group's summary, the click would also open or close it.
+        event.preventDefault();
+        props.onReset();
+      }}
+    >
+      <Icon name="reset" />
+    </button>
+  );
+}
 function Actions(props: {
   name: string;
+  holder?: owner.Holder;
   connection: string;
+  own?: owner.Access;
   nodes: owner.AccessNode[];
 }) {
   const m = useMonitor();
-  const leaves = (node: owner.AccessNode): owner.Mode[] =>
-    node.children.length ? node.children.flatMap(leaves) : [node.mode];
-  const display = (node: owner.AccessNode): owner.Mode | null => {
-    const values = new Set(leaves(node));
-    return values.size === 1 ? [...values][0] : null;
-  };
+  const modes = (node: owner.AccessNode): owner.Mode[] => [
+    node.mode,
+    ...node.children.flatMap(modes),
+  ];
+  const display = (node: owner.AccessNode): owner.Mode | null =>
+    new Set(modes(node)).size === 1 ? node.mode : null;
+  const builtin = () => owner.isBuiltin(props.connection);
   const descendants = (node: owner.AccessNode): string[] => [
     node.key,
     ...node.children.flatMap(descendants),
   ];
-  const set = (node: owner.AccessNode, value: owner.Mode) => {
+  const set = (node: owner.AccessNode, value: owner.Mode | null) => {
     const actions: Record<string, owner.Mode | null> = Object.fromEntries(
       descendants(node).map((k) => [k, null]),
     );
     actions[node.key] = value;
-    void m.edit(
-      owner.edits.setAccess(props.name, props.connection, { actions }),
+    return m.edit(
+      owner.edits.setAccess(
+        props.name,
+        props.connection,
+        { actions },
+        props.holder,
+      ),
     );
   };
   // A chain of single children is one row, set at its deepest action.
@@ -444,15 +667,27 @@ function Actions(props: {
                   *
                 </span>
               </Show>
+              <Show when={builtin() && node().effects.includes("admin")}>
+                <small class="access-warning">
+                  Grants control of the Perimeter
+                </small>
+              </Show>
             </span>
             <span class="access-action-leader" aria-hidden="true" />
+            <Show when={props.own?.actions?.[node().key]}>
+              <ResetAccess
+                label={node().title}
+                onReset={() => set(node(), null)}
+              />
+            </Show>
             <AccessSelect
               kind="mode"
               label={`${node().title} permission`}
               value={value()}
+              title={owner.provenance(node(), props.holder)}
               options={owner.MODES}
               onChange={(mode) => {
-                if (value() !== mode) set(node(), mode);
+                if (value() !== mode) return set(node(), mode);
               }}
             />
           </>
@@ -461,7 +696,9 @@ function Actions(props: {
           <div class="access-children">
             <Actions
               name={props.name}
+              holder={props.holder}
               connection={props.connection}
+              own={props.own}
               nodes={node().children}
             />
           </div>
@@ -489,6 +726,7 @@ function Actions(props: {
 const ACTION_SEARCH_THRESHOLD = 20;
 export function AgentConnectionAccess(props: {
   name: string;
+  holder?: owner.Holder;
   connection: string;
   title?: string;
   // Starts with actions listed unless the bunker has no access, for short lists of rows.
@@ -496,11 +734,16 @@ export function AgentConnectionAccess(props: {
 }) {
   const m = useMonitor();
   const entry = createMemo(
-    () => owner.agentAccess(m.view()!, props.name, props.connection)[0],
+    () =>
+      owner.agentAccess(
+        m.view()!,
+        props.name,
+        props.connection,
+        props.holder,
+      )[0],
   );
   const [expanded, setExpanded] = createSignal(
-    !!props.defaultOpen &&
-      (entry().level !== "off" || entry().overrides > 0),
+    !!props.defaultOpen && (entry().reaches || entry().overrides > 0),
   );
   const singleAction = () => {
     const nodes = entry().actions;
@@ -512,7 +755,10 @@ export function AgentConnectionAccess(props: {
       0,
     );
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
-  const expandable = () => !singleAction() || rules().length > 0;
+  const effectRows = () =>
+    !owner.isBuiltin(props.connection) && entry().effects.length > 0;
+  const expandable = () =>
+    !singleAction() || rules().length > 0 || effectRows();
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
@@ -526,13 +772,22 @@ export function AgentConnectionAccess(props: {
   });
   const rules = createMemo(() =>
     Object.entries(
-      m.view()!.config.identities?.[props.name]?.rules ?? {},
+      owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
     ).filter(([, rule]) => rule.connection === props.connection),
   );
+  const setEffect = (key: string, mode: owner.Mode | null) =>
+    m.edit(
+      owner.edits.setAccess(
+        props.name,
+        props.connection,
+        { effects: { [key]: mode } },
+        props.holder,
+      ),
+    );
   const title = () => (
     <>
       <Show
-        when={props.title}
+        when={props.connection === owner.BUNKERS}
         fallback={<ConnectorIcon preset={entry().preset} />}
       >
         <Icon name="agents" />
@@ -565,7 +820,7 @@ export function AgentConnectionAccess(props: {
       <div class="row">
         <button
           class="access-toggle"
-          classList={{ off: entry().level === "off" }}
+          classList={{ off: !entry().reaches }}
           type="button"
           aria-label={`Actions for ${props.title ?? props.connection}`}
           aria-expanded={open()}
@@ -575,28 +830,42 @@ export function AgentConnectionAccess(props: {
         >
           {title()}
         </button>
-        <AccessSelect
-          kind="level"
-          label={`Access for ${props.title ?? props.connection}`}
-          value={entry().level}
-          options={Object.fromEntries(entry().levels)}
-          disabled={entry().preset === owner.BUNKERS ? ["allow"] : []}
-          onChange={(value) => {
-            const own =
-              m.view()!.config.identities?.[props.name]?.connections?.[
-                props.connection
-              ]?.level;
-            if (own !== value)
-              void m.edit(
-                owner.edits.setLevel(
-                  m.view()!,
-                  props.name,
-                  props.connection,
-                  value,
-                ),
-              );
-          }}
-        />
+        <Show when={!owner.isBuiltin(props.connection)}>
+          <Show when={entry().own?.level}>
+            <ResetAccess
+              label={`access for ${props.title ?? props.connection}`}
+              onReset={() =>
+                m.edit(
+                  owner.edits.setAccess(
+                    props.name,
+                    props.connection,
+                    { level: null },
+                    props.holder,
+                  ),
+                )
+              }
+            />
+          </Show>
+          <AccessSelect<owner.Level>
+            kind="level"
+            label={`Access for ${props.title ?? props.connection}`}
+            value={entry().level}
+            options={Object.fromEntries(entry().levels)}
+            disabled={entry().preset === owner.BUNKERS ? ["allow"] : []}
+            onChange={(value) => {
+              if (entry().own?.level !== value)
+                return m.edit(
+                  owner.edits.setLevel(
+                    m.view()!,
+                    props.name,
+                    props.connection,
+                    value,
+                    props.holder,
+                  ),
+                );
+            }}
+          />
+        </Show>
       </div>
       <div
         id={id}
@@ -607,6 +876,45 @@ export function AgentConnectionAccess(props: {
       >
         <div>
           <Show when={open()}>
+            <Show when={effectRows()}>
+              <div class="access-block">
+                <h4>Effects</h4>
+                <div class="access-actions">
+                  <For each={entry().effects.map((row) => row.key)}>
+                    {(key) => {
+                      const row = () =>
+                        entry().effects.find((r) => r.key === key)!;
+                      return (
+                        <div class="access-action">
+                          <span class="access-action-title">{row().title}</span>
+                          <span
+                            class="access-action-leader"
+                            aria-hidden="true"
+                          />
+                          <Show when={entry().own?.effects?.[key]}>
+                            <ResetAccess
+                              label={`${row().title} effect`}
+                              onReset={() => setEffect(key, null)}
+                            />
+                          </Show>
+                          <AccessSelect
+                            kind="mode"
+                            label={`${row().title} effect`}
+                            value={row().mode}
+                            title={owner.provenance(row(), props.holder)}
+                            options={owner.MODES}
+                            onChange={(mode) => {
+                              if (row().mode !== mode)
+                                return setEffect(key, mode);
+                            }}
+                          />
+                        </div>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            </Show>
             <Show when={!singleAction()}>
               <div class="access-block">
                 <Show when={searchable() || query()}>
@@ -619,7 +927,9 @@ export function AgentConnectionAccess(props: {
                 <div class="access-actions">
                   <Actions
                     name={props.name}
+                    holder={props.holder}
                     connection={props.connection}
+                    own={entry().own}
                     nodes={shown()}
                   />
                   <Show when={query() && !shown().length}>
@@ -637,7 +947,7 @@ export function AgentConnectionAccess(props: {
                 <For each={rules()}>
                   {([id, rule]) => (
                     <a class="access-rule" href="#connections/rules">
-                      <RuleText rule={rule} />
+                      <RuleText rule={rule} agent={props.name} id={id} />
                       <RemoveRule agent={props.name} id={id} />
                       <Icon name="arrow" />
                     </a>
@@ -652,7 +962,7 @@ export function AgentConnectionAccess(props: {
   );
 }
 // Named for its bunker, so the rows below read as that bunker's settings.
-function AgentAccess(props: { name: string }) {
+function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
   return (
     <section
@@ -661,12 +971,17 @@ function AgentAccess(props: { name: string }) {
     >
       <SectionHeading
         title="Connection access"
-        description={`What ${props.name} can reach through the Perimeter, and what asks you first.`}
+        description={
+          props.holder === "groups"
+            ? `What bunkers in ${props.name} can reach wherever their own access is not set.`
+            : `What ${props.name} can reach through the Perimeter, and what asks you first.`
+        }
       />
       <div class="agent-access">
         <Show when={owner.sandboxNames(m.view()!).length > 1}>
           <AgentConnectionAccess
             name={props.name}
+            holder={props.holder}
             connection={owner.BUNKERS}
             title={m.view()!.presets[owner.BUNKERS].title}
           />
@@ -675,16 +990,32 @@ function AgentAccess(props: { name: string }) {
           each={Object.keys(m.view()!.config.connections ?? {}).filter(
             (connection) => connection !== owner.BUNKERS,
           )}
-          fallback={
-            <p>
-              No connections yet. <a href="#connections/catalog">Add a connection</a>
-            </p>
-          }
         >
           {(connection) => (
-            <AgentConnectionAccess name={props.name} connection={connection} />
+            <AgentConnectionAccess
+              name={props.name}
+              holder={props.holder}
+              connection={connection}
+              title={
+                owner.isBuiltin(connection)
+                  ? owner.presetOf(m.view()!, connection).title
+                  : undefined
+              }
+            />
           )}
         </For>
+        <Show
+          when={
+            !owner
+              .serviceNames(m.view()!)
+              .some((connection) => connection !== owner.BUNKERS)
+          }
+        >
+          <p>
+            No connections yet.{" "}
+            <a href="#connections/catalog">Add a connection</a>
+          </p>
+        </Show>
       </div>
     </section>
   );
@@ -700,10 +1031,14 @@ function SandboxAccess(props: { name: string }) {
         type="checkbox"
         role="switch"
         aria-describedby={`${id}-description`}
-        checked={m.view()!.config.identities?.[props.name]?.routes}
+        checked={owner.publishesRoutes(m.view()!, props.name)}
         onChange={(e) =>
           void m.edit(
-            owner.edits.setRoutes(props.name, e.currentTarget.checked),
+            owner.edits.setRoutes(
+              m.view()!,
+              props.name,
+              e.currentTarget.checked,
+            ),
           )
         }
       />
@@ -713,12 +1048,58 @@ function SandboxAccess(props: { name: string }) {
     </div>
   );
 }
+function IdentityPolicy(props: { name: string }) {
+  const m = useMonitor();
+  const identity = () => m.view()!.config.identities?.[props.name];
+  const binding = () =>
+    identity()?.certificate ? `certificate key ID ${props.name}` : undefined;
+  const groups = () =>
+    (identity()?.groups ?? []).filter((group) =>
+      owner.groupNames(m.view()!).includes(group),
+    );
+  return (
+    <>
+      <Show when={binding()}>
+        {(text) => (
+          <div class="setting-row">
+            <span>
+              Signs in with
+              <small>Certificates from the identity CA with this key ID sign in as it.</small>
+            </span>
+            <span class="key-pill">
+              <code>{text()}</code>
+            </span>
+          </div>
+        )}
+      </Show>
+      <Show when={groups().length}>
+        <div class="setting-row">
+          <span>
+            Groups
+            <small>Gets each group's access wherever its own is not set.</small>
+          </span>
+          <span class="agent-advanced-actions">
+            <For each={groups()}>
+              {(group) => (
+                <a class="key-pill" href={href("group", group)}>
+                  <Icon name="tag" />
+                  {group}
+                </a>
+              )}
+            </For>
+          </span>
+        </div>
+      </Show>
+    </>
+  );
+}
 function AgentSettings(props: { name: string }) {
   if (owner.isDevice(props.name))
     return (
       <div class="agent-settings">
         <section>
           <SandboxAccess name={props.name} />
+          <IdentityPolicy name={props.name} />
         </section>
       </div>
     );
@@ -741,6 +1122,7 @@ function AgentSettings(props: { name: string }) {
             <Copy icon text={address()} label="Copy address" />
           </span>
         </div>
+        <IdentityPolicy name={props.name} />
       </section>
       <Show when={identity()}>
         <ResourceDisclosure
@@ -784,7 +1166,9 @@ function AgentSettings(props: { name: string }) {
                 <div class="setting-row">
                   <span>
                     Copy bunker profile
-                    <small>Takes its connection access, actions and rules.</small>
+                    <small>
+                      Takes its connection access, actions, rules and groups.
+                    </small>
                   </span>
                   <span class="agent-advanced-actions">
                     <select

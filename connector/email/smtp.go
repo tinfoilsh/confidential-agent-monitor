@@ -40,7 +40,7 @@ func (r *SMTP) Handler(dial func(ctx context.Context, network, address string) (
 		server.Domain, server.AllowInsecureAuth = domain, true
 		server.MaxMessageBytes, server.TLSConfig = maxMessageBytes, tlsConfig(ctx, target.Host)
 		defer server.Shutdown(context.Background())
-		server.Serve(netx.Listen(ctx, s))
+		server.Serve(netx.ConnListener(ctx, s))
 	}
 }
 

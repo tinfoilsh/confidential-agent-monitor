@@ -50,7 +50,7 @@
         "action": "inference.generate",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -80,7 +80,7 @@
         "action": "inference.generate",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -110,7 +110,7 @@
         "action": "inference.generate",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -168,7 +168,7 @@
         "action": "inference.generate",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -245,7 +245,7 @@
         "action": "inference.embeddings",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -272,7 +272,7 @@
         "action": "inference.decisions",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -299,7 +299,7 @@
         "action": "inference.audio",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -327,7 +327,7 @@
         "action": "inference.audio",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",
@@ -341,7 +341,7 @@
         "action": "inference.documents",
         "effects": [
           "generate",
-          "pay",
+          "pay.metered",
           "send"
         ],
         "method": "POST",

@@ -7,13 +7,13 @@ import (
 
 type Event string
 
-type event struct {
+type envelope struct {
 	Observation
 	Invalid string `json:"invalid,omitempty"`
 }
 
 func Capture(o Observation, invalid error) Event {
-	in := event{Observation: o}
+	in := envelope{Observation: o}
 	if invalid != nil {
 		in.Invalid = invalid.Error()
 	}
@@ -25,7 +25,7 @@ func Capture(o Observation, invalid error) Event {
 }
 
 func (e Event) Decode() (Observation, error) {
-	var in event
+	var in envelope
 	if err := DecodeNumbers([]byte(e), &in); err != nil {
 		return Observation{}, err
 	}

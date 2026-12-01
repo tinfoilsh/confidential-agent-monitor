@@ -23,23 +23,18 @@ const (
 
 var ErrUnavailable = errors.New("unavailable")
 
-type Session = func(*ssh.ServerConn, <-chan ssh.NewChannel, <-chan *ssh.Request)
+type Handler = func(*ssh.ServerConn, <-chan ssh.NewChannel, <-chan *ssh.Request)
 
-type Authenticate = func(conn ssh.ConnMetadata, key ssh.PublicKey) (session Session, proved func() error, err error)
+type HandlerForKey = func(conn ssh.ConnMetadata, key ssh.PublicKey) (Handler, error)
 
 type Limits struct {
 	MaxAuthTries, MaxHandshakes int
 	HandshakeTimeout            time.Duration
 }
 
-type authenticatedKey struct{}
+type handlerKey struct{}
 
-type authenticated struct {
-	session Session
-	proved  func() error
-}
-
-func Serve(ln net.Listener, hostKey func() ssh.Signer, limits Limits, authenticate Authenticate, failed func(error)) {
+func Serve(ln net.Listener, hostKey func() ssh.Signer, limits Limits, handlerForKey HandlerForKey, failed func(error)) {
 	handshakes := make(chan struct{}, limits.MaxHandshakes)
 	for {
 		nc, err := ln.Accept()
@@ -63,20 +58,14 @@ func Serve(ln net.Listener, hostKey func() ssh.Signer, limits Limits, authentica
 		config := &ssh.ServerConfig{
 			MaxAuthTries: limits.MaxAuthTries,
 			PublicKeyCallback: func(conn ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
-				session, proved, err := authenticate(conn, key)
+				handler, err := handlerForKey(conn, key)
 				if err != nil {
 					return nil, err
 				}
-				if session == nil {
+				if handler == nil {
 					return nil, errors.New("key refused")
 				}
-				return &ssh.Permissions{ExtraData: map[any]any{authenticatedKey{}: authenticated{session, proved}}}, nil
-			},
-			VerifiedPublicKeyCallback: func(_ ssh.ConnMetadata, _ ssh.PublicKey, p *ssh.Permissions, _ string) (*ssh.Permissions, error) {
-				if a := p.ExtraData[authenticatedKey{}].(authenticated); a.proved != nil {
-					return p, a.proved()
-				}
-				return p, nil
+				return &ssh.Permissions{ExtraData: map[any]any{handlerKey{}: handler}}, nil
 			},
 		}
 		config.AddHostKey(host)
@@ -90,7 +79,7 @@ func Serve(ln net.Listener, hostKey func() ssh.Signer, limits Limits, authentica
 			}
 			nc.SetDeadline(time.Time{})
 			defer conn.Close()
-			conn.Permissions.ExtraData[authenticatedKey{}].(authenticated).session(conn, chans, reqs)
+			conn.Permissions.ExtraData[handlerKey{}].(Handler)(conn, chans, reqs)
 		}()
 	}
 }
@@ -119,7 +108,7 @@ func ServeDirect(chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request, open net
 				}
 				conn := NewConn(ch, reqs)
 				go func() {
-					<-conn.Closed()
+					<-conn.Done()
 					cancel()
 				}()
 				return conn, nil
@@ -145,7 +134,7 @@ func AnswerKeepalives(requests <-chan *ssh.Request) {
 type TCPIP struct {
 	Host       string
 	Port       uint32
-	Origin     string
+	OriginHost string
 	OriginPort uint32
 }
 
@@ -163,7 +152,7 @@ func NewConn(ch ssh.Channel, requests <-chan *ssh.Request) Conn {
 	return Conn{Channel: ch, reader: r, closed: closed}
 }
 
-func (c Conn) Closed() <-chan struct{} { return c.closed }
+func (c Conn) Done() <-chan struct{} { return c.closed }
 
 func (c Conn) Read(p []byte) (int, error) {
 	if c.reader != nil {

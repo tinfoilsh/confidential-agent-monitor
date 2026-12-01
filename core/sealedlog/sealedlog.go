@@ -122,7 +122,7 @@ func (l *Log) Page(ctx context.Context, before string, visit func(segment string
 			if before != l.prefix && key >= before {
 				continue
 			}
-			lines, err := l.read(ctx, key)
+			lines, err := l.readObject(ctx, key)
 			if err != nil {
 				return "", err
 			}
@@ -138,10 +138,10 @@ func (l *Log) Page(ctx context.Context, before string, visit func(segment string
 }
 
 func (l *Log) Read(ctx context.Context, segment string) ([][]byte, error) {
-	return l.read(ctx, l.prefix+segment)
+	return l.readObject(ctx, l.prefix+segment)
 }
 
-func (l *Log) read(ctx context.Context, key string) ([][]byte, error) {
+func (l *Log) readObject(ctx context.Context, key string) ([][]byte, error) {
 	raw, err := l.storage.Read(ctx, key)
 	if err == nil {
 		raw, err = l.open(key, raw)

@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	MinKeyBytes = 16
-	MaxKeyBytes = 4096
-	KeyBytes    = 32
+	MinSecretBytes = 16
+	MaxSecretBytes = 4096
+	KeyBytes       = 32
 
 	saltBytes    = 32
 	sealOverhead = 12 + 16
@@ -23,8 +23,8 @@ const (
 )
 
 var (
-	ErrKey     = errors.New("invalid secret")
-	stateMagic = []byte("TINFOIL-MONITOR-STATE\x00\x01")
+	ErrInvalidSecret = errors.New("invalid secret")
+	stateMagic       = []byte("TINFOIL-MONITOR-STATE\x00\x01")
 )
 
 type Sealer struct {
@@ -35,38 +35,38 @@ type Sealer struct {
 // A secret of KeyBytes is the key; any other is stretched with a salt that SealState writes ahead of the state.
 func NewSealer(secret []byte) (Sealer, error) {
 	if len(secret) == KeyBytes {
-		return sealer(secret, nil)
+		return deriveSealer(secret, nil)
 	}
 	header := make([]byte, len(stateMagic)+saltBytes)
 	copy(header, stateMagic)
 	if _, err := rand.Read(header[len(stateMagic):]); err != nil {
 		return Sealer{}, err
 	}
-	return sealer(secret, header)
+	return deriveSealer(secret, header)
 }
 
 func OpenState(secret, raw []byte) (Sealer, []byte, error) {
 	var header []byte
 	if bytes.HasPrefix(raw, stateMagic) {
 		if len(raw) < len(stateMagic)+saltBytes+sealOverhead {
-			return Sealer{}, nil, ErrKey
+			return Sealer{}, nil, ErrInvalidSecret
 		}
 		header = bytes.Clone(raw[:len(stateMagic)+saltBytes])
 	}
-	s, err := sealer(secret, header)
+	s, err := deriveSealer(secret, header)
 	if err != nil {
 		return s, nil, err
 	}
 	plain, err := s.aead.Open(nil, nil, raw[len(s.header):], s.header)
 	if err != nil {
-		return Sealer{}, nil, ErrKey
+		return Sealer{}, nil, ErrInvalidSecret
 	}
 	return s, plain, nil
 }
 
-func sealer(secret, header []byte) (Sealer, error) {
-	if len(secret) < MinKeyBytes || len(secret) > MaxKeyBytes {
-		return Sealer{}, ErrKey
+func deriveSealer(secret, header []byte) (Sealer, error) {
+	if len(secret) < MinSecretBytes || len(secret) > MaxSecretBytes {
+		return Sealer{}, ErrInvalidSecret
 	}
 	var key []byte
 	if header != nil {
@@ -74,7 +74,7 @@ func sealer(secret, header []byte) (Sealer, error) {
 	} else if len(secret) == KeyBytes {
 		key = bytes.Clone(secret)
 	} else {
-		return Sealer{}, ErrKey
+		return Sealer{}, ErrInvalidSecret
 	}
 	block, err := aes.NewCipher(key)
 	clear(key)

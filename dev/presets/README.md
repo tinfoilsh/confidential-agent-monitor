@@ -192,7 +192,7 @@ OpenRouter's API preset (`open_router`) comes from its official
 `check open_router` using the workflow above. The separate `openrouter` preset
 is its MCP connection.
 
-OpenRouter normalization records paid inference's generate/pay/send effects,
+OpenRouter normalization records paid inference's generate/pay.metered/send effects,
 distinguishes saving presets from running inference, and classifies credential,
 access, routing, and budget changes as administration. Intern runs additionally
 execute tools; provisioning remains a payment even when paid inference is

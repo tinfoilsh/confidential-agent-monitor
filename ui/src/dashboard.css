@@ -838,6 +838,21 @@ html [data-sonner-toaster] {
   border-top: 1px solid var(--line);
   color: var(--muted);
 }
+.group-list summary > .collection-description {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+}
+.group-list summary > .collection-description > .connector-icon {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--subtle);
+}
 #toolbar > select {
   width: auto;
   max-width: 220px;
@@ -1281,7 +1296,8 @@ html [data-sonner-toaster] {
   top: 10px;
   right: calc(var(--card-inset) + 24px);
 }
-.row-menu > .icon-button {
+.row-menu > .icon-button,
+.access-reset {
   width: 28px;
   height: 28px;
   border-color: transparent;
@@ -1289,9 +1305,19 @@ html [data-sonner-toaster] {
   box-shadow: none;
   color: var(--muted);
 }
-.row-menu > .icon-button:hover:not(:disabled) {
+.row-menu > .icon-button:hover:not(:disabled),
+.access-reset:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text);
+}
+.icon-button.access-reset {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+}
+.access-reset > .icon {
+  width: 12px;
+  height: 12px;
 }
 .popover-menu {
   inset: auto;
@@ -2063,10 +2089,14 @@ details[open] > summary > .collection-chevron {
   corner-shape: round;
   background: var(--dim);
 }
-.request-state:is([data-state="approved"], [data-state="allowed"])::before {
+.request-state[data-state="allowed"]::before {
   background: var(--ok);
 }
-.request-state:is([data-state="denied"], [data-state="refused"])::before {
+.request-state:is(
+    [data-state="denied"],
+    [data-state="refused"],
+    [data-state="revoked"]
+  )::before {
   background: var(--bad);
 }
 .request-state[data-state="pending"]::before {
@@ -2315,6 +2345,10 @@ button.access-toggle:hover:not(:disabled) {
 .access-modified {
   color: #f59e0b;
   font-weight: 600;
+}
+.access-warning {
+  display: block;
+  color: var(--bad);
 }
 .access-action-group[open] > summary .access-group-title > .icon {
   transform: rotate(90deg);
@@ -3592,4 +3626,11 @@ td {
 }
 .key-pill .icon-button {
   padding: 2px;
+}
+a.key-pill {
+  padding-right: 10px;
+  color: var(--text);
+}
+a.key-pill:hover {
+  color: var(--link);
 }

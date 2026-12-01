@@ -22,6 +22,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/flynn/noise"
 	"github.com/rs/cors"
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/sandbox"
 	"github.com/tinfoilsh/confidential-agent-monitor/core"
@@ -37,35 +38,35 @@ import (
 const (
 	readHeaderTimeout = 30 * time.Second
 	preflightMaxAge   = 600
-	ownerHost         = "owner" + connections.Domain
+	ownerHost         = "owner" + connections.DomainSuffix
 
-	bearerMode = "bearer"
-	sshMode    = "ssh"
+	authBearer = "bearer"
+	authSSH    = "ssh"
 
-	rpcMode   = "rpc"
-	relayMode = "relay"
+	openRPC   = "rpc"
+	openRelay = "relay"
 
 	sshChannel           = "tinfoil-owner-http-v1"
 	sshGenerationRequest = "tinfoil-owner-generation-v1"
 	sessionHeader        = "X-Tinfoil-Session"
 	generationAckTimeout = 10 * time.Second
 
-	ownerProtocol   = "monitor-owner-v1"
-	ownerRPCSession = "owner-rpc"
-	sessionContext  = "tinfoil owner session v1\x00"
-	sessionTimeout  = 10 * time.Second
-	maxCalls        = 4
+	ownerProtocol          = "monitor-owner-v1"
+	ownerRPCSession        = "owner-rpc"
+	sessionSignaturePrefix = "tinfoil owner session v1\x00"
+	sessionTimeout         = 10 * time.Second
+	maxCalls               = 4
 )
 
 var (
 	sshLimits          = sshtransport.Limits{MaxAuthTries: 3, MaxHandshakes: 64, HandshakeTimeout: 10 * time.Second}
-	errMalformed       = errors.New("malformed")
 	errStaleGeneration = errors.New("Perimeter state is older than the saved generation")
 )
 
 type owner struct {
-	publicKey  ed25519.PublicKey
-	sessionKey noise.DHKey
+	publicKey   ed25519.PublicKey
+	fingerprint string
+	sessionKey  noise.DHKey
 }
 
 func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener, o *owner, ui http.Handler) error {
@@ -76,9 +77,9 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 		return errors.New("an owner requires a host key")
 	}
 
-	api, mode := s.adminAPI(), bearerMode
+	api, mode := s.adminAPI(true), authBearer
 	if o != nil {
-		mode = sshMode
+		mode = authSSH
 	}
 	if ui != nil {
 		app := http.NewServeMux()
@@ -99,14 +100,14 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 		handler.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 			if key, err := base64.StdEncoding.Strict().DecodeString(token); ok && err == nil && s.acceptsStorageKey(key) {
-				r = r.WithContext(withCaller(r.Context(), caller{Name: ownerName, Owner: true, StorageKey: key}))
+				r = r.WithContext(withCaller(r.Context(), caller{Name: config.OwnerName, StorageKey: key}))
 			}
 			api.ServeHTTP(w, r)
 		})
 	} else {
 		handler.HandleFunc("GET /owner/ws", func(w http.ResponseWriter, r *http.Request) {
 			c, hello, err := noisetransport.Accept(w, r, noisetransport.Config{Key: o.sessionKey, Prologue: ownerProtocol, Timeout: sessionTimeout,
-				Accept: &websocket.AcceptOptions{InsecureSkipVerify: true}}, noisetransport.Signed(o.publicKey, sessionContext))
+				AcceptOptions: &websocket.AcceptOptions{InsecureSkipVerify: true}}, noisetransport.Signed(o.publicKey, sessionSignaturePrefix))
 			if err != nil {
 				return
 			}
@@ -116,21 +117,14 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			}
 			err = json.Unmarshal(hello, &open)
 			switch {
-			case err == nil && open.Open == rpcMode:
+			case err == nil && open.Open == openRPC:
 				c.ServeRPC(r.Context(), maxCallBytes, maxCalls, s.ownerRPC(api))
-			case err == nil && open.Open == relayMode:
+			case err == nil && open.Open == openRelay:
 				sandbox.RelayOwner(r.Context(), s.relays, c.Conn, open.InstanceID)
 			default:
-				c.Conn.Close(websocket.StatusPolicyViolation, errMalformed.Error())
+				c.Conn.Close(websocket.StatusPolicyViolation, noisetransport.ErrMalformed.Error())
 			}
 		})
-	}
-
-	ownerSSH := func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
-		go ssh.DiscardRequests(reqs)
-		for nc := range chans {
-			go s.serveOwnerChannel(nc, api)
-		}
 	}
 
 	server := &http.Server{Handler: allowOrigins(ownerOrigins, handler), ReadHeaderTimeout: readHeaderTimeout}
@@ -143,7 +137,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	context.AfterFunc(serving, func() {
 		sshListener.Close()
 	})
-	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.authenticate(o, ownerSSH), func(err error) { log.Printf("ssh: %v", err) })
+	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.handlerForKey(o, api), func(err error) { log.Printf("ssh: %v", err) })
 	stop(errors.New("the SSH listener closed"))
 	if ctx.Err() != nil {
 		return nil
@@ -151,47 +145,92 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	return context.Cause(serving)
 }
 
-func (s *state) authenticate(o *owner, ownerSSH sshtransport.Session) sshtransport.Authenticate {
-	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Session, func() error, error) {
-		if o != nil {
-			if raw, ok := key.(ssh.CryptoPublicKey); ok {
-				if public, ok := raw.CryptoPublicKey().(ed25519.PublicKey); ok && o.publicKey.Equal(public) {
-					return ownerSSH, nil, nil
-				}
-			}
+func (s *state) handlerForKey(o *owner, api http.Handler) sshtransport.HandlerForKey {
+	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
+		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
+			return s.ownerTunnel(api), nil
 		}
-		if session, err := s.routes.Publisher(conn.User(), key, func(fingerprint string) (bool, error) {
+		if publisher, err := s.routes.PublisherTunnel(conn.User(), key, func(fingerprint string) (bool, error) {
 			if _, unlocked := s.generation(); !unlocked {
 				return false, errLocked
 			}
 			_, trusted := s.identities.Lookup(fingerprint)
 			return trusted, nil
-		}); session != nil || err != nil {
-			return session, nil, err
+		}); publisher != nil || err != nil {
+			return publisher, err
 		}
 		if cert, ok := key.(*ssh.Certificate); ok && identityCA != nil {
-			p, err := certificates.SSHUser(identityCA, cert)
-			if err != nil {
-				return nil, nil, err
-			}
-			fingerprint := ssh.FingerprintSHA256(cert.Key)
-			return s.agentSession(fingerprint), func() error {
-				end, err := s.identities.Register(fingerprint, p, false)
-				if err == nil {
-					time.AfterFunc(time.Until(time.Unix(int64(cert.ValidBefore), 0)), end)
-				}
-				return err
-			}, nil
+			return s.certificateTunnel(cert)
 		}
 		fingerprint := ssh.FingerprintSHA256(key)
-		if st := s.settings.Load(); st == nil || st.Principals[fingerprint] == "" {
-			return nil, nil, errNoAccess
+		if st := s.settings.Load(); st == nil || st.NameByFingerprint[fingerprint] == "" {
+			return nil, errNoAccess
 		}
-		return s.agentSession(fingerprint), nil, nil
+		return s.agentTunnel(fingerprint), nil
 	}
 }
 
-func (s *state) agentSession(fingerprint string) sshtransport.Session {
+func (s *state) certificateTunnel(cert *ssh.Certificate) (sshtransport.Handler, error) {
+	p, err := certificates.SSHUser(identityCA, cert)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := s.bindCertificate(p); err != nil {
+		return nil, err
+	}
+	return func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+		if s.registerCertificate(p, time.Unix(int64(cert.ValidBefore), 0)) == nil {
+			s.agentTunnel(p.Key)(conn, chans, reqs)
+		}
+	}, nil
+}
+
+var (
+	errKeyIdentity = errors.New("this certificate's key ID names an identity that signs in with a key")
+	errOwnerKeyID  = errors.New("the key ID owner is reserved for the Perimeter's owner")
+)
+
+// A certificate must not act as an identity that signs in with a key, nor as the owner.
+func (s *state) bindCertificate(p facts.Principal) (facts.Principal, error) {
+	st := s.settings.Load()
+	if st == nil {
+		return p, errLocked
+	}
+	if p.Name == config.OwnerName {
+		return p, errOwnerKeyID
+	}
+	groups, ok := st.BindCertificate(p.Name, p.Groups)
+	if !ok {
+		return p, errKeyIdentity
+	}
+	p.Groups, p.Attributes = groups, st.Identities[p.Name].Attributes
+	return p, nil
+}
+
+// Binding and registering under one lock with the settings swap means a session never keeps a binding older settings made.
+func (s *state) registerCertificate(p facts.Principal, expires time.Time) (err error) {
+	s.locked(func(held) {
+		if p, err = s.bindCertificate(p); err != nil {
+			return
+		}
+		var end func()
+		if end, err = s.identities.Register(p.Key, p, false); err == nil {
+			time.AfterFunc(time.Until(expires), end)
+		}
+	})
+	return err
+}
+
+func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
+	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+		go ssh.DiscardRequests(reqs)
+		for nc := range chans {
+			go s.serveOwnerChannel(nc, api)
+		}
+	}
+}
+
+func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		sshtransport.ServeDirect(chans, reqs, func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
 			ctx, cancel, ok := s.identities.Hold(ctx, fingerprint)
@@ -206,10 +245,10 @@ func (s *state) agentSession(fingerprint string) sshtransport.Session {
 
 func (s *state) open(ctx context.Context, fingerprint, network, host string, port uint32, accept func() (net.Conn, error)) error {
 	if network == "tcp" && sandbox.ReservedRoute(host) {
-		if routed, release, ok := s.hold(context.WithoutCancel(ctx), fingerprint, capabilityRoutes); ok {
+		if routed, release, ok := s.holdRoutes(ctx, fingerprint); ok {
 			defer release()
-			if err := netx.Dial(s.routes.DialContext, connections.RelayDrain)(routed, network, host, port, accept); err != nil {
-				return sandbox.ErrDirectUnavailable
+			if err := netx.Proxy(s.routes.DialContext, connections.RelayDrain)(routed, network, host, port, accept); err != nil {
+				return sandbox.ErrRouteUnavailable
 			}
 			return nil
 		}
@@ -236,19 +275,19 @@ func (s *state) open(ctx context.Context, fingerprint, network, host string, por
 }
 
 func selectTarget(target connector.Target, candidates []core.Candidate) (name string, explicit bool, err error) {
-	if named, found := strings.CutSuffix(target.Host, connections.Domain); found {
+	if named, found := strings.CutSuffix(target.Host, connections.DomainSuffix); found {
 		return named, true, nil
 	}
 	name, explicit, err = core.BestClaim(target, candidates)
-	if errors.Is(err, core.ErrAmbiguous) {
-		err = fmt.Errorf("%w as <connection>%s", err, connections.Domain)
+	if errors.Is(err, core.ErrAmbiguousTarget) {
+		err = fmt.Errorf("%w as <connection>%s", err, connections.DomainSuffix)
 	}
 	return name, explicit, err
 }
 
 func (s *state) reaches(_ context.Context, p facts.Principal, connection string) bool {
 	current, known := s.identities.Lookup(p.Key)
-	return known && s.settings.Load().Reaches(current.Name, connection)
+	return known && s.settings.Load().Reaches(current.Name, current.Groups, connection)
 }
 
 func allowOrigins(origins []string, next http.Handler) http.Handler {
@@ -263,12 +302,12 @@ func allowOrigins(origins []string, next http.Handler) http.Handler {
 	}).Handler(next)
 }
 
-func (s *state) stale(minimum uint64) bool {
+func (s *state) generationBehind(minimum uint64) bool {
 	current, unlocked := s.generation()
 	return unlocked && current < minimum
 }
 
-type sshOptions struct {
+type ownerChannelRequest struct {
 	Host       string
 	Token      string
 	Generation uint64
@@ -281,12 +320,12 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 		nc.Reject(ssh.Prohibited, "owner connections only serve the owner UI and API")
 		return
 	}
-	var options sshOptions
+	var options ownerChannelRequest
 	if err := ssh.Unmarshal(nc.ExtraData(), &options); err != nil || !validOptions(options) {
 		nc.Reject(ssh.Prohibited, "invalid owner channel options")
 		return
 	}
-	if s.stale(options.Generation) {
+	if s.generationBehind(options.Generation) {
 		nc.Reject(ssh.Prohibited, errStaleGeneration.Error())
 		return
 	}
@@ -297,7 +336,7 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 	conn := sshtransport.NewConn(ch, reqs)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go func() { <-conn.Closed(); cancel() }()
+	go func() { <-conn.Done(); cancel() }()
 	acknowledge := func() error {
 		current, unlocked := s.generation()
 		if !unlocked {
@@ -311,11 +350,11 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 		}
 		return nil
 	}
-	server := &http.Server{Handler: panel(api, options, acknowledge), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
+	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	netx.ServeConn(ctx, conn, server)
 }
 
-func validOptions(o sshOptions) bool {
+func validOptions(o ownerChannelRequest) bool {
 	token, err := base64.RawURLEncoding.DecodeString(o.Token)
 	if err != nil || len(token) != 32 {
 		return false
@@ -327,7 +366,7 @@ func validOptions(o sshOptions) bool {
 	return err == nil && host == "127.0.0.1" && port != "" && !strings.ContainsAny(port, "/?#@ ")
 }
 
-func panel(api http.Handler, options sshOptions, acknowledge func() error) http.Handler {
+func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -353,11 +392,11 @@ func panel(api http.Handler, options sshOptions, acknowledge func() error) http.
 			return
 		}
 		apiPath := strings.TrimPrefix(r.URL.Path, "/api")
-		if (apiPath == "/unlock" && options.Host != ownerHost) || !ownerPath(apiPath) {
+		if (apiPath == "/unlock" && options.Host != ownerHost) || !apiPathAllowed(apiPath) {
 			http.NotFound(w, r)
 			return
 		}
-		r = r.Clone(withCaller(r.Context(), caller{Name: ownerName, Owner: true, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token}))
+		r = r.Clone(withCaller(r.Context(), caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token}))
 		r.URL.Path = apiPath
 		r.URL.RawPath = ""
 		api.ServeHTTP(w, r)
@@ -367,18 +406,18 @@ func panel(api http.Handler, options sshOptions, acknowledge func() error) http.
 func (s *state) ownerRPC(api http.Handler) func(context.Context, noisetransport.Call) noisetransport.Reply {
 	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
 		if !validRPCPath(call.Path) || (call.Method != http.MethodGet && call.Method != http.MethodPost) || (call.Method == http.MethodGet && len(call.Body) != 0) {
-			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(errMalformed.Error())}
+			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(noisetransport.ErrMalformed.Error())}
 		}
-		if s.stale(call.Generation) {
+		if s.generationBehind(call.Generation) {
 			return noisetransport.Reply{Status: http.StatusConflict, Body: []byte(errStaleGeneration.Error())}
 		}
 		if call.Method == http.MethodPost {
 			ctx = context.WithoutCancel(ctx)
 		}
-		ctx = withCaller(ctx, caller{Name: ownerName, Owner: true, MinGeneration: call.Generation, Session: ownerRPCSession})
+		ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: call.Generation, Session: ownerRPCSession})
 		r, err := http.NewRequestWithContext(ctx, call.Method, call.Path, bytes.NewReader(call.Body))
 		if err != nil {
-			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(errMalformed.Error())}
+			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(noisetransport.ErrMalformed.Error())}
 		}
 		if call.Method == http.MethodPost {
 			r.Header.Set("Content-Type", "application/json")
@@ -393,10 +432,10 @@ func validRPCPath(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.Contains(raw, "\\") &&
 		u.Scheme == "" && u.Host == "" && u.User == nil && u.Opaque == "" && u.Fragment == "" &&
-		path.Clean(u.Path) == u.Path && ownerPath(u.Path)
+		path.Clean(u.Path) == u.Path && apiPathAllowed(u.Path)
 }
 
-func ownerPath(p string) bool {
+func apiPathAllowed(p string) bool {
 	return !strings.Contains(p, "..") && !strings.Contains(p, "\\") && !slices.ContainsFunc([]string{"/app", "/owner"}, func(reserved string) bool {
 		return p == reserved || strings.HasPrefix(p, reserved+"/")
 	})

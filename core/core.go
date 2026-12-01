@@ -18,22 +18,24 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
 )
 
+type State string
+
 const (
-	Ready           = "ready"
-	stateConnecting = "connecting"
-	stateError      = "error"
+	StateReady      State = "ready"
+	StateConnecting State = "connecting"
+	StateError      State = "error"
 )
 
 var (
 	errNoTarget = errors.New("no connection serves this target")
 	errNoServe  = errors.New("the connector serves no streams")
 
-	ErrAmbiguous = errors.New("ambiguous target")
+	ErrAmbiguousTarget = errors.New("ambiguous target")
 )
 
 type Watch = func(ctx context.Context, end func()) (connector.Gate, bool)
 
-type Open = func(context.Context) (connector.Instance, error)
+type Opener = func(context.Context) (connector.Instance, error)
 
 type Request struct {
 	Connection string
@@ -47,7 +49,7 @@ type Candidate struct {
 }
 
 type Status struct {
-	State   string          `json:"state"`
+	State   State           `json:"state"`
 	Error   string          `json:"error,omitempty"`
 	Details json.RawMessage `json:"details,omitempty"`
 }
@@ -55,7 +57,7 @@ type Status struct {
 type setup struct {
 	network string
 	claim   func(connector.Target) int
-	open    Open
+	open    Opener
 	ctx     context.Context
 	cancel  context.CancelFunc
 }
@@ -89,17 +91,17 @@ func New(reaches func(ctx context.Context, p facts.Principal, connection string)
 
 func (c *connection) status() Status {
 	if c.err != nil {
-		return Status{State: stateError, Error: c.err.Error()}
+		return Status{State: StateError, Error: c.err.Error()}
 	}
 	if !c.ready {
-		return Status{State: stateConnecting}
+		return Status{State: StateConnecting}
 	}
 	if c.connector.Ready != nil {
 		if err := c.connector.Ready(); err != nil {
-			return Status{State: stateError, Error: err.Error()}
+			return Status{State: StateError, Error: err.Error()}
 		}
 	}
-	return Status{State: Ready, Details: c.connector.Details}
+	return Status{State: StateReady, Details: c.connector.Details}
 }
 
 func closeConnector(c connector.Instance) {
@@ -109,7 +111,7 @@ func closeConnector(c connector.Instance) {
 }
 
 func (t *Table) usable(c *connection, s *setup) bool {
-	return t.connections[c.name] == c && c.setup == s && c.status().State == Ready
+	return t.connections[c.name] == c && c.setup == s && c.status().State == StateReady
 }
 
 func (t *Table) Connections() map[string]Status {
@@ -122,7 +124,7 @@ func (t *Table) Connections() map[string]Status {
 	return out
 }
 
-func (t *Table) Stage(name, network string, claim func(connector.Target) int, open Open) {
+func (t *Table) Stage(name, network string, claim func(connector.Target) int, open Opener) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	c := t.connections[name]
@@ -213,7 +215,7 @@ func (t *Table) Control(name string) (handler http.Handler, setup context.Contex
 	return handler, c.setup.ctx, c.active.Done, true
 }
 
-type candidate struct {
+type readyConnection struct {
 	c *connection
 	s *setup
 }
@@ -236,27 +238,27 @@ func BestClaim(target connector.Target, candidates []Candidate) (name string, ex
 		return "", false, errNoTarget
 	case len(tied) > 1:
 		slices.Sort(tied)
-		return "", false, fmt.Errorf("%w: connections %s serve %s:%d equally; address one of them explicitly", ErrAmbiguous, strings.Join(tied, ", "), target.Host, target.Port)
+		return "", false, fmt.Errorf("%w: connections %s serve %s:%d equally; address one of them explicitly", ErrAmbiguousTarget, strings.Join(tied, ", "), target.Host, target.Port)
 	}
 	return tied[0], false, nil
 }
 
 func (t *Table) Open(p facts.Principal) netx.Open {
 	return func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
-		return t.open(ctx, p, connector.Target{Network: network, Host: host, Port: port}, accept)
+		return t.openStream(ctx, p, connector.Target{Network: network, Host: host, Port: port}, accept)
 	}
 }
 
-func (t *Table) open(ctx context.Context, p facts.Principal, target connector.Target, accept func() (net.Conn, error)) error {
+func (t *Table) openStream(ctx context.Context, p facts.Principal, target connector.Target, accept func() (net.Conn, error)) error {
 	t.mu.Lock()
-	var ready []candidate
+	var ready []readyConnection
 	for _, c := range t.connections {
-		if c.status().State == Ready && c.setup.network == target.Network {
-			ready = append(ready, candidate{c, c.setup})
+		if c.status().State == StateReady && c.setup.network == target.Network {
+			ready = append(ready, readyConnection{c, c.setup})
 		}
 	}
 	t.mu.Unlock()
-	ready = slices.DeleteFunc(ready, func(r candidate) bool { return !t.reaches(ctx, p, r.c.name) })
+	ready = slices.DeleteFunc(ready, func(r readyConnection) bool { return !t.reaches(ctx, p, r.c.name) })
 	offered := make([]Candidate, len(ready))
 	for i, r := range ready {
 		offered[i] = Candidate{Name: r.c.name, Claim: r.s.claim}
@@ -265,7 +267,7 @@ func (t *Table) open(ctx context.Context, p facts.Principal, target connector.Ta
 	if err != nil {
 		return err
 	}
-	i := slices.IndexFunc(ready, func(r candidate) bool { return r.c.name == name })
+	i := slices.IndexFunc(ready, func(r readyConnection) bool { return r.c.name == name })
 	if i < 0 {
 		return errNoTarget
 	}

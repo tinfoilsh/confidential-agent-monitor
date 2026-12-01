@@ -49,8 +49,8 @@ const (
 )
 
 var (
-	listen           = flag.String("listen", defaultListen, "SSH address; it refuses agents until unlock")
-	api              = flag.String("api", defaultAPI, "owner API address")
+	listenAddr       = flag.String("listen", defaultListen, "SSH address; it refuses agents until unlock")
+	apiAddr          = flag.String("api", defaultAPI, "owner API address")
 	bucketURL        = flag.String("bucket", cmp.Or(os.Getenv(storageBucketEnv), os.Getenv(bucketEnv)), "blob URL holding the encrypted state")
 	production       = flag.Bool("production", false, "disable development features, including with a file:// bucket")
 	uiDevURL         = flag.String("ui-dev-url", "", "proxy local UI development to a loopback Vite server (bun dev/run.ts)")
@@ -70,9 +70,9 @@ var (
 	secretFiles        *os.Root
 	ownerOrigins       []string
 	development        bool
-	passphraseKeys     bool
+	acceptsPassphrase  bool
 	workers            *worker.Local
-	identityAttributes = map[string]func(json.RawMessage) error{sandbox.Attribute: sandbox.ValidateBoot}
+	identityAttributes = map[string]func(json.RawMessage) error{sandbox.BootAttribute: sandbox.ValidateBoot}
 	events             = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 
@@ -114,7 +114,7 @@ func init() {
 		}
 		return err
 	})
-	flag.Func("base-policy", "Rego file in package perimeter.base; every decision needs its allow and its approvals as it does owner policy's, every admin call by another caller than the owner needs its admin_allow, and its capable grants identities the routes, config and propose capabilities; owner policy cannot change it", func(path string) error {
+	flag.Func("base-policy", "Rego file in package perimeter.base; every decision, including each call an identity makes to the Perimeter's own API as the perimeter connection, needs its allow and its approvals as it does owner policy's; owner policy cannot change it", func(path string) error {
 		base, err := os.ReadFile(path)
 		basePolicy = string(base)
 		return err
@@ -143,7 +143,7 @@ func main() {
 
 	development = !*production && strings.HasPrefix(*bucketURL, "file://")
 	if basePolicy != "" {
-		if _, err := config.PreparePolicy(context.Background(), new(config.Config), basePolicy); err != nil {
+		if _, err := config.PreparePolicy[requestFacts](context.Background(), new(config.Config), basePolicy); err != nil {
 			log.Fatal(err)
 		}
 	}
@@ -181,22 +181,27 @@ func main() {
 		if o.publicKey, valid = noisetransport.ParseSigner(*ownerPublicKey); !valid {
 			log.Fatal("owner public key must be ed25519: followed by the base64 of a valid Ed25519 public key")
 		}
+		sshKey, err := ssh.NewPublicKey(o.publicKey)
+		if err != nil {
+			log.Fatal(err)
+		}
+		o.fingerprint = ssh.FingerprintSHA256(sshKey)
 		if o.sessionKey, err = noisetransport.LoadKey(*ownerSessionKey); err != nil {
 			log.Fatal(err)
 		}
 	}
-	passphraseKeys = o == nil
+	acceptsPassphrase = o == nil
 	if unlockKey != nil {
 		if _, err := s.unlock(ctx, unlockKey, 0); err != nil {
 			log.Fatal(err)
 		}
 	}
 
-	sshListener, err := net.Listen("tcp", *listen)
+	sshListener, err := net.Listen("tcp", *listenAddr)
 	if err != nil {
 		log.Fatal(err)
 	}
-	apiListener, err := net.Listen("tcp", *api)
+	apiListener, err := net.Listen("tcp", *apiAddr)
 	if err != nil {
 		log.Fatal(err)
 	}

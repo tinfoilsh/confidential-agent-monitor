@@ -13,7 +13,7 @@
       "use.redeploy": {"title": "Redeploy", "effects": ["publish"]},
       "use.respond-cloud-agent-task": {"title": "Respond cloud agent task", "effects": ["execute"]},
       "use.run-automation": {"title": "Run automation", "effects": ["execute"]},
-      "use.run-cloud-agent-task": {"title": "Run cloud agent task", "effects": ["execute", "generate", "pay"]},
+      "use.run-cloud-agent-task": {"title": "Run cloud agent task", "effects": ["execute", "generate", "pay.metered"]},
       "use.set-feature-flag": {"title": "Set feature flag", "effects": ["admin"]}
     },
     "connection": {"mcp": {"url": "https://mcp.railway.com"}},
