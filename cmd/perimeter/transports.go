@@ -107,10 +107,13 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 		})
 	} else {
 		handler.HandleFunc("GET /owner/ws", func(w http.ResponseWriter, r *http.Request) {
+			var isOwner bool
 			var member string
 			c, hello, err := noisetransport.Accept(w, r, noisetransport.Config{Key: o.sessionKey, Prologue: ownerProtocol, Timeout: sessionTimeout,
 				AcceptOptions: &websocket.AcceptOptions{InsecureSkipVerify: true}}, func(binding, first []byte) (err error) {
-				member, err = s.sessionMember(o, binding, first)
+				if isOwner = noisetransport.Signed(o.publicKey, sessionSignaturePrefix)(binding, first) == nil; !isOwner {
+					member, err = s.sessionMember(binding, first)
+				}
 				return err
 			})
 			if err != nil {
@@ -123,9 +126,9 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			err = json.Unmarshal(hello, &open)
 			switch {
 			case err == nil && open.Open == openRPC:
-				c.ServeRPC(r.Context(), maxCallBytes, maxCalls, s.ownerRPC(api, member))
+				c.ServeRPC(r.Context(), maxCallBytes, maxCalls, s.ownerRPC(api, isOwner, member))
 			case err == nil && open.Open == openRelay:
-				if err := s.authorizeRelay(r, member, open.InstanceID); err != nil {
+				if err := s.authorizeRelay(r, isOwner, member, open.InstanceID); err != nil {
 					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
 					return
 				}
@@ -412,8 +415,8 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 	})
 }
 
-func (s *state) ownerRPC(api http.Handler, member string) func(context.Context, noisetransport.Call) noisetransport.Reply {
-	if member != "" {
+func (s *state) ownerRPC(api http.Handler, isOwner bool, member string) func(context.Context, noisetransport.Call) noisetransport.Reply {
+	if !isOwner {
 		api = s.identityAdmin(member, "")
 	}
 	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
@@ -426,7 +429,7 @@ func (s *state) ownerRPC(api http.Handler, member string) func(context.Context, 
 		if call.Method == http.MethodPost {
 			ctx = context.WithoutCancel(ctx)
 		}
-		if member == "" {
+		if isOwner {
 			ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: call.Generation, Session: ownerRPCSession})
 		}
 		r, err := http.NewRequestWithContext(ctx, call.Method, call.Path, bytes.NewReader(call.Body))
@@ -445,11 +448,8 @@ func (s *state) ownerRPC(api http.Handler, member string) func(context.Context, 
 	}
 }
 
-// A session is the owner's, or an identity's whose hello names its enrolled Ed25519 key.
-func (s *state) sessionMember(o *owner, binding, first []byte) (string, error) {
-	if noisetransport.Signed(o.publicKey, sessionSignaturePrefix)(binding, first) == nil {
-		return "", nil
-	}
+// A member's hello names the enrolled Ed25519 key that signs it.
+func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
 		Key string `json:"key"`
 	}
@@ -470,8 +470,8 @@ func (s *state) sessionMember(o *owner, binding, first []byte) (string, error) {
 }
 
 // A member's relay to a bunker is decided as the relay route's call is.
-func (s *state) authorizeRelay(r *http.Request, member, instance string) error {
-	if member == "" {
+func (s *state) authorizeRelay(r *http.Request, isOwner bool, member, instance string) error {
+	if isOwner {
 		return nil
 	}
 	p, ok := s.identities.Lookup(member)
