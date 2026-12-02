@@ -478,7 +478,7 @@ func (s *state) authorizeRelay(r *http.Request, isOwner bool, member, instance s
 	if !ok {
 		return errNoAgent
 	}
-	r = r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: member, Session: member}))
+	r = r.WithContext(withCaller(r.Context(), identityCaller(perimeterStream(member, p.Name))))
 	return adminMount{s, false}.perform(r, bodyCall(config.BunkersRelay), map[string]string{"instance_id": instance}, func() error { return nil })
 }
 

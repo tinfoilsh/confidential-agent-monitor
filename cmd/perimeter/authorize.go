@@ -90,9 +90,9 @@ func perimeterStream(fingerprint, name string) *stream {
 	return &stream{fingerprint: fingerprint, connection: config.PerimeterConnection, name: name, valid: func() bool { return true }}
 }
 
-// A caller without its connection's stream gets a new one, so every call it makes is recorded.
-func (c caller) stream() *stream {
-	return cmp.Or(c.Stream, perimeterStream(c.Key, c.Name))
+// An identity's calls on the Perimeter's own API are decided on its connection's stream.
+func identityCaller(a *stream) caller {
+	return caller{Name: a.name, Key: a.fingerprint, Session: a.fingerprint, Stream: a}
 }
 
 type request struct {
@@ -229,13 +229,13 @@ func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*reco
 	return s.settings.Load().decide(ctx, p, a.connection, req)
 }
 
-// A request the stream already allowed, still allowed with its approvals and leaving the label as it is, would record the same decision again.
-func (s held) repeats(ctx context.Context, a *stream, req *request) bool {
-	allowed := a.recall(req)
-	if allowed == nil {
+// Decided again with the approvals it was allowed with, a request the stream already allowed needs no new record while the decision and the label stay the same.
+func (s held) allowedAsBefore(ctx context.Context, a *stream, req *request) bool {
+	i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event })
+	if i < 0 {
 		return false
 	}
-	req.label, req.approved = s.label(a.name), allowed.approved
+	req.label, req.approved = s.label(a.name), a.allowed[i].approved
 	r, refused := s.decideRequest(ctx, a, req)
 	return refused == nil && r.Decision.Outcome == config.OutcomeAllow && r.Decision.Next.Audience == req.label.Audience && r.Decision.Next.Trust == req.label.Trust
 }
@@ -399,13 +399,6 @@ func (s *state) authorizeOperation(ctx, connected context.Context, a *stream, ev
 	})
 	if refused != nil {
 		return refused
-	}
-	return nil
-}
-
-func (a *stream) recall(req *request) *request {
-	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event }); i >= 0 {
-		return a.allowed[i]
 	}
 	return nil
 }

@@ -373,7 +373,7 @@ func (s *state) identityAdmin(fingerprint, host string) http.Handler {
 		case r.Host != host || r.URL.Path == "/unlock":
 			http.NotFound(w, r)
 		default:
-			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint, Stream: a})))
+			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), identityCaller(a))))
 		}
 	})
 }
