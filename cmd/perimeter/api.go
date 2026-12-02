@@ -47,7 +47,7 @@ type caller struct {
 	Acknowledge   func() error
 	Session       string
 	StorageKey    []byte
-	Recorded      recordedReads
+	Stream        *stream
 }
 
 type callerKey struct{}
@@ -361,18 +361,19 @@ func (s *state) agentAPI(fingerprint string) http.Handler {
 	return mux
 }
 
-// Built once per connection, since an identity's repeated reads are recorded once per connection.
+// Built once per connection, whose stream remembers the reads the connection has had recorded.
 func (s *state) identityAdmin(fingerprint, host string) http.Handler {
-	api, recorded := s.adminAPI(false), recordedReads{}
+	opened, _ := s.identities.Lookup(fingerprint)
+	api, a := s.adminAPI(false), perimeterStream(fingerprint, opened.Name)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.identities.Lookup(fingerprint)
 		switch {
-		case !ok:
+		case !ok || p.Name != a.name:
 			fail(w, errNoAgent)
 		case r.Host != host || r.URL.Path == "/unlock":
 			http.NotFound(w, r)
 		default:
-			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint, Recorded: recorded})))
+			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint, Stream: a})))
 		}
 	})
 }

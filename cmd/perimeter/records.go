@@ -379,7 +379,7 @@ func (m adminMount) newDisclosure(s held, r *http.Request, action string) (*disc
 	// Decided only so that the refusal is recorded; any other identity is filtered per subject.
 	if m.accessOff(r, action) {
 		if refused := s.authorize(r.Context(), perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: s.settings.Load().callFacts(perimeterCall(action, nil))}); refused != nil {
-			clear(c.Recorded)
+			c.stream().allowed = nil
 			return nil, refused
 		}
 	}
@@ -423,7 +423,8 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	decision.Next = &next
 	call := perimeterCall(d.action, map[string]any{"subjects": disclosed})
 	c, _ := callerFrom(ctx)
-	if _, recorded := c.Recorded[readKey(call)]; recorded && next.Audience == h.label(d.p.Name).Audience && next.Trust == h.label(d.p.Name).Trust {
+	a, req := c.stream(), &request{kind: config.KindOperation, event: facts.Capture(call, nil)}
+	if a.recall(req) != nil && next.Audience == h.label(d.p.Name).Audience && next.Trust == h.label(d.p.Name).Trust {
 		return nil
 	}
 	f := d.st.callFacts(call)
@@ -438,7 +439,7 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	if refused != nil {
 		return refused
 	}
-	c.Recorded[readKey(call)] = []string{}
+	a.remember(req)
 	return nil
 }
 

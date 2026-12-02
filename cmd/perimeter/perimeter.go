@@ -189,19 +189,20 @@ func (m adminMount) perform(r *http.Request, describe routeCalls, input any, run
 			return errUndescribed
 		}
 		c, _ := callerFrom(r.Context())
+		a := c.stream()
 		for _, call := range calls {
 			var refused *refusal
 			m.locked(func(h held) {
-				a, req, key := perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: h.settings.Load().callFacts(call)}, readKey(call)
-				if approved, recorded := c.Recorded[key]; recorded && h.repeatsRead(r.Context(), a, req, approved) {
+				req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), known: h.settings.Load().callFacts(call)}
+				if h.repeats(r.Context(), a, req) {
 					return
 				}
 				refused = h.authorize(r.Context(), a, req)
 				switch {
 				case refused != nil:
-					clear(c.Recorded)
+					a.allowed = nil
 				case !h.settings.Load().mutates(call):
-					c.Recorded[key] = req.approved
+					a.remember(req)
 				}
 			})
 			if refused != nil {

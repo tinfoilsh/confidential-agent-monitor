@@ -90,6 +90,11 @@ func perimeterStream(fingerprint, name string) *stream {
 	return &stream{fingerprint: fingerprint, connection: config.PerimeterConnection, name: name, valid: func() bool { return true }}
 }
 
+// A caller without its connection's stream gets a new one, so every call it makes is recorded.
+func (c caller) stream() *stream {
+	return cmp.Or(c.Stream, perimeterStream(c.Key, c.Name))
+}
+
 type request struct {
 	kind     string
 	event    facts.Event
@@ -224,17 +229,13 @@ func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*reco
 	return s.settings.Load().decide(ctx, p, a.connection, req)
 }
 
-// The allowed reads a connection has had recorded, with the approvals each was allowed with; a refusal makes it record them again.
-type recordedReads map[string][]string
-
-func readKey(call facts.Observation) string {
-	key, _ := json.Marshal(call)
-	return string(key)
-}
-
-// Still allowed with the same label, a repeat would record the same decision as its first read.
-func (s held) repeatsRead(ctx context.Context, a *stream, req *request, approved []string) bool {
-	req.label, req.approved = s.label(a.name), approved
+// A request the stream already allowed, still allowed with its approvals and leaving the label as it is, would record the same decision again.
+func (s held) repeats(ctx context.Context, a *stream, req *request) bool {
+	allowed := a.recall(req)
+	if allowed == nil {
+		return false
+	}
+	req.label, req.approved = s.label(a.name), allowed.approved
 	r, refused := s.decideRequest(ctx, a, req)
 	return refused == nil && r.Decision.Outcome == config.OutcomeAllow && r.Decision.Next.Audience == req.label.Audience && r.Decision.Next.Trust == req.label.Trust
 }
@@ -398,6 +399,13 @@ func (s *state) authorizeOperation(ctx, connected context.Context, a *stream, ev
 	})
 	if refused != nil {
 		return refused
+	}
+	return nil
+}
+
+func (a *stream) recall(req *request) *request {
+	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event }); i >= 0 {
+		return a.allowed[i]
 	}
 	return nil
 }
