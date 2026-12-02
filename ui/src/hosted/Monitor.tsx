@@ -1,3 +1,4 @@
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { useParams } from "@solidjs/router";
 import {
   Match,
@@ -12,7 +13,7 @@ import App from "../App";
 import { AuthCard, AuthScreen, Icon, Loading, askConfirm } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED } from "../owner";
-import { UUID } from "./contract";
+import { UUID, sshPublicKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
@@ -94,6 +95,16 @@ export default function Monitor(props: { session: Session }) {
       .inventory()
       .value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
   const inventory = () => props.session.inventory();
+  const addedKey = () => {
+    const resource = props.session
+      .unlocked()
+      ?.payload.resources.find(
+        (r) => r.kind === "monitor" && r.binding?.container_id === id,
+      );
+    return resource && resource.owner_public_key !== row()?.owner_public_key
+      ? sshPublicKey(ed25519.getPublicKey(unb64u(resource.owner_seed, 32)))
+      : undefined;
+  };
   const booting = () => STARTING.includes(row()?.status ?? "");
   const title = () => {
     if (!UUID.test(id)) return "Choose a Perimeter";
@@ -252,6 +263,11 @@ export default function Monitor(props: { session: Session }) {
                           <a href={UPDATE_PERIMETER}>Update it</a> to manage it
                           here, or view it without updating with{" "}
                           <code>tinfoil perimeter open {row()?.name}</code>.
+                        </Show>
+                        <Show when={addedKey()}>
+                          {" "}
+                          If its owner has not added you yet, send them this key
+                          to add: <code>{addedKey()}</code>
                         </Show>
                       </p>
                     </Show>

@@ -47,6 +47,7 @@ type caller struct {
 	Acknowledge   func() error
 	Session       string
 	StorageKey    []byte
+	Recorded      recordedReads
 }
 
 type callerKey struct{}
@@ -356,19 +357,24 @@ func (s *state) agentAPI(fingerprint string) http.Handler {
 	mux.HandleFunc("POST /policy/proposals", jsonHandler(maxAgentBytes, func(r *http.Request, input config.Proposal) (any, error) {
 		return s.proposePolicy(r.Context(), fingerprint, input)
 	}))
-	api := s.adminAPI(false)
-	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, s.identityAdmin(fingerprint, agentHost)))
+	return mux
+}
+
+// Built once per connection, since an identity's repeated reads are recorded once per connection.
+func (s *state) identityAdmin(fingerprint, host string) http.Handler {
+	api, recorded := s.adminAPI(false), recordedReads{}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.identities.Lookup(fingerprint)
 		switch {
 		case !ok:
 			fail(w, errNoAgent)
-		case r.Host != agentHost || r.URL.Path == "/unlock":
+		case r.Host != host || r.URL.Path == "/unlock":
 			http.NotFound(w, r)
 		default:
-			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint})))
+			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint, Recorded: recorded})))
 		}
-	})))
-	return mux
+	})
 }
 
 func agentHandler[T any](s *state, fingerprint string, fn func(held, *http.Request, T, facts.Principal) (any, error)) http.HandlerFunc {

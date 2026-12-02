@@ -353,10 +353,8 @@ function Start(props: {
 
 function Inventory(props: { session: Session }) {
   const read = () => props.session.inventory();
-  const mine = (row: Container) =>
-    row.clerk_user_id === props.session.user()?.id;
   const monitors = () =>
-    (read().value ?? []).filter((r) => r.repo === MONITOR_REPO && mine(r));
+    (read().value ?? []).filter((r) => r.repo === MONITOR_REPO);
   const sandboxes = (monitor: Container) =>
     (read().value ?? []).filter(
       (r) => r.repo === SANDBOX_REPO && monitorOf(r) === monitor.id,

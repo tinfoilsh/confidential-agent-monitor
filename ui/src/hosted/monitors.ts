@@ -76,23 +76,26 @@ async function resolve(scope: Scope, id: string) {
   if (
     detail.id !== id ||
     detail.repo !== MONITOR_REPO ||
-    detail.clerk_user_id !== scope.user
+    !detail.owner_public_key
   )
     throw new Error("This Perimeter changed. Refresh and try again.");
   if (detail.owner_key_mode !== "tmk")
     throw new Error(
       "This Perimeter's keys stay with the CLI. Open it with `tinfoil perimeter open`.",
     );
-  const resource = scope
+  // Without the Perimeter's own owner key, a key made for it opens it once the owner enrolls that key.
+  let resource = scope
     .unlocked()
     ?.payload.resources.find(
       (r) =>
-        r.kind === "monitor" && r.owner_public_key === detail.owner_public_key,
+        r.kind === "monitor" &&
+        (r.owner_public_key === detail.owner_public_key ||
+          r.binding?.container_id === id),
     );
-  if (!resource)
-    throw new Error(
-      "Your saved keys do not include this Perimeter's owner key.",
-    );
+  if (!resource) {
+    resource = keys.newResourceKey("monitor", keys.newAttempt());
+    await scope.update(keys.addResources([resource]));
+  }
   const binding: MKBinding = {
     account: scope.account,
     container_id: id,
@@ -127,7 +130,7 @@ export async function openMonitor({
 }) {
   signal = AbortSignal.any([signal, scope.signal]);
   const { row, resource } = await resolve(scope, id);
-  const owner = resource.owner_public_key;
+  const owner = row.owner_public_key!;
   const seed = unb64u(resource.owner_seed, 32);
   // The attestation binds these checked bytes through the pinned config digest.
   const config = new TextEncoder().encode(row.config ?? "");
@@ -144,7 +147,7 @@ export async function openMonitor({
     serverKey: await sessionKey(at),
     prologue: PROTOCOL,
     seed,
-    hello,
+    hello: { key: resource.owner_public_key, ...hello },
   });
   // A sandbox session runs inside a relay socket, so Monitor carries only its ciphertext.
   const relay = async (instance_id: string, inner: Session, at?: AbortSignal) =>
@@ -188,7 +191,6 @@ export async function openMonitor({
     call: request,
   };
   // The Monitor refuses saved state that is missing or older than the recovered generation.
-  await client.unlock(undefined, signal);
   const snapshot: Snapshot = await client.read(signal);
   signal.throwIfAborted();
   checkHostKey(snapshot.view.host_key, hostKey());

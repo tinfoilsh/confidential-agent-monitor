@@ -224,6 +224,21 @@ func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*reco
 	return s.settings.Load().decide(ctx, p, a.connection, req)
 }
 
+// The allowed reads a connection has had recorded, with the approvals each was allowed with; a refusal makes it record them again.
+type recordedReads map[string][]string
+
+func readKey(call facts.Observation) string {
+	key, _ := json.Marshal(call)
+	return string(key)
+}
+
+// Still allowed with the same label, a repeat would record the same decision as its first read.
+func (s held) repeatsRead(ctx context.Context, a *stream, req *request, approved []string) bool {
+	req.label, req.approved = s.label(a.name), approved
+	r, refused := s.decideRequest(ctx, a, req)
+	return refused == nil && r.Decision.Outcome == config.OutcomeAllow && r.Decision.Next.Audience == req.label.Audience && r.Decision.Next.Trust == req.label.Trust
+}
+
 func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
 	r, refused := s.decideUntilAnswered(ctx, a, req)
 	if r == nil {

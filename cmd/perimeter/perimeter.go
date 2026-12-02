@@ -192,7 +192,17 @@ func (m adminMount) perform(r *http.Request, describe routeCalls, input any, run
 		for _, call := range calls {
 			var refused *refusal
 			m.locked(func(h held) {
-				refused = h.authorize(r.Context(), perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: h.settings.Load().callFacts(call)})
+				a, req, key := perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: h.settings.Load().callFacts(call)}, readKey(call)
+				if approved, recorded := c.Recorded[key]; recorded && h.repeatsRead(r.Context(), a, req, approved) {
+					return
+				}
+				refused = h.authorize(r.Context(), a, req)
+				switch {
+				case refused != nil:
+					clear(c.Recorded)
+				case !h.settings.Load().mutates(call):
+					c.Recorded[key] = req.approved
+				}
 			})
 			if refused != nil {
 				return refused

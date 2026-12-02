@@ -60,7 +60,8 @@ export class RestoreRequired extends Error {}
 const routed = (monitor: OpenedMonitor, row: Container) =>
   row.repo === SANDBOX_REPO &&
   monitorOf(row) === monitor.row.id &&
-  row.owner_key_mode === "tmk";
+  row.owner_key_mode === "tmk" &&
+  row.clerk_user_id === monitor.scope.user;
 const agentKey = (resource: MKResource) =>
   sshPublicKey(
     ed25519.getPublicKey(unb64u(resource.monitor_identity_seed, 32)),
