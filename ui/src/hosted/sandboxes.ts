@@ -96,7 +96,7 @@ export async function sandboxClient(
   size: string,
   signal: AbortSignal,
 ) {
-  const seed = unb64u(resource.owner_seed, 32);
+  const seed = unb64u(resource.owner_seed);
   const owner = ownerPublicKey(seed);
   const instance_id = binding.instance_id!;
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");

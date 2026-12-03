@@ -131,7 +131,7 @@ export async function openMonitor({
   signal = AbortSignal.any([signal, scope.signal]);
   const { row, resource } = await resolve(scope, id);
   const owner = row.owner_public_key!;
-  const seed = unb64u(resource.owner_seed, 32);
+  const seed = unb64u(resource.owner_seed);
   // The attestation binds these checked bytes through the pinned config digest.
   const config = new TextEncoder().encode(row.config ?? "");
   const digest = monitorDigest(TEMPLATES.monitor, config, { owner });

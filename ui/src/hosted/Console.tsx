@@ -19,9 +19,9 @@ import {
   SSH_ED25519,
   fromBase64,
   parseStartRequest,
+  sshPublicKey,
   startErrorURL,
   startReturnURL,
-  toBase64,
   type MKResource,
   type StartRequest,
   type StartRole,
@@ -96,7 +96,7 @@ function ownerKeyFromSSH(line: string): string {
       wire.length === SSH_ED25519.length + 32 &&
       SSH_ED25519.every((byte, i) => wire[i] === byte)
     )
-      return "ed25519:" + toBase64(wire.subarray(SSH_ED25519.length));
+      return sshPublicKey(wire.subarray(SSH_ED25519.length));
   } catch {}
   throw new Error("Paste an ssh-ed25519 public key.");
 }

@@ -1,8 +1,7 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Handshake, type Transport } from "@tinfoilsh/noise";
 import { OwnerError, type Shell, type ShellHandlers } from "../owner";
-import { fromBase64, toBase64 } from "./contract";
+import { fromBase64, ownerSign, toBase64 } from "./contract";
 
 const PROTOCOL = "Noise_NK_25519_ChaChaPoly_BLAKE2s";
 const SESSION_CONTEXT = "tinfoil owner session v1\0";
@@ -100,7 +99,7 @@ export async function openChannel(
       utf8ToBytes(SESSION_CONTEXT),
       transport.handshakeHash,
     );
-    const signature = toBase64(ed25519.sign(signed, seed));
+    const signature = toBase64(ownerSign(signed, seed));
     send(utf8ToBytes(JSON.stringify({ signature, ...hello })));
   }
   return {

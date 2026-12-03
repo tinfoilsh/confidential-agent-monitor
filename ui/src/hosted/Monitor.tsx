@@ -1,4 +1,3 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
 import { useParams } from "@solidjs/router";
 import {
   Match,
@@ -13,7 +12,7 @@ import App from "../App";
 import { AuthCard, AuthScreen, Icon, Loading, askConfirm } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED } from "../owner";
-import { UUID, sshPublicKey, unb64u } from "./contract";
+import { UUID, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
@@ -102,7 +101,7 @@ export default function Monitor(props: { session: Session }) {
         (r) => r.kind === "monitor" && r.binding?.container_id === id,
       );
     return resource && resource.owner_public_key !== row()?.owner_public_key
-      ? sshPublicKey(ed25519.getPublicKey(unb64u(resource.owner_seed, 32)))
+      ? ownerSSHKey(unb64u(resource.owner_seed))
       : undefined;
   };
   const booting = () => STARTING.includes(row()?.status ?? "");

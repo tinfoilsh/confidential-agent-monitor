@@ -33,7 +33,9 @@ const IN_TOTO = "application/vnd.in-toto+json";
 const SLSA_V1 = "https://slsa.dev/provenance/v1";
 const MAX_PROOF_BYTES = 4 << 20;
 const MAX_BUNDLES = 16;
-const OWNER_KEY = /^ed25519:[A-Za-z0-9+/]{43}=$/;
+// One SSH public key line, or the spelling older resources measure.
+const OWNER_KEY =
+  /^([a-z0-9@.-]+ AAAA[A-Za-z0-9+/]+={0,2}|ed25519:[A-Za-z0-9+/]{43}=)$/;
 const PRIVATE_REGISTRY =
   /^https:\/\/registry\.tinfoil\.sh\/scopes\/[0-9a-f]{32}$/;
 const CONFIG_NAME = /^\/([^/]+\/[^/]+)\/([^/]+)$/;
