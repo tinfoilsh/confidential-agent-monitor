@@ -83,11 +83,18 @@ type stream struct {
 	valid                   func() bool
 	opened                  *request
 	allowed                 []*request
+	// Set on a session of the owner socket, which a console polls.
+	console bool
 }
 
 // The perimeter connection is built in, so it never changes.
 func perimeterStream(fingerprint, name string) *stream {
 	return &stream{fingerprint: fingerprint, connection: config.PerimeterConnection, name: name, valid: func() bool { return true }}
+}
+
+// An identity's calls on the Perimeter's own API are decided on its connection's stream.
+func identityCaller(a *stream) caller {
+	return caller{Name: a.name, Key: a.fingerprint, Session: a.fingerprint, Stream: a}
 }
 
 type request struct {
@@ -117,6 +124,9 @@ func (st *settings) latticesOn() bool { return st.Lattices.Confidentiality || st
 
 func (st *settings) eventFacts(connection string, event facts.Event) (requestFacts, *refusal) {
 	o, err := event.Decode()
+	if connection == config.PerimeterConnection && err == nil {
+		return *st.callFacts(o), nil
+	}
 	c := st.connections[connection]
 	if c != nil && err == nil {
 		return st.observationFacts(connection, o, c.Flow)
@@ -387,6 +397,26 @@ func (s *state) authorizeOperation(ctx, connected context.Context, a *stream, ev
 	return nil
 }
 
+// A console's read that is allowed outright and leaves the label as it is goes unrecorded.
+func (s held) quiet(a *stream, d *config.Decision) bool {
+	l := s.label(a.name)
+	return a.console && d.Outcome == config.OutcomeAllow && d.Next.Trust == l.Trust && d.Next.Audience == l.Audience
+}
+
+func (s *state) quietRead(ctx context.Context, a *stream, call facts.Observation) (quiet bool) {
+	if !a.console || s.settings.Load().mutates(call) {
+		return false
+	}
+	s.locked(func(h held) {
+		req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), label: h.label(a.name), approved: []string{}}
+		r, refused := h.decideRequest(ctx, a, req)
+		if quiet = refused == nil && h.quiet(a, r.Decision); quiet {
+			a.remember(req)
+		}
+	})
+	return quiet
+}
+
 // A repeated event is rechecked once, with every approval it was allowed with.
 func (a *stream) remember(req *request) {
 	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event }); i >= 0 {
@@ -401,6 +431,10 @@ func (a *stream) remember(req *request) {
 // Requests keep the label they were allowed under; a removed identity or connection ends the stream without a revoked record.
 func (s held) recheck(a *stream) bool {
 	for _, req := range slices.Concat([]*request{a.opened}, a.allowed) {
+		// A connection's session on the Perimeter's API opens with no admission.
+		if req == nil {
+			continue
+		}
 		r, refused := s.decideRequest(context.Background(), a, req)
 		switch {
 		case refused == nil && r.Decision.Outcome == config.OutcomeAllow:

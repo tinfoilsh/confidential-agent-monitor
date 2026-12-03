@@ -12,7 +12,7 @@ import App from "../App";
 import { AuthCard, AuthScreen, Icon, Loading, askConfirm } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED } from "../owner";
-import { UUID } from "./contract";
+import { UUID, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
@@ -25,7 +25,7 @@ import {
   sandboxCandidates,
   shellOpener,
 } from "./sandboxes";
-import { MONITOR_REPO, STARTING, type Session } from "./session";
+import { MONITOR_REPO, STARTING, ownerKey, type Session } from "./session";
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
@@ -94,6 +94,16 @@ export default function Monitor(props: { session: Session }) {
       .inventory()
       .value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
   const inventory = () => props.session.inventory();
+  const addedKey = () => {
+    const resource = props.session
+      .unlocked()
+      ?.payload.resources.find(
+        (r) => r.kind === "monitor" && r.binding?.container_id === id,
+      );
+    return resource && resource.owner_public_key !== ownerKey(row())
+      ? ownerSSHKey(unb64u(resource.owner_seed))
+      : undefined;
+  };
   const booting = () => STARTING.includes(row()?.status ?? "");
   const title = () => {
     if (!UUID.test(id)) return "Choose a Perimeter";
@@ -252,6 +262,11 @@ export default function Monitor(props: { session: Session }) {
                           <a href={UPDATE_PERIMETER}>Update it</a> to manage it
                           here, or view it without updating with{" "}
                           <code>tinfoil perimeter open {row()?.name}</code>.
+                        </Show>
+                        <Show when={addedKey()}>
+                          {" "}
+                          If its owner has not added you yet, send them this key
+                          to add: <code>{addedKey()}</code>
                         </Show>
                       </p>
                     </Show>

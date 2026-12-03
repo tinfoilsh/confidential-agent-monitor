@@ -18,7 +18,13 @@ import {
 } from "./contract";
 import * as keys from "./keys";
 import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
-import { SANDBOX_REPO, monitorOf, type Container, type Scope } from "./session";
+import {
+  SANDBOX_REPO,
+  monitorOf,
+  ownerKey,
+  type Container,
+  type Scope,
+} from "./session";
 import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
@@ -60,7 +66,8 @@ export class RestoreRequired extends Error {}
 const routed = (monitor: OpenedMonitor, row: Container) =>
   row.repo === SANDBOX_REPO &&
   monitorOf(row) === monitor.row.id &&
-  row.owner_key_mode === "tmk";
+  row.owner_key_mode === "tmk" &&
+  row.clerk_user_id === monitor.scope.user;
 const agentKey = (resource: MKResource) =>
   sshPublicKey(
     ed25519.getPublicKey(unb64u(resource.monitor_identity_seed, 32)),
@@ -95,7 +102,7 @@ export async function sandboxClient(
   size: string,
   signal: AbortSignal,
 ) {
-  const seed = unb64u(resource.owner_seed, 32);
+  const seed = unb64u(resource.owner_seed);
   const owner = ownerPublicKey(seed);
   const instance_id = binding.instance_id!;
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
@@ -205,11 +212,11 @@ async function resolve(
     throw new Error(
       "This bunker's keys stay with the CLI. Connect with `tinfoil attest-ssh`.",
     );
+  const owner = ownerKey(detail);
   const resource = scope
     .unlocked()
     ?.payload.resources.find(
-      (r) =>
-        r.kind === "sandbox" && r.owner_public_key === detail.owner_public_key,
+      (r) => r.kind === "sandbox" && r.owner_public_key === owner,
     );
   if (!resource)
     throw new Error("Your saved keys do not include this bunker's owner key.");
@@ -415,9 +422,9 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
 export function sandboxCandidates(monitor: OpenedMonitor, rows: Container[]) {
   const resources = monitor.scope.unlocked()?.payload.resources ?? [];
   return rows.flatMap((row) => {
+    const owner = ownerKey(row);
     const resource = resources.find(
-      (r) =>
-        r.kind === "sandbox" && r.owner_public_key === row.owner_public_key,
+      (r) => r.kind === "sandbox" && r.owner_public_key === owner,
     );
     return routed(monitor, row) &&
       row.status === "running" &&

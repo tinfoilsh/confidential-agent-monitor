@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -61,10 +60,11 @@ const (
 var (
 	sshLimits          = sshtransport.Limits{MaxAuthTries: 3, MaxHandshakes: 64, HandshakeTimeout: 10 * time.Second}
 	errStaleGeneration = errors.New("Perimeter state is older than the saved generation")
+	errNotMember       = errors.New("this key is neither the owner's nor an enrolled identity's, or the Perimeter is locked")
 )
 
 type owner struct {
-	publicKey   ed25519.PublicKey
+	publicKey   ssh.PublicKey
 	fingerprint string
 	sessionKey  noise.DHKey
 }
@@ -106,8 +106,15 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 		})
 	} else {
 		handler.HandleFunc("GET /owner/ws", func(w http.ResponseWriter, r *http.Request) {
+			var isOwner bool
+			var member string
 			c, hello, err := noisetransport.Accept(w, r, noisetransport.Config{Key: o.sessionKey, Prologue: ownerProtocol, Timeout: sessionTimeout,
-				AcceptOptions: &websocket.AcceptOptions{InsecureSkipVerify: true}}, noisetransport.Signed(o.publicKey, sessionSignaturePrefix))
+				AcceptOptions: &websocket.AcceptOptions{InsecureSkipVerify: true}}, func(binding, first []byte) (err error) {
+				if isOwner = noisetransport.Signed(o.publicKey, sessionSignaturePrefix)(binding, first) == nil; !isOwner {
+					member, err = s.sessionMember(binding, first)
+				}
+				return err
+			})
 			if err != nil {
 				return
 			}
@@ -116,11 +123,21 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 				InstanceID string `json:"instance_id"`
 			}
 			err = json.Unmarshal(hello, &open)
+			ctx, end := context.WithCancel(r.Context())
+			defer end()
 			switch {
 			case err == nil && open.Open == openRPC:
-				c.ServeRPC(r.Context(), maxCallBytes, maxCalls, s.ownerRPC(api))
+				served := api
+				if !isOwner {
+					served = s.identityAdmin(ctx, end, member, "", true)
+				}
+				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
 			case err == nil && open.Open == openRelay:
-				sandbox.RelayOwner(r.Context(), s.relays, c.Conn, open.InstanceID)
+				if err := s.authorizeRelay(ctx, end, isOwner, member, open.InstanceID); err != nil {
+					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
+					return
+				}
+				sandbox.RelayOwner(ctx, s.relays, c.Conn, open.InstanceID)
 			default:
 				c.Conn.Close(websocket.StatusPolicyViolation, noisetransport.ErrMalformed.Error())
 			}
@@ -270,7 +287,9 @@ func (s *state) open(ctx context.Context, fingerprint, network, host string, por
 	if err != nil {
 		return err
 	}
-	netx.ServeConn(ctx, conn, &http.Server{Handler: s.agentAPI(fingerprint)})
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	netx.ServeConn(ctx, conn, &http.Server{Handler: s.agentAPI(ctx, end, fingerprint)})
 	return nil
 }
 
@@ -403,7 +422,7 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 	})
 }
 
-func (s *state) ownerRPC(api http.Handler) func(context.Context, noisetransport.Call) noisetransport.Reply {
+func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, noisetransport.Call) noisetransport.Reply {
 	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
 		if !validRPCPath(call.Path) || (call.Method != http.MethodGet && call.Method != http.MethodPost) || (call.Method == http.MethodGet && len(call.Body) != 0) {
 			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(noisetransport.ErrMalformed.Error())}
@@ -414,7 +433,9 @@ func (s *state) ownerRPC(api http.Handler) func(context.Context, noisetransport.
 		if call.Method == http.MethodPost {
 			ctx = context.WithoutCancel(ctx)
 		}
-		ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: call.Generation, Session: ownerRPCSession})
+		if isOwner {
+			ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: call.Generation, Session: ownerRPCSession})
+		}
 		r, err := http.NewRequestWithContext(ctx, call.Method, call.Path, bytes.NewReader(call.Body))
 		if err != nil {
 			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(noisetransport.ErrMalformed.Error())}
@@ -429,6 +450,48 @@ func (s *state) ownerRPC(api http.Handler) func(context.Context, noisetransport.
 		api.ServeHTTP(recorder, r)
 		return noisetransport.Reply{Status: recorder.Code, Body: recorder.Body.Bytes(), ETag: recorder.Header().Get("ETag")}
 	}
+}
+
+// A member's hello names the enrolled key that signs it.
+func (s *state) sessionMember(binding, first []byte) (string, error) {
+	var hello struct {
+		Key string `json:"key"`
+	}
+	_ = json.Unmarshal(first, &hello)
+	key, valid := noisetransport.ParseSigner(hello.Key)
+	if !valid {
+		return "", errNotMember
+	}
+	fingerprint := ssh.FingerprintSHA256(key)
+	if _, known := s.identities.Lookup(fingerprint); !known {
+		return "", errNotMember
+	}
+	return fingerprint, noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
+}
+
+// A member's relay to a bunker is its own stream, opened by the relay route's call and held while the relay runs.
+func (s *state) authorizeRelay(ctx context.Context, end func(), isOwner bool, member, instance string) error {
+	if isOwner {
+		return nil
+	}
+	p, ok := s.identities.Lookup(member)
+	if !ok {
+		return errNoAgent
+	}
+	call := perimeterCall(config.BunkersRelay, nil)
+	call.Details = map[string]string{"instance_id": instance}
+	a := perimeterStream(member, p.Name)
+	a.opened = &request{kind: config.KindOperation, event: facts.Capture(call, nil)}
+	var refused *refusal
+	s.locked(func(h held) {
+		if refused = h.authorize(ctx, a, a.opened); refused == nil {
+			h.admissions.Hold(ctx, a, end)
+		}
+	})
+	if refused != nil {
+		return refused
+	}
+	return nil
 }
 
 func validRPCPath(raw string) bool {

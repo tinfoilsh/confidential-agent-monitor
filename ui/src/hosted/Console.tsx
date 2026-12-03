@@ -19,9 +19,9 @@ import {
   SSH_ED25519,
   fromBase64,
   parseStartRequest,
+  sshPublicKey,
   startErrorURL,
   startReturnURL,
-  toBase64,
   type MKResource,
   type StartRequest,
   type StartRole,
@@ -96,7 +96,7 @@ function ownerKeyFromSSH(line: string): string {
       wire.length === SSH_ED25519.length + 32 &&
       SSH_ED25519.every((byte, i) => wire[i] === byte)
     )
-      return "ed25519:" + toBase64(wire.subarray(SSH_ED25519.length));
+      return sshPublicKey(wire.subarray(SSH_ED25519.length));
   } catch {}
   throw new Error("Paste an ssh-ed25519 public key.");
 }
@@ -353,10 +353,8 @@ function Start(props: {
 
 function Inventory(props: { session: Session }) {
   const read = () => props.session.inventory();
-  const mine = (row: Container) =>
-    row.clerk_user_id === props.session.user()?.id;
   const monitors = () =>
-    (read().value ?? []).filter((r) => r.repo === MONITOR_REPO && mine(r));
+    (read().value ?? []).filter((r) => r.repo === MONITOR_REPO);
   const sandboxes = (monitor: Container) =>
     (read().value ?? []).filter(
       (r) => r.repo === SANDBOX_REPO && monitorOf(r) === monitor.id,

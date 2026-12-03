@@ -4,9 +4,14 @@ import { createStore, reconcile } from "solid-js/store";
 import { openChannel, type Session as OwnerSession } from "./channel";
 import { PERSONAL, UUID } from "./contract";
 import * as keys from "./keys";
+import { measuredEnv } from "./trust";
 
 export const MONITOR_REPO = "tinfoilsh/confidential-agent-monitor";
 export const SANDBOX_REPO = "tinfoilsh/confidential-agent-sandbox";
+const OWNER_ENV: Record<string, string> = {
+  [MONITOR_REPO]: "MONITOR_OWNER_PUBLIC_KEY",
+  [SANDBOX_REPO]: "SANDBOX_OWNER_PUBLIC_KEY",
+};
 const REFRESH_MS = 30_000;
 const FOCUS_REFRESH_MS = 5_000;
 const SIGN_OUT_CHANNEL = "tinfoil.manual-kek";
@@ -23,7 +28,6 @@ export type Container = {
   debug?: boolean;
   clerk_user_id?: string | null;
   owner_key_mode: "tmk" | "umk" | null;
-  owner_public_key: string | null;
   config?: string;
   connections?: {
     production?: {
@@ -53,10 +57,7 @@ function containers(value: unknown): Container[] {
       typeof row.name !== "string" ||
       typeof row.status !== "string" ||
       typeof row.domain !== "string" ||
-      !["tmk", "umk", null].includes(row.owner_key_mode ?? null) ||
-      !["string", "undefined"].includes(
-        typeof (row.owner_public_key ?? undefined),
-      )
+      !["tmk", "umk", null].includes(row.owner_key_mode ?? null)
     )
       throw unreadable;
   return rows.filter((row) => !row.debug);
@@ -64,6 +65,9 @@ function containers(value: unknown): Container[] {
 
 export const monitorOf = (sandbox: Container) =>
   sandbox.network_policy?.egress?.[0]?.container_id;
+// The owner key a resource measures.
+export const ownerKey = (row?: Container) =>
+  row && measuredEnv(row.config)[OWNER_ENV[row.repo]];
 
 type Read<T> = { value?: T; error?: string; loading?: boolean };
 const message = (cause: unknown) =>

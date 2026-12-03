@@ -378,7 +378,7 @@ func (m adminMount) newDisclosure(s held, r *http.Request, action string) (*disc
 	c, _ := callerFrom(r.Context())
 	// Decided only so that the refusal is recorded; any other identity is filtered per subject.
 	if m.accessOff(r, action) {
-		if refused := s.authorize(r.Context(), perimeterStream(c.Key, c.Name), &request{kind: config.KindOperation, known: s.settings.Load().callFacts(perimeterCall(action, nil))}); refused != nil {
+		if refused := s.authorize(r.Context(), c.Stream, &request{kind: config.KindOperation, known: s.settings.Load().callFacts(perimeterCall(action, nil))}); refused != nil {
 			return nil, refused
 		}
 	}
@@ -426,11 +426,19 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	if err != nil {
 		return err
 	}
-	r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
-	refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
-	h.settleRecord(r, refused)
-	if refused != nil {
-		return refused
+	c, _ := callerFrom(ctx)
+	if !h.quiet(c.Stream, decision) {
+		r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
+		refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
+		h.settleRecord(r, refused)
+		if refused != nil {
+			return refused
+		}
+	}
+	// Each subject is rechecked as the read the filter decided for it.
+	for _, subject := range disclosed {
+		read := facts.Capture(perimeterCall(d.action, map[string]any{"subject": subject}), nil)
+		c.Stream.remember(&request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
 	}
 	return nil
 }

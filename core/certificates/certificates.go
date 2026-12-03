@@ -21,7 +21,7 @@ import (
 type Authority struct{ tls.Certificate }
 
 func NewAuthority(name string, lifetime time.Duration) (*Authority, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +58,7 @@ func (a *Authority) Issue(name string, lifetime, backdate time.Duration) (*tls.C
 	if name == "" {
 		return nil, errors.New("a selected connection needs TLS server name indication")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}

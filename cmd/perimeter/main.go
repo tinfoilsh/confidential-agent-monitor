@@ -54,7 +54,7 @@ var (
 	bucketURL        = flag.String("bucket", cmp.Or(os.Getenv(storageBucketEnv), os.Getenv(bucketEnv)), "blob URL holding the encrypted state")
 	production       = flag.Bool("production", false, "disable development features, including with a file:// bucket")
 	uiDevURL         = flag.String("ui-dev-url", "", "proxy local UI development to a loopback Vite server (bun dev/run.ts)")
-	ownerPublicKey   = flag.String("owner-public-key", os.Getenv(ownerPublicKeyEnv), "Ed25519 owner public key")
+	ownerPublicKey   = flag.String("owner-public-key", os.Getenv(ownerPublicKeyEnv), "owner SSH public key")
 	ownerSessionKey  = flag.String("owner-session-key", "", "runtime attested X25519 key for owner sessions")
 	connectorWorkers = flag.Bool("connector-workers", false, "run all connectors in isolated worker processes")
 	workerRoot       = flag.String("worker-root", defaultWorkerRoot, "prepared read-only filesystem for connector workers")
@@ -179,13 +179,9 @@ func main() {
 		o = new(owner)
 		var valid bool
 		if o.publicKey, valid = noisetransport.ParseSigner(*ownerPublicKey); !valid {
-			log.Fatal("owner public key must be ed25519: followed by the base64 of a valid Ed25519 public key")
+			log.Fatal("owner public key must be one SSH public key without options or a comment")
 		}
-		sshKey, err := ssh.NewPublicKey(o.publicKey)
-		if err != nil {
-			log.Fatal(err)
-		}
-		o.fingerprint = ssh.FingerprintSHA256(sshKey)
+		o.fingerprint = ssh.FingerprintSHA256(o.publicKey)
 		if o.sessionKey, err = noisetransport.LoadKey(*ownerSessionKey); err != nil {
 			log.Fatal(err)
 		}

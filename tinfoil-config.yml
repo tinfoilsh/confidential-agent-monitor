@@ -1,5 +1,5 @@
 # Provisioning sets the measured owner public key.
-cvm-version: 0.15.3-rc.1@sha256:ddd2e76a629df1bd4ec507441a387ac5db010ebc1bda3e372756e095df8692eb
+cvm-version: 0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454
 cvm-network:
   inbound-ports: [443, 22]
 cpus: 2

@@ -1,4 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { p384 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -84,8 +85,45 @@ export const SSH_ED25519 = new Uint8Array([
 // authorized_keys form of a 32-byte Ed25519 public key.
 export const sshPublicKey = (raw: Uint8Array) =>
   "ssh-ed25519 " + toBase64(new Uint8Array([...SSH_ED25519, ...raw]));
+const SSH_P384_TYPE = "ecdsa-sha2-nistp384";
+// SSH wire header of a P-384 key: its type name, its curve name, then the point length.
+const SSH_P384 = new Uint8Array([
+  ...[0, 0, 0, 19, ...utf8ToBytes(SSH_P384_TYPE)],
+  ...[0, 0, 0, 8, ...utf8ToBytes("nistp384")],
+  ...[0, 0, 0, 97],
+]);
+// An owner seed is a P-384 secret key, or the Ed25519 seed of an older resource.
+const isP384 = (seed: Uint8Array) => seed.length === p384.lengths.secretKey;
+export const newOwnerSeed = () => p384.utils.randomSecretKey();
+// authorized_keys form of a seed's owner key.
+export const ownerSSHKey = (seed: Uint8Array) =>
+  isP384(seed)
+    ? `${SSH_P384_TYPE} ` +
+      toBase64(concatBytes(SSH_P384, p384.getPublicKey(seed, false)))
+    : sshPublicKey(ed25519.getPublicKey(seed));
+// The spelling a resource measures: an SSH line, or the form older resources use.
 export const ownerPublicKey = (seed: Uint8Array) =>
-  "ed25519:" + toBase64(ed25519.getPublicKey(seed));
+  isP384(seed)
+    ? ownerSSHKey(seed)
+    : "ed25519:" + toBase64(ed25519.getPublicKey(seed));
+// An SSH mpint: a length, then the magnitude with no spare zeros and a clear sign bit.
+const mpint = (value: Uint8Array) => {
+  let at = 0;
+  while (value[at] === 0) at++;
+  const body = concatBytes(Uint8Array.of(0), value.subarray(at));
+  const digits = body.subarray(body[1] & 0x80 ? 0 : 1);
+  return concatBytes(Uint8Array.of(0, 0, 0, digits.length), digits);
+};
+// The signature blob SSH defines for the seed's key type.
+export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
+  if (!isP384(seed)) return ed25519.sign(message, seed);
+  const signature = p384.sign(message, seed);
+  const half = signature.length / 2;
+  return concatBytes(
+    mpint(signature.subarray(0, half)),
+    mpint(signature.subarray(half)),
+  );
+};
 export const isID16 = (value: unknown) => {
   try {
     return unb64u(value, 16).length === 16;
@@ -170,7 +208,7 @@ function resource(value: unknown): MKResource {
     !isID16(r.key_id) ||
     !isID16(r.attempt_id) ||
     (!sandbox && r.kind !== "monitor") ||
-    r.owner_public_key !== ownerPublicKey(unb64u(r.owner_seed, 32)) ||
+    r.owner_public_key !== ownerPublicKey(unb64u(r.owner_seed)) ||
     unb64u(r.storage_key, 32).length !== 32 ||
     (sandbox
       ? unb64u(r.monitor_identity_seed, 32).length !== 32 ||

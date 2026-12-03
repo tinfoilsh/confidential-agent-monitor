@@ -47,6 +47,7 @@ type caller struct {
 	Acknowledge   func() error
 	Session       string
 	StorageKey    []byte
+	Stream        *stream
 }
 
 type callerKey struct{}
@@ -333,7 +334,7 @@ type agentCatalogView struct {
 	Vocabulary map[string]config.Traits       `json:"vocabulary"`
 }
 
-func (s *state) agentAPI(fingerprint string) http.Handler {
+func (s *state) agentAPI(ctx context.Context, end func(), fingerprint string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /connections", agentHandler(s, fingerprint, func(h held, _ *http.Request, _ struct{}, p facts.Principal) (any, error) {
 		return h.listing(p), nil
@@ -356,19 +357,27 @@ func (s *state) agentAPI(fingerprint string) http.Handler {
 	mux.HandleFunc("POST /policy/proposals", jsonHandler(maxAgentBytes, func(r *http.Request, input config.Proposal) (any, error) {
 		return s.proposePolicy(r.Context(), fingerprint, input)
 	}))
-	api := s.adminAPI(false)
-	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, s.identityAdmin(ctx, end, fingerprint, agentHost, false)))
+	return mux
+}
+
+// Built once per connection, which is one stream on the perimeter connection for as long as it is open.
+func (s *state) identityAdmin(ctx context.Context, end func(), fingerprint, host string, console bool) http.Handler {
+	opened, _ := s.identities.Lookup(fingerprint)
+	api, a := s.adminAPI(false), perimeterStream(fingerprint, opened.Name)
+	a.console = console
+	s.locked(func(h held) { h.admissions.Hold(ctx, a, end) })
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.identities.Lookup(fingerprint)
 		switch {
-		case !ok:
+		case !ok || p.Name != a.name:
 			fail(w, errNoAgent)
-		case r.Host != agentHost || r.URL.Path == "/unlock":
+		case r.Host != host || r.URL.Path == "/unlock":
 			http.NotFound(w, r)
 		default:
-			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), caller{Name: p.Name, Key: fingerprint, Session: fingerprint})))
+			api.ServeHTTP(w, r.WithContext(withCaller(r.Context(), identityCaller(a))))
 		}
-	})))
-	return mux
+	})
 }
 
 func agentHandler[T any](s *state, fingerprint string, fn func(held, *http.Request, T, facts.Principal) (any, error)) http.HandlerFunc {

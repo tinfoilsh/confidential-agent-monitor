@@ -14,6 +14,7 @@ import {
   isID16,
   manualKEKStorageKey,
   manualRecoveryFile,
+  newOwnerSeed,
   openMK,
   ownerPublicKey,
   parseManualRecoveryFile,
@@ -361,7 +362,7 @@ export function newResourceKey(
   kind: MKResource["kind"],
   attempt_id: string,
 ): MKResource {
-  const seed = randomBytes(32);
+  const seed = newOwnerSeed();
   return {
     key_id: id16(),
     kind,
