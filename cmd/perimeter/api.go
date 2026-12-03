@@ -334,7 +334,7 @@ type agentCatalogView struct {
 	Vocabulary map[string]config.Traits       `json:"vocabulary"`
 }
 
-func (s *state) agentAPI(fingerprint string) http.Handler {
+func (s *state) agentAPI(ctx context.Context, end func(), fingerprint string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /connections", agentHandler(s, fingerprint, func(h held, _ *http.Request, _ struct{}, p facts.Principal) (any, error) {
 		return h.listing(p), nil
@@ -357,14 +357,15 @@ func (s *state) agentAPI(fingerprint string) http.Handler {
 	mux.HandleFunc("POST /policy/proposals", jsonHandler(maxAgentBytes, func(r *http.Request, input config.Proposal) (any, error) {
 		return s.proposePolicy(r.Context(), fingerprint, input)
 	}))
-	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, s.identityAdmin(fingerprint, agentHost)))
+	mux.Handle(adminPrefix+"/", http.StripPrefix(adminPrefix, s.identityAdmin(ctx, end, fingerprint, agentHost)))
 	return mux
 }
 
-// Built once per connection, whose stream remembers the reads the connection has had recorded.
-func (s *state) identityAdmin(fingerprint, host string) http.Handler {
+// Built once per connection, which is one stream on the perimeter connection for as long as it is open.
+func (s *state) identityAdmin(ctx context.Context, end func(), fingerprint, host string) http.Handler {
 	opened, _ := s.identities.Lookup(fingerprint)
 	api, a := s.adminAPI(false), perimeterStream(fingerprint, opened.Name)
+	s.locked(func(h held) { h.admissions.Hold(ctx, a, end) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.identities.Lookup(fingerprint)
 		switch {

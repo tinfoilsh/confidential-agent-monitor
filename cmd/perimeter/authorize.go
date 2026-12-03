@@ -122,6 +122,9 @@ func (st *settings) latticesOn() bool { return st.Lattices.Confidentiality || st
 
 func (st *settings) eventFacts(connection string, event facts.Event) (requestFacts, *refusal) {
 	o, err := event.Decode()
+	if connection == config.PerimeterConnection && err == nil {
+		return *st.callFacts(o), nil
+	}
 	c := st.connections[connection]
 	if c != nil && err == nil {
 		return st.observationFacts(connection, o, c.Flow)
@@ -227,17 +230,6 @@ func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*reco
 		return nil, errChanged
 	}
 	return s.settings.Load().decide(ctx, p, a.connection, req)
-}
-
-// Decided again with the approvals it was allowed with, a request the stream already allowed needs no new record while the decision and the label stay the same.
-func (s held) allowedAsBefore(ctx context.Context, a *stream, req *request) bool {
-	i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event })
-	if i < 0 {
-		return false
-	}
-	req.label, req.approved = s.label(a.name), a.allowed[i].approved
-	r, refused := s.decideRequest(ctx, a, req)
-	return refused == nil && r.Decision.Outcome == config.OutcomeAllow && r.Decision.Next.Audience == req.label.Audience && r.Decision.Next.Trust == req.label.Trust
 }
 
 func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
@@ -417,6 +409,10 @@ func (a *stream) remember(req *request) {
 // Requests keep the label they were allowed under; a removed identity or connection ends the stream without a revoked record.
 func (s held) recheck(a *stream) bool {
 	for _, req := range slices.Concat([]*request{a.opened}, a.allowed) {
+		// A connection's session on the Perimeter's API opens with no admission.
+		if req == nil {
+			continue
+		}
 		r, refused := s.decideRequest(context.Background(), a, req)
 		switch {
 		case refused == nil && r.Decision.Outcome == config.OutcomeAllow:

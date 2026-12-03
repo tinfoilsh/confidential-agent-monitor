@@ -189,24 +189,9 @@ func (m adminMount) perform(r *http.Request, describe routeCalls, input any, run
 			return errUndescribed
 		}
 		c, _ := callerFrom(r.Context())
-		a := c.Stream
 		for _, call := range calls {
-			var refused *refusal
-			m.locked(func(h held) {
-				req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), known: h.settings.Load().callFacts(call)}
-				if h.allowedAsBefore(r.Context(), a, req) {
-					return
-				}
-				refused = h.authorize(r.Context(), a, req)
-				switch {
-				case refused != nil:
-					a.allowed = nil
-				case !h.settings.Load().mutates(call):
-					a.remember(req)
-				}
-			})
-			if refused != nil {
-				return refused
+			if err := m.authorizeOperation(r.Context(), r.Context(), c.Stream, facts.Capture(call, nil)); err != nil {
+				return err
 			}
 		}
 		return run()

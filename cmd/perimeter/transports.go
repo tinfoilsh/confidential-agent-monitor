@@ -124,15 +124,21 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 				InstanceID string `json:"instance_id"`
 			}
 			err = json.Unmarshal(hello, &open)
+			ctx, end := context.WithCancel(r.Context())
+			defer end()
 			switch {
 			case err == nil && open.Open == openRPC:
-				c.ServeRPC(r.Context(), maxCallBytes, maxCalls, s.ownerRPC(api, isOwner, member))
+				served := api
+				if !isOwner {
+					served = s.identityAdmin(ctx, end, member, "")
+				}
+				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
 			case err == nil && open.Open == openRelay:
-				if err := s.authorizeRelay(r, isOwner, member, open.InstanceID); err != nil {
+				if err := s.authorizeRelay(ctx, end, isOwner, member, open.InstanceID); err != nil {
 					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
 					return
 				}
-				sandbox.RelayOwner(r.Context(), s.relays, c.Conn, open.InstanceID)
+				sandbox.RelayOwner(ctx, s.relays, c.Conn, open.InstanceID)
 			default:
 				c.Conn.Close(websocket.StatusPolicyViolation, noisetransport.ErrMalformed.Error())
 			}
@@ -282,7 +288,9 @@ func (s *state) open(ctx context.Context, fingerprint, network, host string, por
 	if err != nil {
 		return err
 	}
-	netx.ServeConn(ctx, conn, &http.Server{Handler: s.agentAPI(fingerprint)})
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	netx.ServeConn(ctx, conn, &http.Server{Handler: s.agentAPI(ctx, end, fingerprint)})
 	return nil
 }
 
@@ -415,10 +423,7 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 	})
 }
 
-func (s *state) ownerRPC(api http.Handler, isOwner bool, member string) func(context.Context, noisetransport.Call) noisetransport.Reply {
-	if !isOwner {
-		api = s.identityAdmin(member, "")
-	}
+func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, noisetransport.Call) noisetransport.Reply {
 	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
 		if !validRPCPath(call.Path) || (call.Method != http.MethodGet && call.Method != http.MethodPost) || (call.Method == http.MethodGet && len(call.Body) != 0) {
 			return noisetransport.Reply{Status: http.StatusBadRequest, Body: []byte(noisetransport.ErrMalformed.Error())}
@@ -469,8 +474,8 @@ func (s *state) sessionMember(binding, first []byte) (string, error) {
 	return fingerprint, noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
 }
 
-// A member's relay to a bunker is decided as the relay route's call is.
-func (s *state) authorizeRelay(r *http.Request, isOwner bool, member, instance string) error {
+// A member's relay to a bunker is its own stream, opened by the relay route's call and held while the relay runs.
+func (s *state) authorizeRelay(ctx context.Context, end func(), isOwner bool, member, instance string) error {
 	if isOwner {
 		return nil
 	}
@@ -478,8 +483,20 @@ func (s *state) authorizeRelay(r *http.Request, isOwner bool, member, instance s
 	if !ok {
 		return errNoAgent
 	}
-	r = r.WithContext(withCaller(r.Context(), identityCaller(perimeterStream(member, p.Name))))
-	return adminMount{s, false}.perform(r, bodyCall(config.BunkersRelay), map[string]string{"instance_id": instance}, func() error { return nil })
+	call := perimeterCall(config.BunkersRelay, nil)
+	call.Details = map[string]string{"instance_id": instance}
+	a := perimeterStream(member, p.Name)
+	a.opened = &request{kind: config.KindOperation, event: facts.Capture(call, nil)}
+	var refused *refusal
+	s.locked(func(h held) {
+		if refused = h.authorize(ctx, a, a.opened); refused == nil {
+			h.admissions.Hold(ctx, a, end)
+		}
+	})
+	if refused != nil {
+		return refused
+	}
+	return nil
 }
 
 func validRPCPath(raw string) bool {
