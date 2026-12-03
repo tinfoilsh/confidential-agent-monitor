@@ -28,6 +28,7 @@ import { PRODUCT } from "./product";
 import {
   RestoreRequired,
   acceptSandbox,
+  approving,
   relinkSandboxes,
   sandboxCandidates,
   shellOpener,
@@ -261,7 +262,7 @@ export default function Monitor(props: { session: Session }) {
     if (!opener) return undefined;
     return (async (size, handlers, signal) => {
       try {
-        return await opener(size, handlers, signal);
+        return await approving(name, () => opener(size, handlers, signal));
       } catch (cause) {
         if (
           !(cause instanceof RestoreRequired) ||
@@ -445,14 +446,17 @@ export default function Monitor(props: { session: Session }) {
               candidates={() =>
                 sandboxCandidates(opened, props.session.inventory().value ?? [])
               }
-              accept={(name, restore) =>
-                acceptSandbox(
-                  opened,
-                  props.session.inventory().value ?? [],
-                  name,
-                  restore,
-                )
-              }
+              accept={(name, restore) => {
+                const run = () =>
+                  acceptSandbox(
+                    opened,
+                    props.session.inventory().value ?? [],
+                    name,
+                    restore,
+                  );
+                // Only a click asks; an automatic accept stalls into one.
+                return restore ? approving(name, run) : run();
+              }}
               invite={
                 opened.resource.owner_public_key === ownerKey(opened.row)
                   ? location.origin +

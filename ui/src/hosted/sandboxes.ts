@@ -1,6 +1,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
+import { askText } from "../components";
 import { bunkerMembers } from "../owner";
 import type { Identity, ShellOpen, ShellOpener } from "../owner";
 import {
@@ -20,7 +21,7 @@ import {
 import * as keys from "./keys";
 import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
 import {
-  SANDBOX_REPO,
+  isSandbox,
   monitorOf,
   ownerKey,
   type Container,
@@ -30,9 +31,10 @@ import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
   OWNER_SOCKET,
+  imagePattern,
   measuredEnv,
-  registryTarget,
-  sandboxDigest,
+  sandboxImage,
+  sandboxTarget,
   verifyImage,
   volumeSize,
   type SandboxMode,
@@ -64,10 +66,49 @@ type Route = {
 // Sandbox identity that is not on its Monitor; only an explicit restore re-adds it.
 export class RestoreRequired extends Error {}
 
+const APPROVED_IMAGE = "tinfoil.terminal.bunker-image.v1";
+const approvedImage = (owner: string) =>
+  `${APPROVED_IMAGE}|${keys.PROFILE}|${owner}`;
+
+// An image Tinfoil did not build needs its owner's approval on this device.
+export class ApprovalRequired extends Error {
+  constructor(
+    readonly owner: string,
+    readonly image: string,
+  ) {
+    super(
+      `This bunker runs ${image.split("@")[0]}, which Tinfoil did not build.`,
+    );
+  }
+}
+
+// Retries once the owner pastes the digest they built; the dialog never shows it.
+export async function approving<T>(name: string, run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (cause) {
+    if (!(cause instanceof ApprovalRequired)) throw cause;
+    const digest = cause.image.split("@sha256:")[1];
+    const answer = await askText({
+      title: `Approve ${name}'s image?`,
+      description: `${cause.message} Paste the sha256 digest of your build to approve it.`,
+      confirmLabel: "Approve image",
+      value: "",
+      validate: (text) =>
+        text.trim().endsWith(digest)
+          ? undefined
+          : "This is not the digest this bunker runs.",
+    });
+    if (answer === undefined) throw cause;
+    localStorage.setItem(approvedImage(cause.owner), cause.image);
+    return run();
+  }
+}
+
 const routed = (monitor: OpenedMonitor, row: Container) =>
-  row.repo === SANDBOX_REPO &&
+  isSandbox(row) &&
   monitorOf(row) === monitor.row.id &&
-  row.owner_key_mode === "tmk" &&
+  row.owner_key_mode !== "umk" &&
   row.clerk_user_id === monitor.scope.user;
 const agentKey = (resource: MKResource) =>
   sshPublicKey(
@@ -115,17 +156,20 @@ export async function sandboxClient(
   const instance_id = binding.instance_id!;
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
   const config = new TextEncoder().encode(row.config ?? "");
-  const digest = sandboxDigest(TEMPLATES.sandbox, config, {
+  const image = sandboxImage(TEMPLATES.sandbox, config, {
     owner,
     instance_id,
     size,
     mode: route.mode,
   });
-  const target = registryTarget(row, config, route.registry);
-  await verifyImage("sandbox", digest, { signal });
+  const target = sandboxTarget(row, config, route.registry);
+  const built = imagePattern("sandbox").exec(image)?.[1];
+  if (built) await verifyImage("sandbox", built, { signal });
+  else if (localStorage.getItem(approvedImage(owner)) !== image)
+    throw new ApprovalRequired(owner, image);
   signal.throwIfAborted();
   const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
-    verifier: await Verifier.create({ configRegistryIDs: [target.registry] }),
+    verifier: await Verifier.create(target.verifier),
     attestationFetch: async (input, init) => {
       const url = new URL(String(input));
       const nonce = url.searchParams.get("nonce") ?? "";
@@ -146,7 +190,7 @@ export async function sandboxClient(
   );
 
   return {
-    source: target.reference,
+    source: target.source,
     status: async (signal?: AbortSignal) => {
       const status = (await call(
         "GET",
@@ -207,7 +251,7 @@ async function resolve(
   const env = measuredEnv(detail.config);
   if (
     detail.id !== id ||
-    detail.repo !== SANDBOX_REPO ||
+    !isSandbox(detail) ||
     detail.clerk_user_id !== scope.user ||
     (monitor.row
       ? monitorOf(detail) !== monitor.row.id
@@ -219,7 +263,7 @@ async function resolve(
         ? "This bunker changed or is not routed through this Perimeter."
         : "This bunker changed or does not run without a Perimeter.",
     );
-  if (detail.owner_key_mode !== "tmk")
+  if (detail.owner_key_mode === "umk")
     throw new Error(
       "This bunker's keys stay with the CLI. Connect with `tinfoil attest-ssh`.",
     );
@@ -474,7 +518,7 @@ export async function acceptSandbox(
   name: string,
   restore: boolean,
 ) {
-  const row = rows.find((r) => r.name === name && r.repo === SANDBOX_REPO);
+  const row = rows.find((r) => r.name === name && isSandbox(r));
   if (!row) throw new Error(`${name} is no longer in this account.`);
   await connectSandbox({ monitor, id: row.id, restore });
 }
@@ -485,7 +529,7 @@ export function shellOpener(
   name: string,
   restore = false,
 ): ShellOpener | undefined {
-  const row = rows.find((r) => r.name === name && r.repo === SANDBOX_REPO);
+  const row = rows.find((r) => r.name === name && isSandbox(r));
   if (!row || !routed(monitor, row)) return undefined;
   return async (size, handlers, signal) => {
     const sandbox = await connectSandbox({

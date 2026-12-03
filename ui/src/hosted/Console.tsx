@@ -43,6 +43,7 @@ import {
   MONITOR_REPO,
   SANDBOX_REPO,
   STARTING,
+  isSandbox,
   monitorOf,
   type Container,
   type Scope,
@@ -357,7 +358,7 @@ function Inventory(props: { session: Session }) {
     (read().value ?? []).filter((r) => r.repo === MONITOR_REPO);
   const sandboxes = (monitor: Container) =>
     (read().value ?? []).filter(
-      (r) => r.repo === SANDBOX_REPO && monitorOf(r) === monitor.id,
+      (r) => isSandbox(r) && monitorOf(r) === monitor.id,
     );
   return (
     <>
