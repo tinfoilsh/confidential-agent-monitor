@@ -1,0 +1,63 @@
+{
+  "attested-keys": [
+    { "id": "host-ssh", "key": "ecdsa-p256" },
+    { "id": "owner-session", "key": "x25519" }
+  ],
+  "containers": [
+    {
+      "attestation": true,
+      "cvm_admin": true,
+      "env": [
+        { "SANDBOX_OWNER_PUBLIC_KEY": "" },
+        { "SANDBOX_INSTANCE_ID": "" },
+        { "NO_MONITOR": "" }
+      ],
+      "healthcheck": {
+        "interval": "5s",
+        "retries": 12,
+        "start_period": "120s",
+        "test": ["CMD", "/healthcheck.sh"],
+        "timeout": "5s"
+      },
+      "image": "ghcr.io/tinfoilsh/confidential-agent-sandbox@sha256:a37ad20683e56e9b46b16a03b32db5423154d783b4df660e2ec138986e2ab310",
+      "keys": ["host-ssh", "owner-session"],
+      "models": ["nix"],
+      "name": "workspace",
+      "networks": ["dev"],
+      "persistent_volumes": ["workspace:/mnt/disk", "workspace:/nix"],
+      "ports": ["22:22"],
+      "restart": "on-failure",
+      "stop_signal": "SIGRTMIN+3",
+      "stop_timeout": 120,
+      "tmpfs": { "/run": "rw,nosuid,nodev,mode=755" }
+    }
+  ],
+  "cpus": 4,
+  "cvm-version": "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
+  "memory": 8192,
+  "models": [
+    {
+      "exec": true,
+      "mwp": "ddedddc1aaab545b04586ba48108e6d262e22d6d2006c931a87e9769ca539a7b_96441036800_2ad78ae0-6a47-52ba-a657-4bad159b1ff2",
+      "name": "nix",
+      "repo": "nix/sandbox-toolchain@vc0bn5x39xjalz9q0dyrk1s8w1wzqvgv"
+    }
+  ],
+  "networks": { "dev": { "egress": "open" } },
+  "shim": {
+    "authenticated": false,
+    "paths": ["/healthz", "/owner/ws"],
+    "tls-mode": "self-signed",
+    "upstream-port": 8080
+  },
+  "volumes": [
+    {
+      "exec": true,
+      "name": "workspace",
+      "overlays": [
+        { "model": "nix", "source": "nix/store", "target": "store" }
+      ],
+      "size": "30GiB"
+    }
+  ]
+}

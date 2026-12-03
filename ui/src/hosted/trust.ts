@@ -110,11 +110,54 @@ export function strictYAML(text: string): unknown {
   return reject("it is not plain YAML");
 }
 
+// RFC 8785 form, the one byte form of a config a CVM measures as JSON.
+const canonicalJSON = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(canonicalJSON).join(",")}]`
+    : value && typeof value === "object"
+      ? `{${Object.keys(value)
+          .sort()
+          .map(
+            (name) =>
+              `${JSON.stringify(name)}:${canonicalJSON((value as Record<string, unknown>)[name])}`,
+          )
+          .join(",")}}`
+      : JSON.stringify(value);
+
+// A config is canonical JSON from tinfoil-config's JSON cut-off on, YAML before
+// it. Compiled-in templates are trusted, so their JSON may be formatted.
+function readConfig(text: string, canonical = true): unknown {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return strictYAML(text);
+  }
+  if (canonical && canonicalJSON(value) !== text)
+    reject("it is not canonical JSON");
+  return value;
+}
+
+// The compiled-in template that pins the same CVM as the attested config.
+function pinned(templates: string[], config: Uint8Array): Record<string, any> {
+  const version = (
+    readConfig(new TextDecoder("utf-8", { fatal: true }).decode(config)) as {
+      "cvm-version"?: unknown;
+    } | null
+  )?.["cvm-version"];
+  return (
+    templates
+      .map((template) => readConfig(template, false) as Record<string, any>)
+      .find((template) => template["cvm-version"] === version) ??
+    reject("unexpected cvm-version")
+  );
+}
+
 // Measured env strings from an inventory copy of a config, which only locates
 // resources; the attested config is checked against the template separately.
 export function measuredEnv(config: string | undefined) {
   const env: Record<string, string> = {};
-  const doc = strictYAML(config ?? "") as {
+  const doc = readConfig(config ?? "") as {
     containers?: { env?: Record<string, unknown>[] }[];
   } | null;
   for (const container of doc?.containers ?? [])
@@ -175,7 +218,7 @@ function check(
   let digest: string | undefined;
   match(
     template,
-    strictYAML(new TextDecoder("utf-8", { fatal: true }).decode(config)),
+    readConfig(new TextDecoder("utf-8", { fatal: true }).decode(config)),
     [],
     (path, value) => {
       if (allow?.(path, value)) return true;
@@ -211,16 +254,16 @@ function check(
 }
 
 export const monitorDigest = (
-  template: string,
+  templates: string[],
   config: Uint8Array,
   expect: { owner: string },
 ) =>
-  check("monitor", strictYAML(template), config, {
+  check("monitor", pinned(templates, config), config, {
     MONITOR_OWNER_PUBLIC_KEY: (v) => OWNER_KEY.test(v) && v === expect.owner,
   });
 
 export const sandboxDigest = (
-  template: string,
+  templates: string[],
   config: Uint8Array,
   expect: {
     owner: string;
@@ -229,7 +272,7 @@ export const sandboxDigest = (
     mode: SandboxMode;
   },
 ) => {
-  const expected = strictYAML(template) as Record<string, any>;
+  const expected = pinned(templates, config);
   if (expect.mode === "perimeterless") {
     expected["cvm-network"] = { "inbound-ports": PERIMETERLESS_INBOUND_PORTS };
   }
