@@ -13,7 +13,7 @@ import {
   type JSX,
   type ParentProps,
 } from "solid-js";
-import { createStore, reconcile, unwrap } from "solid-js/store";
+import { createStore, reconcile } from "solid-js/store";
 import * as owner from "./owner.js";
 import { createRequestLog } from "./requests";
 
@@ -127,7 +127,6 @@ function createMonitor(options: MonitorOptions) {
   };
   let toastTimer: ReturnType<typeof setTimeout>;
   let refreshing: Promise<void> | undefined,
-    refreshingRecords = false,
     version = 0;
 
   const notify = (text: string, path = location.hash) => {
@@ -225,22 +224,15 @@ function createMonitor(options: MonitorOptions) {
     if (older() === "" && !loadingOlder()) void loadOlder();
   };
 
-  function refresh(records = false): Promise<void> {
+  function refresh(): Promise<void> {
     if (busy() || !api()) return Promise.resolve();
-    // A read of only the requests keeps its view, so a full read follows it.
-    if (refreshing && refreshingRecords && !records)
-      return refreshing.then(() => refresh());
     if (!refreshing) {
       setLoading(true);
-      refreshingRecords = records;
       refreshing = (async () => {
         while (!busy() && api() && !lifetime.signal.aborted) {
           const source = api()!,
             revision = version;
-          const next = await source.read(
-            lifetime.signal,
-            records ? unwrap(snapshot()?.view) : undefined,
-          );
+          const next = await source.read(lifetime.signal);
           if (source !== api()) continue;
           if (revision !== version || lifetime.signal.aborted) return;
           remember(next.view, next.requests);
@@ -537,23 +529,12 @@ function createMonitor(options: MonitorOptions) {
       }
     };
     document.addEventListener("visibilitychange", visible);
-    // Each of a member's reads is recorded, so its console reads again only when told what changed.
-    const changes = options.client?.changes;
-    const changed = async ({ type }: Event) => {
-      if (document.hidden || locked()) return;
-      await refreshing;
-      void refresh(type === "records");
-    };
-    changes?.addEventListener("records", changed);
-    changes?.addEventListener("view", changed);
-    const poll = changes ? undefined : setInterval(visible, 5000);
+    const poll = setInterval(visible, 5000);
     const clock = setInterval(() => {
       if (!document.hidden) setNow(Date.now());
     }, 1000);
     onCleanup(() => {
       document.removeEventListener("visibilitychange", visible);
-      changes?.removeEventListener("records", changed);
-      changes?.removeEventListener("view", changed);
       clearInterval(poll);
       clearInterval(clock);
     });

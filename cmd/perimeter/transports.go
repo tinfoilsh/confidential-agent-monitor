@@ -46,9 +46,6 @@ const (
 	openRPC   = "rpc"
 	openRelay = "relay"
 
-	changedRecords = "records"
-	changedView    = "view"
-
 	sshChannel           = "tinfoil-owner-http-v1"
 	sshGenerationRequest = "tinfoil-owner-generation-v1"
 	sessionHeader        = "X-Tinfoil-Session"
@@ -133,7 +130,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			case err == nil && open.Open == openRPC:
 				served := api
 				if !isOwner {
-					served = s.identityAdmin(ctx, end, member, "", pushChanges(ctx, c))
+					served = s.identityAdmin(ctx, end, member, "")
 				}
 				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
 			case err == nil && open.Open == openRelay:
@@ -500,32 +497,6 @@ func (s *state) authorizeRelay(ctx context.Context, end func(), isOwner bool, me
 		return refused
 	}
 	return nil
-}
-
-// Each kind of change is held once until written, so a slow socket queues at most one of each.
-func pushChanges(ctx context.Context, c *noisetransport.Session) func(kind string) {
-	pending := map[string]chan struct{}{changedRecords: make(chan struct{}, 1), changedView: make(chan struct{}, 1)}
-	for kind, wake := range pending {
-		message, _ := json.Marshal(map[string]string{"changed": kind})
-		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-wake:
-					if c.Write(ctx, message) != nil {
-						return
-					}
-				}
-			}
-		}()
-	}
-	return func(kind string) {
-		select {
-		case pending[kind] <- struct{}{}:
-		default:
-		}
-	}
 }
 
 func validRPCPath(raw string) bool {

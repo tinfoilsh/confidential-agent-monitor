@@ -29,12 +29,6 @@ func (s *Set[T]) Hold(ctx context.Context, item T, end func()) {
 	})
 }
 
-func (s *Set[T]) Each(visit func(T)) {
-	for m := range s.live {
-		visit(m.item)
-	}
-}
-
 func (s *Set[T]) Recheck(keep func(T) bool) {
 	for m := range s.live {
 		if !keep(m.item) {

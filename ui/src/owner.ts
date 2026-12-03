@@ -231,10 +231,7 @@ export type DeviceSignIn = {
   expires: string;
 };
 export type OwnerApi = {
-  // Given the view already held, only the requests are read again.
-  read(signal?: AbortSignal, view?: View): Promise<Snapshot>;
-  // A member's hosted session dispatches "records" and "view" as they change.
-  changes?: EventTarget;
+  read(signal?: AbortSignal): Promise<Snapshot>;
   request(id: string, signal?: AbortSignal): Promise<RequestRecord>;
   archive(
     before: string,
@@ -620,10 +617,10 @@ export function ownerApi(
   const unlock = (at = minimum ?? 0, signal?: AbortSignal) =>
     snapshot("POST", "/unlock", { generation: at }, signal);
   return {
-    async read(signal, known) {
+    async read(signal) {
       const path = "/requests";
       const [view, requests] = await Promise.all([
-        known ?? snapshot("GET", "/", undefined, signal),
+        snapshot("GET", "/", undefined, signal),
         get<RequestRecord[] | null>(path, signal),
       ]).catch(async (err) => {
         if (err.status !== 423 || minimum === undefined) throw err;
@@ -632,7 +629,7 @@ export function ownerApi(
           await get<RequestRecord[] | null>(path, signal),
         ] as const;
       });
-      return { view: known ?? checked(view), requests: requests ?? [] };
+      return { view: checked(view), requests: requests ?? [] };
     },
     request: (id, signal) => get(`/requests/${encodeURIComponent(id)}`, signal),
     archive: (before, signal) =>

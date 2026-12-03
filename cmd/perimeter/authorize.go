@@ -83,8 +83,6 @@ type stream struct {
 	valid                   func() bool
 	opened                  *request
 	allowed                 []*request
-	// Set on a member's console session, which reads again only when told what changed.
-	changed func(kind string)
 }
 
 // The perimeter connection is built in, so it never changes.
@@ -438,7 +436,6 @@ func (s held) relabel(ctx context.Context, name string, l format.Label, source *
 		return err
 	}
 	s.records.Notify()
-	s.tell(changedView, perimeterCall(config.OverviewRead, nil))
 	if source != nil && !s.settings.Load().latticesOn() {
 		return nil
 	}
@@ -482,15 +479,4 @@ func (s *state) holdRoutes(ctx context.Context, fingerprint string) (context.Con
 func (s held) recheckAll() {
 	s.admissions.Recheck(s.recheck)
 	s.records.Notify()
-	s.tell(changedView, perimeterCall(config.OverviewRead, nil))
-}
-
-// A console is told of a change only while its identity may read what changed.
-func (s held) tell(kind string, read facts.Observation) {
-	st := s.settings.Load()
-	s.admissions.Each(func(a *stream) {
-		if p, known := s.identities.Lookup(a.fingerprint); a.changed != nil && known && st.wouldAllow(p, s.label(p.Name), read) != nil {
-			a.changed(kind)
-		}
-	})
 }
