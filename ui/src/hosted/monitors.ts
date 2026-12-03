@@ -4,7 +4,7 @@ import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
 import { sshPublicKey, toBase64, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
-import { MONITOR_REPO, type Container, type Scope } from "./session";
+import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
 import {
   monitorDigest,
@@ -73,11 +73,7 @@ async function resolve(scope: Scope, id: string) {
       ? new Error("This Perimeter is not in the selected account.")
       : cause;
   })) as Container;
-  if (
-    detail.id !== id ||
-    detail.repo !== MONITOR_REPO ||
-    !detail.owner_public_key
-  )
+  if (detail.id !== id || detail.repo !== MONITOR_REPO || !ownerKey(detail))
     throw new Error("This Perimeter changed. Refresh and try again.");
   if (detail.owner_key_mode !== "tmk")
     throw new Error(
@@ -89,7 +85,7 @@ async function resolve(scope: Scope, id: string) {
     ?.payload.resources.find(
       (r) =>
         r.kind === "monitor" &&
-        (r.owner_public_key === detail.owner_public_key ||
+        (r.owner_public_key === ownerKey(detail) ||
           r.binding?.container_id === id),
     );
   if (!resource) {
@@ -130,7 +126,7 @@ export async function openMonitor({
 }) {
   signal = AbortSignal.any([signal, scope.signal]);
   const { row, resource } = await resolve(scope, id);
-  const owner = row.owner_public_key!;
+  const owner = ownerKey(row)!;
   const seed = unb64u(resource.owner_seed);
   // The attestation binds these checked bytes through the pinned config digest.
   const config = new TextEncoder().encode(row.config ?? "");

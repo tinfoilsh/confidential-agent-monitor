@@ -18,7 +18,13 @@ import {
 } from "./contract";
 import * as keys from "./keys";
 import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
-import { SANDBOX_REPO, monitorOf, type Container, type Scope } from "./session";
+import {
+  SANDBOX_REPO,
+  monitorOf,
+  ownerKey,
+  type Container,
+  type Scope,
+} from "./session";
 import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
@@ -209,8 +215,7 @@ async function resolve(
   const resource = scope
     .unlocked()
     ?.payload.resources.find(
-      (r) =>
-        r.kind === "sandbox" && r.owner_public_key === detail.owner_public_key,
+      (r) => r.kind === "sandbox" && r.owner_public_key === ownerKey(detail),
     );
   if (!resource)
     throw new Error("Your saved keys do not include this bunker's owner key.");
@@ -417,8 +422,7 @@ export function sandboxCandidates(monitor: OpenedMonitor, rows: Container[]) {
   const resources = monitor.scope.unlocked()?.payload.resources ?? [];
   return rows.flatMap((row) => {
     const resource = resources.find(
-      (r) =>
-        r.kind === "sandbox" && r.owner_public_key === row.owner_public_key,
+      (r) => r.kind === "sandbox" && r.owner_public_key === ownerKey(row),
     );
     return routed(monitor, row) &&
       row.status === "running" &&

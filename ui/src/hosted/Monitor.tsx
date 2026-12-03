@@ -25,7 +25,7 @@ import {
   sandboxCandidates,
   shellOpener,
 } from "./sandboxes";
-import { MONITOR_REPO, STARTING, type Session } from "./session";
+import { MONITOR_REPO, STARTING, ownerKey, type Session } from "./session";
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
@@ -100,7 +100,7 @@ export default function Monitor(props: { session: Session }) {
       ?.payload.resources.find(
         (r) => r.kind === "monitor" && r.binding?.container_id === id,
       );
-    return resource && resource.owner_public_key !== row()?.owner_public_key
+    return resource && resource.owner_public_key !== ownerKey(row())
       ? ownerSSHKey(unb64u(resource.owner_seed))
       : undefined;
   };
