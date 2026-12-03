@@ -212,10 +212,11 @@ async function resolve(
     throw new Error(
       "This bunker's keys stay with the CLI. Connect with `tinfoil attest-ssh`.",
     );
+  const owner = ownerKey(detail);
   const resource = scope
     .unlocked()
     ?.payload.resources.find(
-      (r) => r.kind === "sandbox" && r.owner_public_key === ownerKey(detail),
+      (r) => r.kind === "sandbox" && r.owner_public_key === owner,
     );
   if (!resource)
     throw new Error("Your saved keys do not include this bunker's owner key.");
@@ -421,8 +422,9 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
 export function sandboxCandidates(monitor: OpenedMonitor, rows: Container[]) {
   const resources = monitor.scope.unlocked()?.payload.resources ?? [];
   return rows.flatMap((row) => {
+    const owner = ownerKey(row);
     const resource = resources.find(
-      (r) => r.kind === "sandbox" && r.owner_public_key === ownerKey(row),
+      (r) => r.kind === "sandbox" && r.owner_public_key === owner,
     );
     return routed(monitor, row) &&
       row.status === "running" &&
