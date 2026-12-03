@@ -1273,13 +1273,15 @@ def owner_policy(args):
         return 0
     body = {"source": sys.stdin.read() if args.file == "-" else Path(args.file).read_text()}
     if args.policy_action == "diff":
-        preview = owner.request("POST", body, path="/policy/preview")
-        print(preview["source_diff"] or "No source changes.")
+        result = owner.request("POST", body, path="/policy/preview")
+        print(result["source_diff"] or "No source changes.")
         print("Effective policy changes:")
-        print(preview["effective_diff"] or "No effective changes.")
+        print(result["effective_diff"] or "No effective changes.")
     else:
-        owner.request("POST", body, path="/policy")
+        result = owner.request("POST", body, path="/policy")
         print("Policy applied")
+    for warning in result.get("warnings") or []:
+        print(f"warning: {warning}", file=sys.stderr)
     return 0
 
 

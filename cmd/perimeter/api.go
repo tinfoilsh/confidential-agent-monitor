@@ -126,8 +126,9 @@ type unlockInput struct {
 }
 
 type sourceInput struct {
-	Revision *uint64 `json:"revision,omitempty"`
-	Source   string  `json:"source"`
+	Revision *uint64  `json:"revision,omitempty"`
+	Source   string   `json:"source"`
+	Samples  []sample `json:"samples,omitempty"`
 }
 
 type editsInput struct {
@@ -193,14 +194,14 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return result, err
 	}))
 	mux.Handle("GET /explain", authorizedLockedHandler(m, pathCall(config.IdentityExplain, "identity"), held.explainIdentity))
-	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(r *http.Request, input sourceInput) (any, error) {
+	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, previewCalls, func(r *http.Request, input sourceInput) (any, error) {
 		return writeLocked(s, func(base format.Document, before *settings) (*policyDiff, error) {
 			if !owner {
 				if err := checkFetchesUnchanged(base.Policy, input.Source); err != nil {
 					return nil, err
 				}
 			}
-			return s.previewPolicy(r.Context(), base, before, input.Source)
+			return s.previewPolicy(r.Context(), base, before, input.Source, input.Samples)
 		})
 	}))
 	mux.Handle("POST /policy", authorizedHandler(m, maxDocumentBytes, policyWriteCalls, func(r *http.Request, input sourceInput) (any, error) {
@@ -226,6 +227,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
 	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite), s.finishSignIn))
+	mux.Handle("POST /connections/{connection}/sign-out", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.signOut))
 	mux.Handle("/connections/{connection}/{control...}", s.requireUnlocked(func(w http.ResponseWriter, r *http.Request) {
 		// The owner's use of a connection's controls is not audited.
 		if owner {
@@ -265,6 +267,9 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return s.catalogUpdates(r.Context())
 	}))
 	mux.Handle("GET /audit", authorizedListHandler(m, config.AuditRead, func(r *http.Request, shows func(string) bool) (any, error) {
+		if query := r.URL.Query(); query.Has("after") {
+			return s.readAuditFeed(r.Context(), query.Get("after"), shows)
+		}
 		return s.readAuditPage(r.Context(), r.URL.Query().Get("before"), shows)
 	}))
 	mux.Handle("GET /audit/{segment}/{id}", authorizedHandler(m, 0, subjectReadCalls(config.AuditRead, auditRecordSubject), func(r *http.Request, _ struct{}) (any, error) {
@@ -413,13 +418,14 @@ type ownerView struct {
 	CatalogID   string                         `json:"catalog_id"`
 	Presets     map[string]config.CatalogEntry `json:"presets,omitempty"`
 	Initialized bool                           `json:"initialized"`
+	Warnings    []string                       `json:"warnings,omitempty"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
 	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
-		CatalogID: st.catalogID, Presets: st.catalog}
+		CatalogID: st.catalogID, Presets: st.catalog, Warnings: st.policy.Warnings}
 	if r.URL.Query().Get("catalog") == st.catalogID {
 		v.Presets = nil
 	}
@@ -519,6 +525,25 @@ func (s *state) startSignIn(r *http.Request, req signInInput) (any, error) {
 		return map[string]any{"url": sign.URL, "state": sign.State, "user_code": sign.UserCode, "expires": sign.Expires}, nil
 	}
 	return map[string]string{"url": sign.URL}, nil
+}
+
+type signOutInput struct {
+	Name string `json:"name"`
+}
+
+// The grant is cleared only once its issuer revoked it or offers no way to, so a failed revocation leaves it to try again.
+func (s *state) signOut(r *http.Request, req signOutInput) (any, error) {
+	raw, save, err := s.signInCredential(r.PathValue("connection"), req.Name)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), credentialTimeout)
+	defer cancel()
+	revoked, err := credential.Revoke(ctx, s.settings.Load().guardedClient(), raw)
+	if err == nil {
+		err = save(ctx, nil)
+	}
+	return map[string]bool{"revoked": revoked}, err
 }
 
 func (s *state) finishSignIn(r *http.Request, req credential.SignInResult) (any, error) {

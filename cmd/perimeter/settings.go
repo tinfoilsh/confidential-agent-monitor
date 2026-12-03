@@ -322,8 +322,10 @@ func reviewed(revision *uint64) func(held) error {
 }
 
 type policyDiff struct {
-	SourceDiff    string `json:"source_diff"`
-	EffectiveDiff string `json:"effective_diff"`
+	SourceDiff    string         `json:"source_diff"`
+	EffectiveDiff string         `json:"effective_diff"`
+	Warnings      []string       `json:"warnings,omitempty"`
+	Samples       []sampleResult `json:"samples,omitempty"`
 }
 
 func sourceDiff(a, b string) string {
@@ -351,7 +353,7 @@ func checkFetchesUnchanged(before, after string) error {
 	return nil
 }
 
-func (s *state) previewPolicy(ctx context.Context, base format.Document, before *settings, source string) (*policyDiff, error) {
+func (s *state) previewPolicy(ctx context.Context, base format.Document, before *settings, source string, samples []sample) (*policyDiff, error) {
 	lib := s.presetLoader(ctx, s.sealer)
 	source, _, _, err := before.Edit(source, nil, lib, connections.Operations)
 	if err != nil {
@@ -369,7 +371,13 @@ func (s *state) previewPolicy(ctx context.Context, base format.Document, before 
 	if err != nil {
 		return nil, err
 	}
-	return &policyDiff{SourceDiff: sourceDiff(base.Policy, source), EffectiveDiff: sourceDiff(beforeText, afterText)}, nil
+	diff := &policyDiff{SourceDiff: sourceDiff(base.Policy, source), EffectiveDiff: sourceDiff(beforeText, afterText), Warnings: plan.next.policy.Warnings}
+	s.locked(func(h held) {
+		for _, in := range samples {
+			diff.Samples = append(diff.Samples, sampleResult{in, h.explainSample(ctx, before, in), h.explainSample(ctx, plan.next, in)})
+		}
+	})
+	return diff, nil
 }
 
 func guardedDialer(allowed []netip.Prefix, network string) *net.Dialer {

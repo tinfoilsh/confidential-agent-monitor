@@ -31,6 +31,7 @@ from urllib.parse import urlencode, urlsplit
 
 
 AGENT_HOST = "agent.perimeter"
+AUDIT_POLL_SECONDS = 15
 # Sandbox images ship these; the enable and network commands appear only there.
 SING_BOX = Path("/usr/local/bin/sing-box")
 SYSTEM_CA = Path("/usr/local/share/ca-certificates/perimeter.crt")
@@ -850,6 +851,22 @@ def explain_command(client, args):
     return 0
 
 
+def audit_command(client, args):
+    after = args.after
+    while True:
+        feed = json.loads(client.request("GET", "/admin/audit?" + urlencode({"after": after})))
+        for record in feed["records"]:
+            print(json.dumps(record, ensure_ascii=False), flush=True)
+        after = feed["next"]
+        if feed["records"]:
+            continue
+        if not args.follow:
+            if feed["unsealed"]:
+                print(f"{feed['unsealed']} record(s) not yet written; run again later with --after {shlex.quote(after)}", file=sys.stderr)
+            return 0
+        time.sleep(AUDIT_POLL_SECONDS)
+
+
 def policy_command(client, args):
     if args.policy_action == "explain":
         return explain_command(client, args)
@@ -973,6 +990,9 @@ def parser():
     connections.add_argument("--json", action="store_true", help="include host and access settings as JSON")
     catalog = commands.add_parser("catalog", help="list connection types available for owner-reviewed setup")
     catalog.add_argument("--json", action="store_true", help="show complete safe catalog metadata as JSON")
+    audit = commands.add_parser("audit", help="print the audit records this identity may read as JSON lines, oldest first")
+    audit.add_argument("--after", default="", metavar="SEGMENT", help="resume after this segment, as each record's segment field names it")
+    audit.add_argument("--follow", action="store_true", help="keep waiting for new records")
     if SING_BOX.exists():
         commands.add_parser("network", help="run the system-wide SSH/TUN service (root only)")
         commands.add_parser("env", help="print exports of credential placeholders and Git setup for this shell")
@@ -1000,6 +1020,8 @@ def main(argv=None):
         client = connect(args)
         if args.command == "policy":
             return policy_command(client, args)
+        if args.command == "audit":
+            return audit_command(client, args)
         if args.command == "env":
             return env_command(client)
         if args.command in ("run", "shell", "mcp", "network"):

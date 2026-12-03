@@ -137,6 +137,53 @@ func (l *Log) Page(ctx context.Context, before string, visit func(segment string
 	return "", nil
 }
 
+// After visits the segments written after the one named, oldest first, and returns the last it read, or after itself once none is newer.
+func (l *Log) After(ctx context.Context, after string, visit func(segment string, line []byte) bool) (string, error) {
+	after = l.prefix + after
+	days, err := l.storage.List(ctx, l.prefix, "T")
+	if err != nil {
+		return "", err
+	}
+	next, kept := after, 0
+	for _, day := range days {
+		if day < after && !strings.HasPrefix(after, day) {
+			continue
+		}
+		segments, err := l.storage.List(ctx, day, "")
+		if err != nil {
+			return "", err
+		}
+		for _, key := range segments {
+			if key <= after {
+				continue
+			}
+			if kept >= l.limits.PageRecords {
+				return strings.TrimPrefix(next, l.prefix), nil
+			}
+			lines, err := l.readObject(ctx, key)
+			if err != nil {
+				return "", err
+			}
+			next = key
+			for _, line := range lines {
+				if visit(strings.TrimPrefix(key, l.prefix), line) {
+					kept++
+				}
+			}
+		}
+	}
+	return strings.TrimPrefix(next, l.prefix), nil
+}
+
+func (l *Log) Unsealed() [][]byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.pending) == 0 {
+		return nil
+	}
+	return bytes.Split(bytes.Clone(bytes.TrimSuffix(l.pending, []byte("\n"))), []byte("\n"))
+}
+
 func (l *Log) Read(ctx context.Context, segment string) ([][]byte, error) {
 	return l.readObject(ctx, l.prefix+segment)
 }

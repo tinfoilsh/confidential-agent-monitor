@@ -15,8 +15,7 @@ type explanation struct {
 	Decision *config.Decision          `json:"decision,omitempty"`
 }
 
-func (s held) explain(ctx context.Context, p facts.Principal, connection, action string) (explanation, error) {
-	st := s.settings.Load()
+func (s held) explain(ctx context.Context, st *settings, p facts.Principal, connection, action string, parameters map[string]any) (explanation, error) {
 	if _, ok := st.Connection(connection); !ok {
 		return explanation{}, httpError{fmt.Errorf("no connection %s", connection), http.StatusNotFound}
 	}
@@ -24,7 +23,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 	if action == "" {
 		return e, nil
 	}
-	kind, f := config.KindOperation, &requestFacts{}
+	kind, f := config.KindOperation, &requestFacts{Parameters: parameters}
 	switch action {
 	case config.KindAdmission:
 		kind = config.KindAdmission
@@ -57,10 +56,36 @@ func (s held) explainIdentity(r *http.Request, _ struct{}) (any, error) {
 	if name == "" {
 		return nil, fmt.Errorf("explain needs an identity")
 	}
-	if _, declared := s.settings.Load().Identities[name]; !declared {
-		return nil, httpError{fmt.Errorf("no identity %s", name), http.StatusNotFound}
+	return s.explainDeclared(r.Context(), s.settings.Load(), name, query.Get("connection"), query.Get("action"), nil)
+}
+
+func (s held) explainDeclared(ctx context.Context, st *settings, name, connection, action string, parameters map[string]any) (explanation, error) {
+	if _, declared := st.Identities[name]; !declared {
+		return explanation{}, httpError{fmt.Errorf("no identity %s", name), http.StatusNotFound}
 	}
-	return s.explain(r.Context(), s.settings.Load().declaredPrincipal(name), query.Get("connection"), query.Get("action"))
+	return s.explain(ctx, st, st.declaredPrincipal(name), connection, action, parameters)
+}
+
+type sample struct {
+	Identity   string         `json:"identity"`
+	Connection string         `json:"connection"`
+	Action     string         `json:"action"`
+	Parameters map[string]any `json:"parameters,omitempty"`
+}
+
+type sampleResult struct {
+	sample
+	Active   any `json:"active"`
+	Proposed any `json:"proposed"`
+}
+
+// A sample that one policy cannot explain, such as for a connection it removes, says why instead.
+func (s held) explainSample(ctx context.Context, st *settings, in sample) any {
+	e, err := s.explainDeclared(ctx, st, in.Identity, in.Connection, in.Action, in.Parameters)
+	if err != nil {
+		return map[string]string{"error": err.Error()}
+	}
+	return e
 }
 
 // An identity explains only connections it reaches, as its policy view lists only those.
@@ -70,5 +95,5 @@ func (s held) explainSelf(r *http.Request, _ struct{}, p facts.Principal) (any, 
 	if !s.settings.Load().Reaches(p.Name, p.Groups, connection) {
 		return nil, httpError{fmt.Errorf("no connection %s", connection), http.StatusNotFound}
 	}
-	return s.explain(r.Context(), p, connection, query.Get("action"))
+	return s.explain(r.Context(), s.settings.Load(), p, connection, query.Get("action"), nil)
 }

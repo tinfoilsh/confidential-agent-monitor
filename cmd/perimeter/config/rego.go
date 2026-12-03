@@ -8,6 +8,7 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/open-policy-agent/opa/v1/ast"
@@ -17,7 +18,8 @@ import (
 )
 
 type Program struct {
-	query rego.PreparedEvalQuery
+	query    rego.PreparedEvalQuery
+	Warnings []string
 }
 
 func prepareRego(ctx context.Context, modules map[string]string, data map[string]any, input *ast.SchemaSet) (*Program, error) {
@@ -25,18 +27,52 @@ func prepareRego(ctx context.Context, modules map[string]string, data map[string
 		data = map[string]any{}
 	}
 	opts := []func(*rego.Rego){rego.Store(inmem.NewFromObjectWithOpts(data, inmem.OptReturnASTValuesOnRead(true))), rego.StrictBuiltinErrors(true), rego.Schemas(input)}
+	parsed := map[string]*ast.Module{}
 	for _, name := range slices.Sorted(maps.Keys(modules)) {
 		module, err := ast.ParseModule(name, modules[name])
 		if err != nil {
 			return nil, err
 		}
+		parsed[name] = module
 		opts = append(opts, rego.ParsedModule(module))
 	}
 	query, err := rego.New(append(opts, rego.Query(decisionQuery))...).PrepareForEval(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &Program{query: query}, nil
+	return &Program{query: query, Warnings: unread(parsed)}, nil
+}
+
+// An owner rule that no decision reaches, such as a deny from before allow decided alone, would otherwise be ignored silently.
+func unread(modules map[string]*ast.Module) []string {
+	compiler := ast.NewCompiler()
+	if compiler.Compile(modules); compiler.Failed() {
+		return nil
+	}
+	reached := map[*ast.Rule]bool{}
+	var reach func(*ast.Rule)
+	reach = func(rule *ast.Rule) {
+		for ; rule != nil && !reached[rule]; rule = rule.Else {
+			reached[rule] = true
+			for next := range compiler.Graph.Dependencies(rule) {
+				reach(next.(*ast.Rule))
+			}
+		}
+	}
+	for _, rule := range compiler.GetRules(ast.MustParseRef(decisionQuery)) {
+		reach(rule)
+	}
+	var warnings []string
+	for name, module := range compiler.Modules {
+		for _, rule := range module.Rules {
+			if strings.HasPrefix(name, ownerPrefix) && !reached[rule] {
+				warnings = append(warnings, fmt.Sprintf("%s: %s is never read; only allow and approvals in package sentinel, and the rules they use, decide a request",
+					name, module.Package.Path.Extend(rule.Head.Ref().GroundPrefix())))
+			}
+		}
+	}
+	slices.Sort(warnings)
+	return slices.Compact(warnings)
 }
 
 // A rule that reads a field the input lacks never applies, which fails open for an approval, so reading one is a type error.

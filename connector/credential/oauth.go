@@ -45,6 +45,7 @@ type Grant struct {
 	AuthURL         string                `json:"auth_url"`
 	DeviceAuthURL   string                `json:"device_auth_url,omitempty"`
 	TokenURL        string                `json:"token_url"`
+	RevocationURL   string                `json:"revocation_url,omitempty"`
 	ClientID        string                `json:"client_id"`
 	ClientSecret    string                `json:"client_secret"`
 	RefreshToken    string                `json:"refresh_token"`
@@ -100,7 +101,7 @@ func (o *Grant) validate() error {
 	if _, ok := authStyles[o.AuthStyle]; !ok || !slices.Contains(prompts, o.Prompt) {
 		return errors.New("oauth prompt or auth_style is not supported")
 	}
-	return CheckEndpoints(o.AuthURL, o.DeviceAuthURL, o.TokenURL, o.Resource, o.Issuer)
+	return CheckEndpoints(o.AuthURL, o.DeviceAuthURL, o.TokenURL, o.RevocationURL, o.Resource, o.Issuer)
 }
 
 func CheckEndpoints(endpoints ...string) error {
@@ -439,6 +440,52 @@ func (o *Grant) refresh(ctx context.Context, client *http.Client, token *oauth2.
 	return config.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, client), token).Token()
 }
 
+// Revoke asks the issuer to revoke a stored grant as RFC 7009 describes; it reports false when the grant names no revocation endpoint or holds no token.
+func Revoke(ctx context.Context, client *http.Client, raw json.RawMessage) (bool, error) {
+	c, err := decode(raw)
+	if err == nil && c.oauth == nil {
+		err = errors.New("the secret is not an oauth grant")
+	}
+	var g *Grant
+	if err == nil {
+		g, err = DecodeGrant(c.oauth)
+	}
+	if err != nil {
+		return false, err
+	}
+	form := url.Values{"token": {g.RefreshToken}, "token_type_hint": {"refresh_token"}}
+	if g.RefreshToken == "" {
+		form = url.Values{"token": {g.AccessToken}, "token_type_hint": {"access_token"}}
+	}
+	if g.RevocationURL == "" || form.Get("token") == "" {
+		return false, nil
+	}
+	basic := g.ClientSecret != "" && g.AuthStyle != "params"
+	if !basic {
+		form.Set("client_id", g.ClientID)
+		if g.ClientSecret != "" {
+			form.Set("client_secret", g.ClientSecret)
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, g.RevocationURL, strings.NewReader(form.Encode()))
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if basic {
+		req.SetBasicAuth(url.QueryEscape(g.ClientID), url.QueryEscape(g.ClientSecret))
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false, Scrub(ctx, "revocation", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return false, fmt.Errorf("oauth revocation failed with status %d", resp.StatusCode)
+	}
+	return true, nil
+}
+
 type SignInResult struct {
 	Code     string  `json:"code"`
 	ClientID string  `json:"client_id,omitempty"`
@@ -533,10 +580,10 @@ func (s *SignIns) discover(ctx context.Context, client *http.Client, g *Grant, r
 	if asm.AuthorizationEndpoint == "" || asm.TokenEndpoint == "" {
 		return fmt.Errorf("%s names no authorization or token endpoint", server)
 	}
-	if err := CheckEndpoints(asm.AuthorizationEndpoint, asm.TokenEndpoint, asm.RegistrationEndpoint); err != nil {
+	if err := CheckEndpoints(asm.AuthorizationEndpoint, asm.TokenEndpoint, asm.RegistrationEndpoint, asm.RevocationEndpoint); err != nil {
 		return err
 	}
-	g.AuthURL, g.TokenURL = asm.AuthorizationEndpoint, asm.TokenEndpoint
+	g.AuthURL, g.TokenURL, g.RevocationURL = asm.AuthorizationEndpoint, asm.TokenEndpoint, asm.RevocationEndpoint
 	if g.Scope == "" {
 		if slices.Contains(asm.ScopesSupported, "offline_access") && !slices.Contains(scopes, "offline_access") {
 			scopes = append(scopes, "offline_access")

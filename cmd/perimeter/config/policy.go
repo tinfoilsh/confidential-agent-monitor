@@ -100,6 +100,7 @@ const (
 	standardModule = "perimeter/lib.rego"
 	baseModule     = "perimeter/base.rego"
 	decisionQuery  = "data.perimeter.decision"
+	ownerPrefix    = "policies/"
 )
 
 var (
@@ -136,7 +137,7 @@ func PreparePolicy[F any](ctx context.Context, cfg *Config, base string) (*Progr
 		modules[baseModule] = base
 	}
 	for _, name := range slices.Sorted(maps.Keys(cfg.Policies)) {
-		filename := "policies/" + name
+		filename := ownerPrefix + name
 		_, path, err := regoModule(filename, cfg.Policies[name])
 		if err != nil {
 			return nil, err
