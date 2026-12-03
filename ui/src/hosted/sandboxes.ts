@@ -2,8 +2,8 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { askText } from "../components";
-import { bunkerMembers } from "../owner";
-import type { Identity, ShellOpen, ShellOpener } from "../owner";
+import type { BunkerMembers } from "../monitor";
+import type { ShellOpen, ShellOpener } from "../owner";
 import {
   openShell,
   rpcChannel,
@@ -114,13 +114,6 @@ const agentKey = (resource: MKResource) =>
   sshPublicKey(
     ed25519.getPublicKey(unb64u(resource.monitor_identity_seed, 32)),
   );
-// Members check a bunker against the release its owner records on its Perimeter identity.
-const recorded = (
-  identity: Identity | undefined,
-  boot: NonNullable<Identity["sandbox"]>,
-) =>
-  identity?.sandbox?.source === boot.source &&
-  identity.sandbox.instance_id === boot.instance_id;
 
 const viaPerimeter = (monitor: OpenedMonitor, instance_id: string): Route => ({
   mode: "perimeter",
@@ -190,7 +183,7 @@ export async function sandboxClient(
   );
 
   return {
-    source: target.source,
+    owner,
     status: async (signal?: AbortSignal) => {
       const status = (await call(
         "GET",
@@ -228,8 +221,10 @@ export async function sandboxClient(
         0,
         signal,
       ) as Promise<SandboxStatus>,
-    members: (keys: string[], signal?: AbortSignal) =>
-      call("POST", "/members", { keys }, 0, signal),
+    members: (change?: "add" | "remove", key?: string) =>
+      (change
+        ? call("POST", `/members/${change}`, { key }, 0)
+        : call("GET", "/members", undefined, 0)) as Promise<string[]>,
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -374,19 +369,17 @@ export async function connectSandbox({
   const hostKey = monitor.hostKey();
   const { view } = await monitor.client.read(signal);
   checkHostKey(view.host_key, hostKey);
-  const identity = Object.values(view.config.identities ?? {}).find(
+  const known = Object.values(view.config.identities ?? {}).some(
     (identity) => identity.key === agent,
   );
-  const steps = connectPlan(status, agent, hostKey, !!identity, restore);
-  const boot = { source: sandbox.source, instance_id: binding.instance_id! };
-  if (steps.monitor || !recorded(identity, boot))
+  const steps = connectPlan(status, agent, hostKey, known, restore);
+  if (steps.monitor)
     await monitor.client.enroll(
-      { [row.name]: { key: agent, routes: false, restore, sandbox: boot } },
+      { [row.name]: { key: agent, routes: false, restore } },
       signal,
     );
   // The volume worker formats only a blank workspace and otherwise unlocks it.
   if (steps.sandbox) await sandbox.enroll(hostKey, true, signal);
-  await sandbox.members(bunkerMembers(view), signal);
   return sandbox;
 }
 
@@ -431,14 +424,14 @@ export async function openBunker(
 }
 
 // After a Monitor restart, re-links each still-authorized, bound sandbox to the
-// newly verified host key and current member keys; removed identities and CLI-held sandboxes are left alone.
+// newly verified host key; removed identities and CLI-held sandboxes are left alone.
 export async function relinkSandboxes(monitor: OpenedMonitor) {
   const failures: string[] = [];
   const hostKey = monitor.hostKey();
-  const { view } = await monitor.client.read(monitor.scope.signal);
-  checkHostKey(view.host_key, hostKey);
-  const identities = Object.values(view.config.identities ?? {});
-  const members = bunkerMembers(view);
+  checkHostKey(monitor.snapshot.view.host_key, hostKey);
+  const identities = Object.values(
+    monitor.snapshot.view.config.identities ?? {},
+  );
   const rows = (await monitor.scope.fresh()).filter(
     (row) => routed(monitor, row) && row.status === "running",
   );
@@ -451,8 +444,7 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
         if (!resolved) return;
         const { resource, binding } = resolved;
         const agent = agentKey(resource);
-        const identity = identities.find((identity) => identity.key === agent);
-        if (!identity) return;
+        if (!identities.some((identity) => identity.key === agent)) return;
         const sandbox = await sandboxClient(
           viaPerimeter(monitor, binding.instance_id!),
           resolved.row,
@@ -467,24 +459,6 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
           status.monitor_host_key !== hostKey
         )
           await sandbox.enroll(hostKey, false, monitor.scope.signal);
-        const boot = {
-          source: sandbox.source,
-          instance_id: binding.instance_id!,
-        };
-        if (!recorded(identity, boot))
-          await monitor.client.enroll(
-            {
-              [row.name]: {
-                key: agent,
-                routes: false,
-                restore: false,
-                sandbox: boot,
-              },
-            },
-            monitor.scope.signal,
-          );
-        if (status.volume === "unlocked")
-          await sandbox.members(members, monitor.scope.signal);
       } catch (cause) {
         failures.push(
           `${row.name}: ${cause instanceof Error ? cause.message : cause}`,
@@ -521,6 +495,23 @@ export async function acceptSandbox(
   const row = rows.find((r) => r.name === name && isSandbox(r));
   if (!row) throw new Error(`${name} is no longer in this account.`);
   await connectSandbox({ monitor, id: row.id, restore });
+}
+
+// The keys that may log in to a bunker besides its owner's, and the command a member runs to verify it by its owner key.
+export function bunkerMembers(
+  monitor: OpenedMonitor,
+  rows: Container[],
+  name: string,
+): BunkerMembers | undefined {
+  const row = rows.find((r) => r.name === name && isSandbox(r));
+  if (!row || !routed(monitor, row)) return undefined;
+  return async (change, key) => {
+    const sandbox = await connectSandbox({ monitor, id: row.id });
+    return {
+      keys: await sandbox.members(change, key),
+      command: `tinfoil attest-ssh ${row.id} --owner-key '${sandbox.owner}' --install`,
+    };
+  };
 }
 
 export function shellOpener(

@@ -29,6 +29,7 @@ import {
   RestoreRequired,
   acceptSandbox,
   approving,
+  bunkerMembers,
   relinkSandboxes,
   sandboxCandidates,
   shellOpener,
@@ -181,26 +182,6 @@ export default function Monitor(props: { session: Session }) {
     ),
   );
 
-  // One relink at a time, so an older member list never lands last.
-  let relinking = Promise.resolve();
-  const relink = (opened: OpenedMonitor) =>
-    (relinking = relinking.then(() =>
-      relinkSandboxes(opened).then(
-        (failures) => {
-          if (opened.scope.live() && failures.length)
-            setNotice(
-              `Some bunkers could not be re-linked: ${failures.join("; ")}`,
-            );
-        },
-        (cause) => {
-          if (opened.scope.live())
-            setNotice(
-              `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
-            );
-        },
-      ),
-    ));
-
   const join = async () => {
     const owner = invite;
     invite = undefined;
@@ -234,9 +215,24 @@ export default function Monitor(props: { session: Session }) {
       if (!current.signal.aborted && opened.scope.live()) {
         setSession(opened);
         setLinking(true);
-        void relink(opened).finally(() => {
-          if (opened.scope.live()) setLinking(false);
-        });
+        void relinkSandboxes(opened)
+          .then(
+            (failures) => {
+              if (opened.scope.live() && failures.length)
+                setNotice(
+                  `Some bunkers could not be re-linked: ${failures.join("; ")}`,
+                );
+            },
+            (cause) => {
+              if (opened.scope.live())
+                setNotice(
+                  `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
+                );
+            },
+          )
+          .finally(() => {
+            if (opened.scope.live()) setLinking(false);
+          });
       }
     } catch (cause) {
       if (!current.signal.aborted) {
@@ -464,7 +460,13 @@ export default function Monitor(props: { session: Session }) {
                     href("join", opened.resource.owner_public_key)
                   : undefined
               }
-              syncMembers={() => relink(opened)}
+              members={(name) =>
+                bunkerMembers(
+                  opened,
+                  props.session.inventory().value ?? [],
+                  name,
+                )
+              }
               tinfoilApiKeys={async () =>
                 usableApiKeys(await opened.scope.api("/api/keys/"))
               }

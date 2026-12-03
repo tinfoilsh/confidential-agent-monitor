@@ -2,6 +2,7 @@ import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
 import * as owner from "./owner.js";
 import {
   Copy,
+  CopyField,
   askConfirm,
   askText,
   ConnectorIcon,
@@ -20,7 +21,7 @@ import {
   SkeletonRows,
   href,
 } from "./components";
-import { useMonitor } from "./monitor";
+import { useMonitor, type BunkerMembers } from "./monitor";
 
 export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
@@ -491,10 +492,7 @@ function AddSandbox(props: { class: string }) {
 export function AddAgent(props: { bunker?: boolean }) {
   const m = useMonitor(),
     [key, setKey] = createSignal(""),
-    [bunkerName, setBunkerName] = createSignal(""),
-    [allBunkers, setAllBunkers] = createSignal(false),
-    id = createUniqueId(),
-    offersBunkers = !props.bunker && !!m.options.syncMembers;
+    [bunkerName, setBunkerName] = createSignal("");
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     try {
@@ -520,12 +518,7 @@ export function AddAgent(props: { bunker?: boolean }) {
             : "This key is already a trusted device.",
         );
       await m.edit(
-        owner.edits.addIdentity(
-          name,
-          pub,
-          !props.bunker,
-          offersBunkers && allBunkers(),
-        ),
+        owner.edits.addIdentity(name, pub, !props.bunker),
         href("agents", name),
       );
     } catch (cause) {
@@ -557,27 +550,11 @@ export function AddAgent(props: { bunker?: boolean }) {
           placeholder="ssh-ed25519 …"
         />
       </label>
-      <Show when={offersBunkers}>
-        <div class="setting-row setting-box">
-          <label for={id}>Access to all bunkers</label>
-          <input
-            id={id}
-            type="checkbox"
-            role="switch"
-            checked={allBunkers()}
-            onChange={(e) => setAllBunkers(e.currentTarget.checked)}
-          />
-        </div>
-      </Show>
-      <Show when={props.bunker || !offersBunkers || allBunkers()}>
-        <p class="muted">
-          {props.bunker
-            ? "An agent with this key connects to the Perimeter as this bunker."
-            : offersBunkers
-              ? "This key will be able to log in to each of your bunkers through the Perimeter, with full control of it, including who else may log in."
-              : "This key will be able to SSH into your bunkers through the Perimeter."}
-        </p>
-      </Show>
+      <p class="muted">
+        {props.bunker
+          ? "An agent with this key connects to the Perimeter as this bunker."
+          : "This key will be able to SSH into your bunkers through the Perimeter."}
+      </p>
       <button class="primary" disabled={m.busy()}>
         {props.bunker ? "Add bunker" : "Add trusted device"}
       </button>
@@ -1140,6 +1117,85 @@ function IdentityPolicy(props: { name: string }) {
     </>
   );
 }
+// Each change goes to the bunker over its owner channel, so the list is the bunker's own.
+function MemberKeys(props: { edit: BunkerMembers }) {
+  const m = useMonitor(),
+    [members, setMembers] = createSignal<{ keys: string[]; command: string }>(),
+    [pending, setPending] = createSignal(false),
+    [key, setKey] = createSignal("");
+  const run = (change?: "add" | "remove", value?: string) => {
+    setPending(true);
+    return props
+      .edit(change, value)
+      .then((next) => {
+        setMembers(next);
+        if (change === "add") setKey("");
+      }, m.report)
+      .finally(() => setPending(false));
+  };
+  void run();
+  return (
+    <div class="section-content">
+      <Show
+        when={members()}
+        fallback={
+          pending() && <SkeletonRows label="Connecting to the bunker…" />
+        }
+      >
+        {(list) => (
+          <>
+            <For each={list().keys}>
+              {(member) => (
+                <div class="setting-row">
+                  <code title={member}>
+                    {member.split(" ")[0]} …{member.slice(-12)}
+                  </code>
+                  <button
+                    type="button"
+                    disabled={pending()}
+                    onClick={() => void run("remove", member)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+            </For>
+            <CopyField
+              label="Members log in with this command"
+              value={list().command}
+              copyLabel="Copy command"
+            />
+            <p class="muted">
+              They reach this bunker through this Perimeter, so also add their
+              key as a trusted device.
+            </p>
+            <form
+              class="form-fields"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run("add", key());
+              }}
+            >
+              <label>
+                SSH public key
+                <textarea
+                  required
+                  rows={2}
+                  value={key()}
+                  onInput={(e) => setKey(e.currentTarget.value)}
+                  placeholder="ssh-ed25519 …"
+                />
+              </label>
+              <button class="primary" disabled={pending()}>
+                Add member
+              </button>
+            </form>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
 function AgentSettings(props: { name: string }) {
   if (owner.isDevice(props.name))
     return (
@@ -1171,6 +1227,22 @@ function AgentSettings(props: { name: string }) {
         </div>
         <IdentityPolicy name={props.name} />
       </section>
+      <Show when={m.membersFor(props.name)}>
+        {(edit) => (
+          <ResourceDisclosure
+            class="section-disclosure agent-maintenance"
+            summary={
+              <DisclosureHeading
+                title="Members"
+                description="SSH keys that may log in besides yours"
+                small
+              />
+            }
+          >
+            {() => <MemberKeys edit={edit()} />}
+          </ResourceDisclosure>
+        )}
+      </Show>
       <Show when={identity()}>
         <ResourceDisclosure
           class="section-disclosure agent-maintenance"

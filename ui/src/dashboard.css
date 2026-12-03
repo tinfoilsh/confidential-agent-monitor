@@ -1873,11 +1873,6 @@ details[open] > summary > .collection-chevron {
 .form-fields .setting-row {
   padding: 0;
 }
-.form-fields .setting-box {
-  padding: var(--card-row-inset);
-  border: 1px solid var(--line);
-  border-radius: var(--card-radius);
-}
 .field,
 .form-fields > label {
   display: grid;

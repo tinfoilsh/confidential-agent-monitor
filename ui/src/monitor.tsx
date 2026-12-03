@@ -44,14 +44,19 @@ export type MonitorOptions = {
   accept?: (name: string, restore: boolean) => Promise<void>;
   // Hosted builds give the owner a link that lets someone join this Perimeter.
   invite?: string;
-  // Hosted builds give each bunker the keys of the devices that may log in to it.
-  syncMembers?: () => Promise<void>;
+  // Hosted builds manage the SSH keys that may log in to a bunker besides its owner's.
+  members?: (name: string) => BunkerMembers | undefined;
   // Hosted builds list the signed-in account's Tinfoil API keys.
   tinfoilApiKeys?: () => Promise<TinfoilApiKey[]>;
   // Hosted builds name the Perimeter in the command that opens it locally.
   perimeter?: string;
 };
 export type TinfoilApiKey = { name: string; key: string };
+// Adds or removes one key, unless change is empty, and lists the keys with the command a member runs to log in.
+export type BunkerMembers = (
+  change?: "add" | "remove",
+  key?: string,
+) => Promise<{ keys: string[]; command: string }>;
 
 function createMonitor(options: MonitorOptions) {
   const lifetime = new AbortController();
@@ -184,18 +189,11 @@ function createMonitor(options: MonitorOptions) {
     return next;
   });
   const view = createMemo(() => projected()?.view);
-  const members = createMemo(
-    () => snapshot() && owner.bunkerMembers(snapshot()!.view).join("\n"),
-  );
-  createEffect(
-    on(
-      members,
-      (list) => {
-        if (list !== undefined) void options.syncMembers?.();
-      },
-      { defer: true },
-    ),
-  );
+  // A renamed bunker keeps the key that names its sandbox.
+  const sandboxName = (name: string) => {
+    const key = view()?.config.identities?.[name]?.key;
+    return options.candidates?.().find((c) => c.key === key)?.name ?? name;
+  };
   // Archived records continue past the live log, which the monitor caps and clears on restart.
   const [archived, setArchived] = createSignal<owner.RequestRecord[]>([]);
   const [older, setOlder] = createSignal<string | null>("");
@@ -634,12 +632,8 @@ function createMonitor(options: MonitorOptions) {
       setShells((open) => (open.includes(name) ? open : [...open, name])),
     closeShell: (name: string) =>
       setShells((open) => open.filter((n) => n !== name)),
-    // A renamed bunker keeps the key that names its sandbox.
-    shellFor: (name: string) => {
-      const key = view()?.config.identities?.[name]?.key;
-      const sandbox = options.candidates?.().find((c) => c.key === key);
-      return options.shell?.(sandbox?.name ?? name);
-    },
+    shellFor: (name: string) => options.shell?.(sandboxName(name)),
+    membersFor: (name: string) => options.members?.(sandboxName(name)),
     sandboxesLoading: () => options.sandboxesLoading?.() ?? false,
     waiting,
     accepting,
