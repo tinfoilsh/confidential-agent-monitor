@@ -20,6 +20,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/flynn/noise"
 	"golang.org/x/crypto/chacha20poly1305"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -81,20 +82,32 @@ func LoadKey(path string) (noise.DHKey, error) {
 	return noise.DHKey{Private: private.Bytes(), Public: private.PublicKey().Bytes()}, nil
 }
 
-func ParseSigner(value string) (ed25519.PublicKey, bool) {
-	encoded, ok := strings.CutPrefix(value, signerPrefix)
-	key, err := base64.StdEncoding.Strict().DecodeString(encoded)
-	if !ok || err != nil || len(key) != ed25519.PublicKeySize || signerPrefix+base64.StdEncoding.EncodeToString(key) != value {
+// ParseSigner reads one SSH public key in canonical authorized_keys form, or the "ed25519:" spelling older resources measure.
+func ParseSigner(value string) (ssh.PublicKey, bool) {
+	var key ssh.PublicKey
+	if encoded, legacy := strings.CutPrefix(value, signerPrefix); legacy {
+		raw, err := base64.StdEncoding.Strict().DecodeString(encoded)
+		if err != nil || len(raw) != ed25519.PublicKeySize || base64.StdEncoding.EncodeToString(raw) != encoded {
+			return nil, false
+		}
+		key, _ = ssh.NewPublicKey(ed25519.PublicKey(raw))
+	} else if parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value)); err == nil && strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(parsed)), "\n") == value {
+		key = parsed
+	} else {
 		return nil, false
 	}
-	point, err := new(edwards25519.Point).SetBytes(key)
-	if err != nil || !bytes.Equal(point.Bytes(), key) || new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 1 {
-		return nil, false
+	if key.Type() == ssh.KeyAlgoED25519 {
+		wire := key.Marshal()
+		raw := wire[len(wire)-ed25519.PublicKeySize:]
+		point, err := new(edwards25519.Point).SetBytes(raw)
+		if err != nil || !bytes.Equal(point.Bytes(), raw) || new(edwards25519.Point).MultByCofactor(point).Equal(edwards25519.NewIdentityPoint()) == 1 {
+			return nil, false
+		}
 	}
 	return key, true
 }
 
-func Signed(signer ed25519.PublicKey, prefix string) func(channelBinding, first []byte) error {
+func Signed(signer ssh.PublicKey, prefix string) func(channelBinding, first []byte) error {
 	return func(binding, first []byte) error {
 		var signed struct {
 			Signature []byte `json:"signature"`
@@ -102,7 +115,7 @@ func Signed(signer ed25519.PublicKey, prefix string) func(channelBinding, first 
 		if json.Unmarshal(first, &signed) != nil {
 			return ErrMalformed
 		}
-		if !ed25519.Verify(signer, append([]byte(prefix), binding...), signed.Signature) {
+		if signer.Verify(append([]byte(prefix), binding...), &ssh.Signature{Format: signer.Type(), Blob: signed.Signature}) != nil {
 			return errSignature
 		}
 		return nil

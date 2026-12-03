@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
@@ -65,7 +64,7 @@ var (
 )
 
 type owner struct {
-	publicKey   ed25519.PublicKey
+	publicKey   ssh.PublicKey
 	fingerprint string
 	sessionKey  noise.DHKey
 }
@@ -453,7 +452,7 @@ func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, n
 	}
 }
 
-// A member's hello names the enrolled Ed25519 key that signs it.
+// A member's hello names the enrolled key that signs it.
 func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
 		Key string `json:"key"`
@@ -463,11 +462,7 @@ func (s *state) sessionMember(binding, first []byte) (string, error) {
 	if !valid {
 		return "", errNotMember
 	}
-	public, err := ssh.NewPublicKey(key)
-	if err != nil {
-		return "", err
-	}
-	fingerprint := ssh.FingerprintSHA256(public)
+	fingerprint := ssh.FingerprintSHA256(key)
 	if _, known := s.identities.Lookup(fingerprint); !known {
 		return "", errNotMember
 	}
