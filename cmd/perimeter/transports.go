@@ -130,7 +130,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			case err == nil && open.Open == openRPC:
 				served := api
 				if !isOwner {
-					served = s.identityAdmin(ctx, end, member, "")
+					served = s.identityAdmin(ctx, end, member, "", true)
 				}
 				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
 			case err == nil && open.Open == openRelay:

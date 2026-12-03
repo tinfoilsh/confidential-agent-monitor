@@ -190,6 +190,9 @@ func (m adminMount) perform(r *http.Request, describe routeCalls, input any, run
 		}
 		c, _ := callerFrom(r.Context())
 		for _, call := range calls {
+			if m.quietRead(r.Context(), c.Stream, call) {
+				continue
+			}
 			if err := m.authorizeOperation(r.Context(), r.Context(), c.Stream, facts.Capture(call, nil)); err != nil {
 				return err
 			}

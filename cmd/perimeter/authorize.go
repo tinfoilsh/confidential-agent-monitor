@@ -83,6 +83,8 @@ type stream struct {
 	valid                   func() bool
 	opened                  *request
 	allowed                 []*request
+	// Set on a session of the owner socket, which a console polls.
+	console bool
 }
 
 // The perimeter connection is built in, so it never changes.
@@ -393,6 +395,26 @@ func (s *state) authorizeOperation(ctx, connected context.Context, a *stream, ev
 		return refused
 	}
 	return nil
+}
+
+// A console's read that is allowed outright and leaves the label as it is goes unrecorded.
+func (s held) quiet(a *stream, d *config.Decision) bool {
+	l := s.label(a.name)
+	return a.console && d.Outcome == config.OutcomeAllow && d.Next.Trust == l.Trust && d.Next.Audience == l.Audience
+}
+
+func (s *state) quietRead(ctx context.Context, a *stream, call facts.Observation) (quiet bool) {
+	if !a.console || s.settings.Load().mutates(call) {
+		return false
+	}
+	s.locked(func(h held) {
+		req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), label: h.label(a.name), approved: []string{}}
+		r, refused := h.decideRequest(ctx, a, req)
+		if quiet = refused == nil && h.quiet(a, r.Decision); quiet {
+			a.remember(req)
+		}
+	})
+	return quiet
 }
 
 // A repeated event is rechecked once, with every approval it was allowed with.

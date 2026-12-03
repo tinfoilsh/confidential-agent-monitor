@@ -420,21 +420,22 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 		return nil
 	}
 	decision.Next = &next
-	call := perimeterCall(d.action, map[string]any{"subjects": disclosed})
-	f := d.st.callFacts(call)
+	f := d.st.callFacts(perimeterCall(d.action, map[string]any{"subjects": disclosed}))
 	d.st.completeFacts(f, d.p, config.PerimeterConnection, config.KindOperation, d.label)
 	raw, err := json.Marshal(f)
 	if err != nil {
 		return err
 	}
-	r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
-	refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
-	h.settleRecord(r, refused)
-	if refused != nil {
-		return refused
+	c, _ := callerFrom(ctx)
+	if !h.quiet(c.Stream, decision) {
+		r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
+		refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
+		h.settleRecord(r, refused)
+		if refused != nil {
+			return refused
+		}
 	}
 	// Each subject is rechecked as the read the filter decided for it.
-	c, _ := callerFrom(ctx)
 	for _, subject := range disclosed {
 		read := facts.Capture(perimeterCall(d.action, map[string]any{"subject": subject}), nil)
 		c.Stream.remember(&request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
