@@ -16,8 +16,8 @@ import { Header } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
 import { PRODUCT } from "./product";
-import { openBunker, type SandboxClient } from "./sandboxes";
-import { SANDBOX_REPO, STARTING, type Session } from "./session";
+import { approving, openBunker, type SandboxClient } from "./sandboxes";
+import { STARTING, isSandbox, type Session } from "./session";
 import "./console.css";
 
 const SandboxTerminal = lazy(() => import("../SandboxTerminal"));
@@ -45,8 +45,7 @@ export default function Bunker(props: { session: Session }) {
     }),
   );
   const inventory = () => props.session.inventory();
-  const row = () =>
-    inventory().value?.find((r) => r.id === id && r.repo === SANDBOX_REPO);
+  const row = () => inventory().value?.find((r) => r.id === id && isSandbox(r));
   const name = () => row()?.name ?? "your bunker";
   const booting = () => STARTING.includes(row()?.status ?? "");
   const title = () => {
@@ -79,7 +78,9 @@ export default function Bunker(props: { session: Session }) {
     setError("");
     try {
       const scope = props.session.bind();
-      const sandbox = await openBunker(scope, id, current.signal);
+      const sandbox = await approving(name(), () =>
+        openBunker(scope, id, current.signal),
+      );
       if (!current.signal.aborted && scope.live()) {
         verified = sandbox;
         setReady(true);
