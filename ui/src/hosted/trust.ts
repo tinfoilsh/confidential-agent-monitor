@@ -115,10 +115,16 @@ export function sandboxTarget(
     connection.config_digest !== bytesToHex(sha256(config))
   ) {
     const { reference } = registryTarget(row, config, registry);
-    return { reference, verifier: { configRegistryIDs: [registry] } };
+    return {
+      reference,
+      source: reference,
+      verifier: { configRegistryIDs: [registry] },
+    };
   }
   return {
     reference: "",
+    // Its owner pins the config itself for members, as the CLI does.
+    source: `sha256:${connection.config_digest}`,
     verifier: { embeddedReferences: { config: { bytes: config } } },
   };
 }

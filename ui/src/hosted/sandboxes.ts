@@ -190,7 +190,7 @@ export async function sandboxClient(
   );
 
   return {
-    source: target.reference,
+    source: target.source,
     status: async (signal?: AbortSignal) => {
       const status = (await call(
         "GET",
