@@ -99,7 +99,14 @@ export function Agents(props: { expanded?: string; group?: string }) {
             !members().length &&
             !waiting().length;
           return (
-            <Show when={members().length || waiting().length || loading()}>
+            <Show
+              when={
+                members().length ||
+                waiting().length ||
+                loading() ||
+                (kind === "devices" && m.options.invite)
+              }
+            >
               <div class="resource-list collection-list">
                 <div class="resource-heading">
                   <h2>
@@ -112,10 +119,26 @@ export function Agents(props: { expanded?: string; group?: string }) {
                     when={kind === "devices"}
                     fallback={<AddSandbox class="button" />}
                   >
-                    <a class="button" href="#pair">
-                      <Icon name="plus" />
-                      Add trusted device
-                    </a>
+                    <div class="form-actions">
+                      <Show when={m.options.invite}>
+                        {(link) => (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void navigator.clipboard
+                                .writeText(link())
+                                .then(() => m.notify("Invite link copied"))
+                            }
+                          >
+                            Copy invite link
+                          </button>
+                        )}
+                      </Show>
+                      <a class="button" href="#pair">
+                        <Icon name="plus" />
+                        Add trusted device
+                      </a>
+                    </div>
                   </Show>
                 </div>
                 <Show when={loading()}>
@@ -468,7 +491,10 @@ function AddSandbox(props: { class: string }) {
 export function AddAgent(props: { bunker?: boolean }) {
   const m = useMonitor(),
     [key, setKey] = createSignal(""),
-    [bunkerName, setBunkerName] = createSignal("");
+    [bunkerName, setBunkerName] = createSignal(""),
+    [allBunkers, setAllBunkers] = createSignal(false),
+    id = createUniqueId(),
+    offersBunkers = !props.bunker && !!m.options.syncMembers;
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     try {
@@ -494,7 +520,12 @@ export function AddAgent(props: { bunker?: boolean }) {
             : "This key is already a trusted device.",
         );
       await m.edit(
-        owner.edits.addIdentity(name, pub, !props.bunker),
+        owner.edits.addIdentity(
+          name,
+          pub,
+          !props.bunker,
+          offersBunkers && allBunkers(),
+        ),
         href("agents", name),
       );
     } catch (cause) {
@@ -526,11 +557,27 @@ export function AddAgent(props: { bunker?: boolean }) {
           placeholder="ssh-ed25519 …"
         />
       </label>
-      <p class="muted">
-        {props.bunker
-          ? "An agent with this key connects to the Perimeter as this bunker."
-          : "This key will be able to SSH into your bunkers through the Perimeter."}
-      </p>
+      <Show when={offersBunkers}>
+        <div class="setting-row setting-box">
+          <label for={id}>Access to all bunkers</label>
+          <input
+            id={id}
+            type="checkbox"
+            role="switch"
+            checked={allBunkers()}
+            onChange={(e) => setAllBunkers(e.currentTarget.checked)}
+          />
+        </div>
+      </Show>
+      <Show when={props.bunker || !offersBunkers || allBunkers()}>
+        <p class="muted">
+          {props.bunker
+            ? "An agent with this key connects to the Perimeter as this bunker."
+            : offersBunkers
+              ? "This key will be able to log in to each of your bunkers through the Perimeter, with full control of it, including who else may log in."
+              : "This key will be able to SSH into your bunkers through the Perimeter."}
+        </p>
+      </Show>
       <button class="primary" disabled={m.busy()}>
         {props.bunker ? "Add bunker" : "Add trusted device"}
       </button>

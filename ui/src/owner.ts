@@ -262,7 +262,12 @@ export type OwnerApi = {
   ): Promise<null>;
   enroll(
     identities: {
-      [name: string]: { key: string; routes: boolean; restore: boolean };
+      [name: string]: {
+        key: string;
+        routes: boolean;
+        restore: boolean;
+        sandbox?: Identity["sandbox"];
+      };
     },
     signal?: AbortSignal,
   ): Promise<View>;
@@ -826,8 +831,21 @@ export const isBuiltin = (name: string) => name === PERIMETER;
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
+const BUNKERS_RELAY = "bunkers.relay";
 // The built-in group granting config.deviceActions on the Perimeter.
 const DEVICE = "device";
+// Lets a device list bunkers in the console and log in to each of them.
+const ALL_BUNKERS_ACTIONS: Record<string, Mode> = {
+  "overview.read": "allow",
+  [BUNKERS_RELAY]: "allow",
+};
+// Each bunker also lets in the keys of identities allowed to relay to bunkers.
+export const bunkerMembers = (view: View) =>
+  Object.values(view.config.identities ?? {}).flatMap(({ key, connections }) =>
+    key && connections?.[PERIMETER]?.actions?.[BUNKERS_RELAY] === "allow"
+      ? [key.trim().split(/\s+/).slice(0, 2).join(" ")]
+      : [],
+  );
 const flatten = (nodes: ResolvedNode[] = []): ResolvedNode[] =>
   nodes.flatMap((node) => [node, ...flatten(node.children)]);
 // A connection's action tree comes once, with each holder's settings by index, depth first; an older Perimeter sends whole trees.
@@ -1939,13 +1957,20 @@ export const edits = {
       })),
     ];
   },
-  addIdentity: (name: string, key: string, device: boolean) =>
+  addIdentity: (
+    name: string,
+    key: string,
+    device: boolean,
+    allBunkers: boolean,
+  ) =>
     sourceChanges({
       identities: {
         [name]: {
           key: key.trim(),
           ...(device && { groups: [DEVICE] }),
-          connections: {},
+          connections: allBunkers
+            ? { [PERIMETER]: { actions: ALL_BUNKERS_ACTIONS } }
+            : {},
         },
       },
     }),

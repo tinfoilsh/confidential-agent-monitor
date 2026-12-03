@@ -42,6 +42,10 @@ export type MonitorOptions = {
   candidates?: () => { name: string; key: string }[];
   sandboxesLoading?: () => boolean;
   accept?: (name: string, restore: boolean) => Promise<void>;
+  // Hosted builds give the owner a link that lets someone join this Perimeter.
+  invite?: string;
+  // Hosted builds give each bunker the keys of the devices that may log in to it.
+  syncMembers?: () => Promise<void>;
   // Hosted builds list the signed-in account's Tinfoil API keys.
   tinfoilApiKeys?: () => Promise<TinfoilApiKey[]>;
   // Hosted builds name the Perimeter in the command that opens it locally.
@@ -180,6 +184,18 @@ function createMonitor(options: MonitorOptions) {
     return next;
   });
   const view = createMemo(() => projected()?.view);
+  const members = createMemo(
+    () => snapshot() && owner.bunkerMembers(snapshot()!.view).join("\n"),
+  );
+  createEffect(
+    on(
+      members,
+      (list) => {
+        if (list !== undefined) void options.syncMembers?.();
+      },
+      { defer: true },
+    ),
+  );
   // Archived records continue past the live log, which the monitor caps and clears on restart.
   const [archived, setArchived] = createSignal<owner.RequestRecord[]>([]);
   const [older, setOlder] = createSignal<string | null>("");

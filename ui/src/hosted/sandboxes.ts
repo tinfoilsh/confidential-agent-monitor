@@ -1,7 +1,8 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
-import type { ShellOpen, ShellOpener } from "../owner";
+import { bunkerMembers } from "../owner";
+import type { Identity, ShellOpen, ShellOpener } from "../owner";
 import {
   openShell,
   rpcChannel,
@@ -72,6 +73,13 @@ const agentKey = (resource: MKResource) =>
   sshPublicKey(
     ed25519.getPublicKey(unb64u(resource.monitor_identity_seed, 32)),
   );
+// Members check a bunker against the release its owner records on its Perimeter identity.
+const recorded = (
+  identity: Identity | undefined,
+  boot: NonNullable<Identity["sandbox"]>,
+) =>
+  identity?.sandbox?.source === boot.source &&
+  identity.sandbox.instance_id === boot.instance_id;
 
 const viaPerimeter = (monitor: OpenedMonitor, instance_id: string): Route => ({
   mode: "perimeter",
@@ -138,6 +146,7 @@ export async function sandboxClient(
   );
 
   return {
+    source: target.reference,
     status: async (signal?: AbortSignal) => {
       const status = (await call(
         "GET",
@@ -175,6 +184,8 @@ export async function sandboxClient(
         0,
         signal,
       ) as Promise<SandboxStatus>,
+    members: (keys: string[], signal?: AbortSignal) =>
+      call("POST", "/members", { keys }, 0, signal),
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -319,17 +330,19 @@ export async function connectSandbox({
   const hostKey = monitor.hostKey();
   const { view } = await monitor.client.read(signal);
   checkHostKey(view.host_key, hostKey);
-  const known = Object.values(view.config.identities ?? {}).some(
+  const identity = Object.values(view.config.identities ?? {}).find(
     (identity) => identity.key === agent,
   );
-  const steps = connectPlan(status, agent, hostKey, known, restore);
-  if (steps.monitor)
+  const steps = connectPlan(status, agent, hostKey, !!identity, restore);
+  const boot = { source: sandbox.source, instance_id: binding.instance_id! };
+  if (steps.monitor || !recorded(identity, boot))
     await monitor.client.enroll(
-      { [row.name]: { key: agent, routes: false, restore } },
+      { [row.name]: { key: agent, routes: false, restore, sandbox: boot } },
       signal,
     );
   // The volume worker formats only a blank workspace and otherwise unlocks it.
   if (steps.sandbox) await sandbox.enroll(hostKey, true, signal);
+  await sandbox.members(bunkerMembers(view), signal);
   return sandbox;
 }
 
@@ -374,14 +387,14 @@ export async function openBunker(
 }
 
 // After a Monitor restart, re-links each still-authorized, bound sandbox to the
-// newly verified host key; removed identities and CLI-held sandboxes are left alone.
+// newly verified host key and current member keys; removed identities and CLI-held sandboxes are left alone.
 export async function relinkSandboxes(monitor: OpenedMonitor) {
   const failures: string[] = [];
   const hostKey = monitor.hostKey();
-  checkHostKey(monitor.snapshot.view.host_key, hostKey);
-  const identities = Object.values(
-    monitor.snapshot.view.config.identities ?? {},
-  );
+  const { view } = await monitor.client.read(monitor.scope.signal);
+  checkHostKey(view.host_key, hostKey);
+  const identities = Object.values(view.config.identities ?? {});
+  const members = bunkerMembers(view);
   const rows = (await monitor.scope.fresh()).filter(
     (row) => routed(monitor, row) && row.status === "running",
   );
@@ -394,7 +407,8 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
         if (!resolved) return;
         const { resource, binding } = resolved;
         const agent = agentKey(resource);
-        if (!identities.some((identity) => identity.key === agent)) return;
+        const identity = identities.find((identity) => identity.key === agent);
+        if (!identity) return;
         const sandbox = await sandboxClient(
           viaPerimeter(monitor, binding.instance_id!),
           resolved.row,
@@ -409,6 +423,24 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
           status.monitor_host_key !== hostKey
         )
           await sandbox.enroll(hostKey, false, monitor.scope.signal);
+        const boot = {
+          source: sandbox.source,
+          instance_id: binding.instance_id!,
+        };
+        if (!recorded(identity, boot))
+          await monitor.client.enroll(
+            {
+              [row.name]: {
+                key: agent,
+                routes: false,
+                restore: false,
+                sandbox: boot,
+              },
+            },
+            monitor.scope.signal,
+          );
+        if (status.volume === "unlocked")
+          await sandbox.members(members, monitor.scope.signal);
       } catch (cause) {
         failures.push(
           `${row.name}: ${cause instanceof Error ? cause.message : cause}`,

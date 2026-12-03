@@ -9,14 +9,21 @@ import {
   onCleanup,
 } from "solid-js";
 import App from "../App";
-import { AuthCard, AuthScreen, Icon, Loading, askConfirm } from "../components";
+import {
+  AuthCard,
+  AuthScreen,
+  Icon,
+  Loading,
+  askConfirm,
+  href,
+} from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED } from "../owner";
 import { UUID, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
-import { openMonitor, type OpenedMonitor } from "./monitors";
+import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
 import { PRODUCT } from "./product";
 import {
   RestoreRequired,
@@ -25,7 +32,13 @@ import {
   sandboxCandidates,
   shellOpener,
 } from "./sandboxes";
-import { MONITOR_REPO, STARTING, ownerKey, type Session } from "./session";
+import {
+  MONITOR_REPO,
+  STARTING,
+  ownerKey,
+  type Container,
+  type Session,
+} from "./session";
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
@@ -62,6 +75,8 @@ export default function Monitor(props: { session: Session }) {
   onCleanup(() => removeEventListener("hashchange", restored));
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
+  // An invite names the owner whose Perimeter a member joins; it grants nothing by itself.
+  let invite = /^#join\/(.+)$/.exec(location.hash)?.[1];
   const [error, setError] = createSignal("");
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
@@ -69,6 +84,8 @@ export default function Monitor(props: { session: Session }) {
   const [cancelled, setCancelled] = createSignal(false);
   const [linking, setLinking] = createSignal(false);
   const [session, setSession] = createSignal<OpenedMonitor>();
+  // A member's list leaves out a Perimeter it did not create, so it is read by ID.
+  const [detail, setDetail] = createSignal<Container | null>();
   let attempt: AbortController | undefined;
   const cancel = () => {
     attempt?.abort();
@@ -86,23 +103,47 @@ export default function Monitor(props: { session: Session }) {
       setCancelled(false);
       setNotice("");
       setLinking(false);
+      setDetail(undefined);
       if (session() && !session()!.scope.live()) setSession(undefined);
     }),
   );
-  const row = () =>
-    props.session
-      .inventory()
-      .value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
   const inventory = () => props.session.inventory();
+  const listed = () =>
+    inventory().value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
+  createEffect(
+    on(
+      () => inventory().loading,
+      (loading) => {
+        if (loading || !inventory().value || listed() || !UUID.test(id)) return;
+        const scope = props.session.bind();
+        scope.api(`/api/containers/${id}`).then(
+          (value) => {
+            const found = value as Container;
+            if (scope.live())
+              setDetail(
+                found.id === id && found.repo === MONITOR_REPO ? found : null,
+              );
+          },
+          () => scope.live() && setDetail(null),
+        );
+      },
+    ),
+  );
+  const row = () => listed() ?? detail() ?? undefined;
+  const missing = () =>
+    inventory().value && !inventory().loading && !row() && detail() === null;
   const addedKey = () => {
+    const owner = ownerKey(row());
     const resource = props.session
       .unlocked()
       ?.payload.resources.find(
-        (r) => r.kind === "monitor" && r.binding?.container_id === id,
+        (r) =>
+          r.kind === "monitor" &&
+          r.binding?.container_id === id &&
+          !!owner &&
+          r.binding.owner === owner,
       );
-    return resource && resource.owner_public_key !== ownerKey(row())
-      ? ownerSSHKey(unb64u(resource.owner_seed))
-      : undefined;
+    return resource && ownerSSHKey(unb64u(resource.owner_seed));
   };
   const booting = () => STARTING.includes(row()?.status ?? "");
   const title = () => {
@@ -116,8 +157,7 @@ export default function Monitor(props: { session: Session }) {
     if (booting()) return `Waiting for ${name} to start…`;
     if (row() && row()!.status !== "running")
       return `${name} is ${row()!.status}`;
-    if (inventory().value && !inventory().loading && !row())
-      return "Perimeter not found";
+    if (missing()) return "Perimeter not found";
     return "Connecting to bunker…";
   };
   createEffect(
@@ -132,11 +172,49 @@ export default function Monitor(props: { session: Session }) {
           !session()
         ) {
           opening = false;
-          void open();
+          void join().then(open, (cause) =>
+            setError(cause instanceof Error ? cause.message : String(cause)),
+          );
         }
       },
     ),
   );
+
+  // One relink at a time, so an older member list never lands last.
+  let relinking = Promise.resolve();
+  const relink = (opened: OpenedMonitor) =>
+    (relinking = relinking.then(() =>
+      relinkSandboxes(opened).then(
+        (failures) => {
+          if (opened.scope.live() && failures.length)
+            setNotice(
+              `Some bunkers could not be re-linked: ${failures.join("; ")}`,
+            );
+        },
+        (cause) => {
+          if (opened.scope.live())
+            setNotice(
+              `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
+            );
+        },
+      ),
+    ));
+
+  const join = async () => {
+    const owner = invite;
+    invite = undefined;
+    if (!owner) return;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (
+      await askConfirm({
+        title: `Join ${row()?.name ?? "this Perimeter"}?`,
+        description:
+          "Join only if you know who sent you this link. You can open it once its owner adds the key this makes.",
+        confirmLabel: "Join",
+      })
+    )
+      await joinMonitor(props.session.bind(), id, decodeURIComponent(owner));
+  };
 
   const open = async () => {
     if (busy() || row()?.status !== "running" || inventory().error) return;
@@ -155,24 +233,9 @@ export default function Monitor(props: { session: Session }) {
       if (!current.signal.aborted && opened.scope.live()) {
         setSession(opened);
         setLinking(true);
-        void relinkSandboxes(opened)
-          .then(
-            (failures) => {
-              if (opened.scope.live() && failures.length)
-                setNotice(
-                  `Some bunkers could not be re-linked: ${failures.join("; ")}`,
-                );
-            },
-            (cause) => {
-              if (opened.scope.live())
-                setNotice(
-                  `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
-                );
-            },
-          )
-          .finally(() => {
-            if (opened.scope.live()) setLinking(false);
-          });
+        void relink(opened).finally(() => {
+          if (opened.scope.live()) setLinking(false);
+        });
       }
     } catch (cause) {
       if (!current.signal.aborted) {
@@ -285,11 +348,7 @@ export default function Monitor(props: { session: Session }) {
                           Try again
                         </button>
                       </Match>
-                      <Match
-                        when={
-                          inventory().value && !inventory().loading && !row()
-                        }
-                      >
+                      <Match when={missing()}>
                         <p role="alert">
                           This Perimeter is not in the selected account. Switch
                           accounts or choose another Perimeter.
@@ -394,6 +453,14 @@ export default function Monitor(props: { session: Session }) {
                   restore,
                 )
               }
+              invite={
+                opened.resource.owner_public_key === ownerKey(opened.row)
+                  ? location.origin +
+                    location.pathname +
+                    href("join", opened.resource.owner_public_key)
+                  : undefined
+              }
+              syncMembers={() => relink(opened)}
               tinfoilApiKeys={async () =>
                 usableApiKeys(await opened.scope.api("/api/keys/"))
               }

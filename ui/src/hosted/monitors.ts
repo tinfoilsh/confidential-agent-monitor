@@ -80,24 +80,30 @@ async function resolve(scope: Scope, id: string) {
     throw new Error(
       "This Perimeter's keys stay with the CLI. Open it with `tinfoil perimeter open`.",
     );
-  // Without the Perimeter's own owner key, a key made for it opens it once the owner enrolls that key.
-  let resource = scope
-    .unlocked()
-    ?.payload.resources.find(
+  // The measured owner key opens it as its owner; a key that joined this owner opens it as a member.
+  const resources = scope.unlocked()?.payload.resources ?? [];
+  const owned = resources.find(
+    (r) => r.kind === "monitor" && r.owner_public_key === owner,
+  );
+  const resource =
+    owned ??
+    resources.find(
       (r) =>
         r.kind === "monitor" &&
-        (r.owner_public_key === owner || r.binding?.container_id === id),
+        r.binding?.container_id === id &&
+        r.binding.owner === owner,
     );
-  if (!resource) {
-    resource = keys.newResourceKey("monitor", keys.newAttempt());
-    await scope.update(keys.addResources([resource]));
-  }
+  if (!resource)
+    throw new Error(
+      "Your saved keys have no key for this Perimeter. Open the invite link its owner sent you.",
+    );
   const binding: MKBinding = {
     account: scope.account,
     container_id: id,
     instance_id: null,
     volume_id: null,
     bucket: null,
+    ...(!owned && { owner }),
   };
   if (!resource.binding)
     await scope.update(keys.bindResource(resource.key_id, binding));
@@ -106,6 +112,34 @@ async function resolve(scope: Scope, id: string) {
       "This Perimeter does not match the resource its key was made for.",
     );
   return { row: detail, resource };
+}
+
+// Saves a key that joins the owner an invite names, unless one already opens it.
+export async function joinMonitor(scope: Scope, id: string, owner: string) {
+  if (
+    scope
+      .unlocked()
+      ?.payload.resources.some(
+        (r) =>
+          r.kind === "monitor" &&
+          (r.owner_public_key === owner ||
+            (r.binding?.container_id === id && r.binding.owner === owner)),
+      )
+  )
+    return;
+  const binding: MKBinding = {
+    account: scope.account,
+    container_id: id,
+    instance_id: null,
+    volume_id: null,
+    bucket: null,
+    owner,
+  };
+  await scope.update(
+    keys.addResources([
+      { ...keys.newResourceKey("monitor", keys.newAttempt()), binding },
+    ]),
+  );
 }
 
 export type OpenedMonitor = Awaited<ReturnType<typeof openMonitor>>;
