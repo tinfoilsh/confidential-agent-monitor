@@ -121,6 +121,10 @@ func (s held) findRecord(id string) *record {
 
 func (s held) announce(r *record) {
 	events.Info("record", "record", summarize(r), "generation", s.doc.Generation)
+	// A read of the Perimeter tells no console, so two consoles that read each other's records do not wake each other forever.
+	if f := r.summaryFacts(); f.Connection != config.PerimeterConnection || f.Operation == nil || slices.ContainsFunc(f.Operation.Effects, func(e string) bool { return config.Vocabulary[e].Integrity }) {
+		s.tell(changedRecords, perimeterCall(config.RequestsRead, map[string]any{"subject": f.Principal.Name}))
+	}
 }
 
 func (s held) settleRecord(r *record, refused *refusal) {

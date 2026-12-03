@@ -157,9 +157,11 @@ export async function openMonitor({
       AbortSignal.any(at ? [signal, at] : [signal]),
     );
   let floor = resource.min_generation!;
+  const changes = new EventTarget();
   const call = rpcChannel(
     async () => openChannel(url, [await session({ open: "rpc" })], signal),
     refresh,
+    (kind) => changes.dispatchEvent(new Event(kind)),
   );
   const storageKey = toBase64(unb64u(resource.storage_key, 32));
   // Each call carries the newest generation seen.
@@ -189,6 +191,8 @@ export async function openMonitor({
     }),
     // Hosted callers also reach owner routes outside the shared management API.
     call: request,
+    // Only a member's session is told what changed; the owner's console polls.
+    ...(resource.owner_public_key !== owner && { changes }),
   };
   // The Monitor refuses saved state that is missing or older than the recovered generation.
   const snapshot: Snapshot = await client.read(signal);

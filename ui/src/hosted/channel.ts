@@ -127,6 +127,7 @@ type Reply = { id: number; status: number; body: string; etag?: string };
 export function rpcChannel(
   open: () => Promise<OwnerChannel>,
   refresh: () => Promise<unknown>,
+  changed?: (kind: string) => void,
 ): OwnerRpc {
   let current: ReturnType<typeof connect> | undefined;
   // As over HTTP, an unchanged GET comes back empty as a 304, so the last reply of each is kept with its ETag until a write.
@@ -137,14 +138,20 @@ export function rpcChannel(
     let ids = 0;
     void (async () => {
       for (;;) {
-        const reply: Reply = JSON.parse(
+        const reply: Reply | { changed: string } = JSON.parse(
           decoder.decode(await channel.receive()),
         );
+        if ("changed" in reply) {
+          changed?.(reply.changed);
+          continue;
+        }
         pending.get(reply.id)?.(reply);
         pending.delete(reply.id);
       }
     })().catch((cause) => {
       current = undefined;
+      // A closed socket hears no more changes, so the next read reconnects it.
+      changed?.("view");
       const unknown = new Error(
         `The owner connection closed, so the outcome is unknown: ${cause.message}`,
       );
