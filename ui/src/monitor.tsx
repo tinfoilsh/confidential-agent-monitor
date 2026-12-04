@@ -665,7 +665,7 @@ function createMonitor(options: MonitorOptions) {
   };
 }
 
-const MonitorContext = createContext<ReturnType<typeof createMonitor>>();
+export const MonitorContext = createContext<ReturnType<typeof createMonitor>>();
 export function MonitorProvider(props: ParentProps<MonitorOptions>) {
   return (
     <MonitorContext.Provider value={createMonitor(props)}>

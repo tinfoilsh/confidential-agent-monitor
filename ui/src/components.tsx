@@ -10,6 +10,7 @@ import {
   onMount,
   onCleanup,
   splitProps,
+  useContext,
   type Accessor,
   type JSX,
 } from "solid-js";
@@ -18,7 +19,7 @@ import * as tagsInput from "@zag-js/tags-input";
 import piSpinner from "@phosphor-icons/core/regular/spinner.svg?raw";
 import * as owner from "./owner.js";
 import { icons } from "./dashboard-icons.js";
-import { useMonitor } from "./monitor";
+import { MonitorContext, useMonitor } from "./monitor";
 export { TabBar, type TabOption } from "./TabBar";
 
 // SVG markup comes from our icon set and Phosphor, never server data.
@@ -710,27 +711,36 @@ function ListInput(props: {
     </div>
   );
 }
+const COPIED_MS = 2000;
+// Shows its own confirmation, so it also works on pages outside a Monitor.
 export function Copy(props: {
   text: string;
   label?: string;
   target?: () => HTMLElement;
   icon?: boolean;
 }) {
-  const m = useMonitor();
+  const m = useContext(MonitorContext);
+  const [copied, setCopied] = createSignal(false);
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(reset));
+  const label = () => (copied() ? "Copied" : (props.label ?? "Copy"));
   return (
     <button
       type="button"
       classList={{ "icon-button": props.icon }}
-      aria-label={props.label ?? "Copy"}
-      title={props.icon ? (props.label ?? "Copy") : undefined}
+      aria-label={label()}
+      title={props.icon ? label() : undefined}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(props.text);
-          m.notify("Copied");
+          m?.notify("Copied");
+          setCopied(true);
+          clearTimeout(reset);
+          reset = setTimeout(() => setCopied(false), COPIED_MS);
         } catch (cause) {
           const target = props.target?.();
           if (!target) {
-            m.report(cause);
+            m?.report(cause);
             return;
           }
           if (target instanceof HTMLInputElement) {
@@ -743,12 +753,12 @@ export function Copy(props: {
             selection?.removeAllRanges();
             selection?.addRange(range);
           }
-          m.notify("Text selected. Press Cmd-C or Ctrl-C to copy.");
+          m?.notify("Text selected. Press Cmd-C or Ctrl-C to copy.");
         }
       }}
     >
-      <Show when={props.icon} fallback="Copy">
-        <Icon name="copy" />
+      <Show when={props.icon} fallback={copied() ? "Copied" : "Copy"}>
+        <Icon name={copied() ? "check" : "copy"} />
       </Show>
     </button>
   );

@@ -12,7 +12,7 @@ import App from "../App";
 import {
   AuthCard,
   AuthScreen,
-  ConfirmDialog,
+  CopyField,
   Icon,
   Loading,
   askConfirm,
@@ -79,7 +79,9 @@ export default function Monitor(props: { session: Session }) {
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
   // An invite names the owner whose Perimeter a member joins; it grants nothing by itself.
-  let invite = /^#join\/(.+)$/.exec(location.hash)?.[1];
+  const [invite, setInvite] = createSignal(
+    /^#join\/(.+)$/.exec(location.hash)?.slice(1).map(decodeURIComponent)[0],
+  );
   const [error, setError] = createSignal("");
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
@@ -161,42 +163,46 @@ export default function Monitor(props: { session: Session }) {
     if (row() && row()!.status !== "running")
       return `${name} is ${row()!.status}`;
     if (missing()) return "Perimeter not found";
+    if (invite()) return `Join ${name}?`;
     return "Connecting to bunker…";
   };
   createEffect(
     on(
-      [props.session.unlocked, () => row()?.status, () => inventory().error],
-      ([unlocked, status, readError]) => {
+      [
+        props.session.unlocked,
+        () => row()?.status,
+        () => inventory().error,
+        invite,
+      ],
+      ([unlocked, status, readError, pending]) => {
         if (
           opening &&
           unlocked &&
           status === "running" &&
           !readError &&
+          !pending &&
           !session()
         ) {
           opening = false;
-          void join().then(open, (cause) =>
-            setError(cause instanceof Error ? cause.message : String(cause)),
-          );
+          void open();
         }
       },
     ),
   );
 
   const join = async () => {
-    const owner = invite;
-    invite = undefined;
-    if (!owner) return;
+    setBusy(true);
+    setError("");
+    try {
+      await joinMonitor(props.session.bind(), id, invite()!);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+      return;
+    } finally {
+      setBusy(false);
+    }
     history.replaceState(null, "", location.pathname + location.search);
-    if (
-      await askConfirm({
-        title: `Join ${row()?.name ?? "this Perimeter"}?`,
-        description:
-          "Accept only if you know who sent this link. You will need to send the owner the generated key to finish joining.",
-        confirmLabel: "Join",
-      })
-    )
-      await joinMonitor(props.session.bind(), id, decodeURIComponent(owner));
+    setInvite();
   };
 
   const open = async () => {
@@ -283,7 +289,6 @@ export default function Monitor(props: { session: Session }) {
         fallback={
           <div class="start-page">
             <Header session={props.session} />
-            <ConfirmDialog />
             <Show
               when={UUID.test(id) && props.session.user()}
               fallback={
@@ -316,7 +321,7 @@ export default function Monitor(props: { session: Session }) {
               >
                 <AuthScreen title={title()}>
                   <AuthCard>
-                    <Show when={error()}>
+                    <Show when={error() && !addedKey()}>
                       <p role="alert">
                         {error()}
                         <Show when={outdated()}>
@@ -324,11 +329,6 @@ export default function Monitor(props: { session: Session }) {
                           <a href={UPDATE_PERIMETER}>Update it</a> to manage it
                           here, or view it without updating with{" "}
                           <code>tinfoil perimeter open {row()?.name}</code>.
-                        </Show>
-                        <Show when={addedKey()}>
-                          {" "}
-                          If its owner has not added you yet, send them this key
-                          to add: <code>{addedKey()}</code>
                         </Show>
                       </p>
                     </Show>
@@ -368,6 +368,24 @@ export default function Monitor(props: { session: Session }) {
                           Open dashboard
                         </a>
                       </Match>
+                      <Match when={invite()}>
+                        {(owner) => (
+                          <>
+                            <p>
+                              Join if you know who sent this link. The Perimeter
+                              was created using the key below.
+                            </p>
+                            <p class="auth-key mono">{owner()}</p>
+                            <button
+                              class="primary"
+                              disabled={busy()}
+                              onClick={() => void join()}
+                            >
+                              {busy() ? "Joining…" : "Join"}
+                            </button>
+                          </>
+                        )}
+                      </Match>
                       <Match
                         when={
                           busy() ||
@@ -398,6 +416,21 @@ export default function Monitor(props: { session: Session }) {
                           row()?.status === "running"
                         }
                       >
+                        <Show when={error() && addedKey()}>
+                          {(key) => (
+                            <>
+                              <p>
+                                If its owner has not added you yet, send them
+                                your key, then try again.
+                              </p>
+                              <CopyField
+                                label="Your key"
+                                value={key()}
+                                copyLabel="Copy key"
+                              />
+                            </>
+                          )}
+                        </Show>
                         <button class="primary" onClick={() => void open()}>
                           {error() ? "Try again" : "Open Perimeter"}
                         </button>
