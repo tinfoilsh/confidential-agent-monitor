@@ -120,27 +120,10 @@ export function Agents(props: { expanded?: string; group?: string }) {
                     when={kind === "devices"}
                     fallback={<AddSandbox class="button" />}
                   >
-                    <div class="form-actions">
-                      <Show when={m.options.invite}>
-                        {(link) => (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void navigator.clipboard
-                                .writeText(link())
-                                .then(() => m.notify("Invite link copied"))
-                                .catch(m.report)
-                            }
-                          >
-                            Copy invite link
-                          </button>
-                        )}
-                      </Show>
-                      <a class="button" href="#pair">
-                        <Icon name="plus" />
-                        Add trusted device
-                      </a>
-                    </div>
+                    <a class="button" href="#pair">
+                      <Icon name="plus" />
+                      Add trusted device
+                    </a>
                   </Show>
                 </div>
                 <Show when={loading()}>
@@ -528,6 +511,15 @@ export function AddAgent(props: { bunker?: boolean }) {
   };
   return (
     <form onSubmit={submit} class="form-fields">
+      <Show when={!props.bunker && m.options.invite}>
+        {(link) => (
+          <CopyField
+            label="Adding someone else? Send them this link, then paste the key they send back."
+            value={link()}
+            copyLabel="Copy invite link"
+          />
+        )}
+      </Show>
       <Show when={props.bunker}>
         <label>
           Name
