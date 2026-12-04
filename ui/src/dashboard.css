@@ -2811,10 +2811,18 @@ td {
   margin: 0;
   color: var(--muted);
   line-height: 1.65;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .auth-card :is(input, textarea, label) {
   text-align: start;
+}
+.auth-card .auth-key {
+  padding-inline: 6px;
+  background: var(--surface);
+  font-size: var(--font-detail);
+  text-align: start;
+  text-wrap: wrap;
+  word-break: break-all;
 }
 .auth-card > :is(button, .button):not(.link) {
   width: 100%;
