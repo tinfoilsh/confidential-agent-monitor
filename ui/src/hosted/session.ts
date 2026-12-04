@@ -49,7 +49,7 @@ function containers(value: unknown): Container[] {
   const unreadable = new Error("The resource list could not be read.");
   if (!Array.isArray(value)) throw unreadable;
   const rows = value.filter(
-    (row) => row?.repo === MONITOR_REPO || row?.repo === SANDBOX_REPO,
+    (row) => row?.repo === MONITOR_REPO || (row && isSandbox(row)),
   ) as Container[];
   for (const row of rows)
     if (
@@ -63,11 +63,24 @@ function containers(value: unknown): Container[] {
   return rows.filter((row) => !row.debug);
 }
 
+// A sandbox deployed from its own config has no repo, so its measured owner
+// key marks it; sandboxClient decides whether to trust it.
+export function isSandbox(row: Container) {
+  try {
+    return (
+      row.repo === SANDBOX_REPO ||
+      !!measuredEnv(row.config)[OWNER_ENV[SANDBOX_REPO]]
+    );
+  } catch {
+    return false;
+  }
+}
 export const monitorOf = (sandbox: Container) =>
   sandbox.network_policy?.egress?.[0]?.container_id;
 // The owner key a resource measures.
 export const ownerKey = (row?: Container) =>
-  row && measuredEnv(row.config)[OWNER_ENV[row.repo]];
+  row &&
+  measuredEnv(row.config)[OWNER_ENV[row.repo] ?? OWNER_ENV[SANDBOX_REPO]];
 
 type Read<T> = { value?: T; error?: string; loading?: boolean };
 const message = (cause: unknown) =>

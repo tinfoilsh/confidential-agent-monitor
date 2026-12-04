@@ -156,6 +156,7 @@ export type MKBinding = {
   instance_id: string | null;
   volume_id: string | null;
   bucket: string | null;
+  owner?: string;
 };
 export type MKResource = {
   key_id: string;
@@ -178,6 +179,7 @@ function binding(value: unknown, sandbox: boolean): MKBinding | null {
     "instance_id",
     "volume_id",
     "bucket",
+    ...(Object.hasOwn(Object(value), "owner") ? ["owner"] : []),
   ]);
   const uuid = (v: unknown) => typeof v === "string" && UUID.test(v);
   const ok = sandbox
@@ -187,7 +189,15 @@ function binding(value: unknown, sandbox: boolean): MKBinding | null {
       (b.bucket === null ||
         (typeof b.bucket === "string" &&
           /^[\x21-\x7e]{1,512}$/.test(b.bucket)));
-  if (!ACCOUNT.test(String(b.account)) || !uuid(b.container_id) || !ok) fail();
+  const owner =
+    !("owner" in b) || (!sandbox && typeof b.owner === "string" && !!b.owner);
+  if (
+    !ACCOUNT.test(String(b.account)) ||
+    !uuid(b.container_id) ||
+    !ok ||
+    !owner
+  )
+    fail();
   return b as MKBinding;
 }
 

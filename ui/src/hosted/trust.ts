@@ -88,6 +88,28 @@ export function registryTarget(
   return { url: connection.url, reference, registry };
 }
 
+// A sandbox deployed from a config file has no registry name, so its verifier
+// pins the config bytes its owner approved.
+export function sandboxTarget(
+  row: Container,
+  config: Uint8Array,
+  registry: string,
+) {
+  const connection = row.connections?.production;
+  if (
+    connection?.config_name ||
+    connection?.url !== `https://${row.domain}` ||
+    connection.config_digest !== bytesToHex(sha256(config))
+  ) {
+    const { reference } = registryTarget(row, config, registry);
+    return { reference, verifier: { configRegistryIDs: [registry] } };
+  }
+  return {
+    reference: "",
+    verifier: { embeddedReferences: { config: { bytes: config } } },
+  };
+}
+
 export type RegistryTarget = ReturnType<typeof registryTarget>;
 
 const reject = (reason: string): never => {

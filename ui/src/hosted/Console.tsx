@@ -41,8 +41,8 @@ import {
 import { PRODUCT } from "./product";
 import {
   MONITOR_REPO,
-  SANDBOX_REPO,
   STARTING,
+  isSandbox,
   monitorOf,
   type Container,
   type Scope,
@@ -357,7 +357,7 @@ function Inventory(props: { session: Session }) {
     (read().value ?? []).filter((r) => r.repo === MONITOR_REPO);
   const sandboxes = (monitor: Container) =>
     (read().value ?? []).filter(
-      (r) => r.repo === SANDBOX_REPO && monitorOf(r) === monitor.id,
+      (r) => isSandbox(r) && monitorOf(r) === monitor.id,
     );
   return (
     <>
@@ -433,9 +433,9 @@ function Bunkers(props: { session: Session }) {
   const bunkers = () =>
     (props.session.inventory().value ?? []).filter(
       (r) =>
-        r.repo === SANDBOX_REPO &&
+        isSandbox(r) &&
         r.clerk_user_id === props.session.user()?.id &&
-        r.owner_key_mode === "tmk" &&
+        r.owner_key_mode !== "umk" &&
         !r.network_policy,
     );
   return (
