@@ -70,7 +70,9 @@ export function Agents(props: { expanded?: string; group?: string }) {
           <h2>
             Identities{" "}
             <span class="count">
-              {loading() ? "…" : names().length + m.waiting().length}
+              {loading()
+                ? "…"
+                : names().length + m.waiting().length + m.joins().length}
             </span>
           </h2>
           <a class="button" href="#pair">
