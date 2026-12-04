@@ -4,6 +4,7 @@
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import type { IconName } from "./components";
 
 export type Json =
   null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -813,20 +814,48 @@ export const holders = (
 ): Record<string, Identity> =>
   (holder === "groups" ? view.config.groups : view.config.identities) ?? {};
 export const BUNKERS = "bunkers";
+// Members and trusted devices are keys that reach bunkers through the
+// Perimeter. Each is recorded by name in its type's table under data; an
+// unrecorded identity is a device if enrollment named it, and otherwise a bunker.
+export type IdentityType = "bunker" | "member" | "device";
+export const IDENTITY_TYPES: Record<
+  IdentityType,
+  { label: string; icon: IconName; table?: string }
+> = {
+  bunker: { label: "Bunker", icon: "sandboxes" },
+  member: { label: "Member", icon: "person", table: "members" },
+  device: { label: "Trusted device", icon: "devices", table: "devices" },
+};
 // Matches the device names assigned by owner enrollment.
 const DEVICE_NAME = /^device-[0-9a-f]{16}$/;
-// A renamed device is listed here, as its name no longer says what it is.
-const RENAMED_DEVICES = ["data", "devices"];
-const renamedDevices = (view: View) =>
-  (view.config.data?.devices ?? {}) as { [name: string]: Json };
-const forgetDevice = (view: View, name: string): Change[] =>
-  Object.hasOwn(renamedDevices(view), name)
-    ? [{ path: [...RENAMED_DEVICES, name], delete: true }]
+const typeTable = (view: View, type: IdentityType) => {
+  const table = IDENTITY_TYPES[type].table;
+  return (table ? (view.config.data?.[table] ?? {}) : {}) as {
+    [name: string]: Json;
+  };
+};
+export const identityType = (view: View, name: string): IdentityType =>
+  (Object.keys(IDENTITY_TYPES) as IdentityType[]).find((type) =>
+    Object.hasOwn(typeTable(view, type), name),
+  ) ?? (DEVICE_NAME.test(name) ? "device" : "bunker");
+const recordType = (
+  type: IdentityType,
+  name: string,
+  change: Omit<Change, "path"> = { value: true },
+): Change[] => {
+  const table = IDENTITY_TYPES[type].table;
+  return table ? [{ path: ["data", table, name], ...change }] : [];
+};
+const forgetType = (view: View, name: string): Change[] => {
+  const type = identityType(view, name);
+  return Object.hasOwn(typeTable(view, type), name)
+    ? recordType(type, name, { delete: true })
     : [];
-export const isDevice = (view: View, name: string) =>
-  DEVICE_NAME.test(name) || Object.hasOwn(renamedDevices(view), name);
+};
 export const sandboxNames = (view: View) =>
-  Object.keys(identities(view)).filter((name) => !isDevice(view, name));
+  Object.keys(identities(view)).filter(
+    (name) => identityType(view, name) === "bunker",
+  );
 export const onboarded = (view: View) =>
   (view.config.data?.onboarding as { completed?: Json } | undefined)
     ?.completed === true;
@@ -2020,8 +2049,13 @@ export const edits = {
       })),
     ];
   },
-  addIdentity: (name: string, key: string, device?: DeviceDraft) =>
-    sourceChanges({
+  addIdentity: (
+    name: string,
+    key: string,
+    type: IdentityType,
+    device?: DeviceDraft,
+  ) => [
+    ...sourceChanges({
       identities: {
         [name]: {
           key: key.trim(),
@@ -2033,26 +2067,24 @@ export const edits = {
         },
       },
     }),
+    ...recordType(type, name),
+  ],
   removeAgent: (view: View, name: string): Change[] => [
     { path: ["identities", name], delete: true },
-    ...forgetDevice(view, name),
+    ...forgetType(view, name),
   ],
   renameAgent(view: View, from: string, to: string): Change[] {
-    const kind = isDevice(view, from) ? "device" : "bunker";
+    const type = identityType(view, from);
     if (!NAME.test(to) || to !== to.toLowerCase())
       throw new Error(
-        `Name this ${kind} using lowercase letters, numbers, and hyphens.`,
+        `Name this ${IDENTITY_TYPES[type].label.toLowerCase()} using lowercase letters, numbers, and hyphens.`,
       );
     if (Object.hasOwn(identities(view), to))
       throw new Error("This name is already in use.");
     return [
       { path: ["identities", to], from: ["identities", from] },
-      ...(kind === "device"
-        ? [
-            ...forgetDevice(view, from),
-            { path: [...RENAMED_DEVICES, to], value: true },
-          ]
-        : []),
+      ...forgetType(view, from),
+      ...recordType(type, to),
     ];
   },
   // Saved credentials and rules follow the connection to its new name.

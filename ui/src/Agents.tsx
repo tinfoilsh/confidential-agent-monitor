@@ -33,12 +33,7 @@ import { useMonitor } from "./monitor";
 const DASHBOARD_BUNKERS = "https://dash.tinfoil.sh/?tab=sandboxes";
 export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
-  // Two kinds of row, nothing else: SANDBOXES are what the Monitor
-  // contains and what you configure; TRUSTED DEVICES are your own keys
-  // (enrolled by `tinfoil attest-ssh`) that may reach sandboxes through
-  // the Monitor. Anything that is neither shows as a sandbox.
-  const type = (name: string) =>
-    owner.isDevice(m.view()!, name) ? "devices" : "sandboxes";
+  const type = (name: string) => owner.identityType(m.view()!, name);
   const summaries = createMemo(() => {
     const view = m.view()!;
     return new Map(
@@ -51,11 +46,12 @@ export function Agents(props: { expanded?: string; group?: string }) {
               (access) =>
                 access.reaches && !owner.isBuiltin(access.connection),
             ).length;
-          const description = owner.isDevice(view, name)
-            ? owner.publishesRoutes(view, name)
-              ? "Can reach bunkers"
-              : "Bunker access off"
-            : `${connections} ${connections === 1 ? "connection" : "connections"}`;
+          const description =
+            owner.identityType(view, name) !== "bunker"
+              ? owner.publishesRoutes(view, name)
+                ? "Can reach bunkers"
+                : "Bunker access off"
+              : `${connections} ${connections === 1 ? "connection" : "connections"}`;
           return [name, { description }];
         }),
     );
@@ -143,7 +139,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
                 open={props.expanded === name}
                 summary={
                   <>
-                    <Icon name={type(name)} />
+                    <Icon name={owner.IDENTITY_TYPES[type(name)].icon} />
                     <strong class="collection-name" title={name}>
                       {name}
                     </strong>
@@ -151,7 +147,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
                       {summaries().get(name)?.description}
                     </span>
                     <span class="resource-meta">
-                      <Show when={type(name) !== "devices" && m.shellFor(name)}>
+                      <Show when={type(name) === "bunker" && m.shellFor(name)}>
                         <button
                           type="button"
                           class="icon-button open-shell"
@@ -196,7 +192,7 @@ function Groups(props: { expanded?: string }) {
       own = owner.holders(view, "groups")[group]?.connections ?? {},
       members = owner
         .groupMembers(view, group)
-        .filter((name) => !owner.isDevice(view, name));
+        .filter((name) => owner.identityType(view, name) === "bunker");
     return (
       <>
         <For
@@ -374,13 +370,14 @@ function GroupMenu(props: { group: string }) {
 }
 function AgentMenu(props: { name: string }) {
   const m = useMonitor();
-  const kind = owner.isDevice(m.view()!, props.name) ? "device" : "bunker";
+  const type = owner.identityType(m.view()!, props.name),
+    kind = owner.IDENTITY_TYPES[type].label.toLowerCase();
   return (
     <RowMenu name={props.name}>
       <RenameItem
         name={props.name}
         description={
-          kind === "device"
+          type !== "bunker"
             ? "Its key and access are kept."
             : "Other bunkers reach this one by its name, so its address changes too. Its access and rules are kept."
         }
@@ -395,8 +392,8 @@ function AgentMenu(props: { name: string }) {
             (await askConfirm({
               title: `Remove ${props.name}?`,
               description:
-                kind === "device"
-                  ? "This device can no longer reach your bunkers through the Perimeter."
+                type !== "bunker"
+                  ? `This ${kind} can no longer reach your bunkers through the Perimeter.`
                   : "The Perimeter forgets this bunker, along with its access and rules.",
               confirmLabel: `Remove ${kind}`,
               destructive: true,
@@ -439,15 +436,9 @@ function AddSandbox(props: { class: string }) {
 // Adds a member or TRUSTED DEVICE by its key, named like the CLI names
 // devices (`device-<hash>`) so it sorts with the others. A local Perimeter
 // also adds bunkers here by name; a deployed one gets them from the dashboard.
-const IDENTITY_KINDS = {
-  bunker: { label: "Bunker", icon: "sandboxes" },
-  member: { label: "Member", icon: "person" },
-  device: { label: "Trusted device", icon: "devices" },
-} as const;
-type IdentityKind = keyof typeof IDENTITY_KINDS;
 export function AddAgent() {
   const m = useMonitor(),
-    [kind, setKind] = createSignal<IdentityKind>("bunker"),
+    [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
     [bunkerName, setBunkerName] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
@@ -487,7 +478,12 @@ export function AddAgent() {
         );
       if (
         (await m.edit(
-          owner.edits.addIdentity(name, pub, bunker ? undefined : draft()),
+          owner.edits.addIdentity(
+            name,
+            pub,
+            kind(),
+            bunker ? undefined : draft(),
+          ),
           href("agents", name),
         )) &&
         !bunker
@@ -504,7 +500,7 @@ export function AddAgent() {
   return (
     <form onSubmit={submit} class="form-fields">
       <div class="network-options" role="radiogroup" aria-label="Identity">
-        <For each={Object.keys(IDENTITY_KINDS) as IdentityKind[]}>
+        <For each={Object.keys(owner.IDENTITY_TYPES) as owner.IdentityType[]}>
           {(value) => (
             <label class="network-option">
               <input
@@ -513,8 +509,8 @@ export function AddAgent() {
                 checked={kind() === value}
                 onChange={() => setKind(value)}
               />
-              <Icon name={IDENTITY_KINDS[value].icon} />
-              <strong>{IDENTITY_KINDS[value].label}</strong>
+              <Icon name={owner.IDENTITY_TYPES[value].icon} />
+              <strong>{owner.IDENTITY_TYPES[value].label}</strong>
             </label>
           )}
         </For>
@@ -630,7 +626,7 @@ export function AddAgent() {
           </Show>
         </Show>
         <button class="primary" disabled={m.busy()}>
-          Add {IDENTITY_KINDS[kind()].label.toLowerCase()}
+          Add {owner.IDENTITY_TYPES[kind()].label.toLowerCase()}
         </button>
       </Show>
     </form>
@@ -1207,7 +1203,7 @@ function IdentityPolicy(props: { name: string }) {
 }
 function AgentSettings(props: { name: string }) {
   const m = useMonitor();
-  if (owner.isDevice(m.view()!, props.name))
+  if (owner.identityType(m.view()!, props.name) !== "bunker")
     return (
       <div class="agent-settings">
         <section>
