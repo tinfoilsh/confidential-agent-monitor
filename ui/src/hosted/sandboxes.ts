@@ -67,15 +67,12 @@ type Route = {
 export class RestoreRequired extends Error {}
 
 const APPROVED_IMAGE = "tinfoil.terminal.bunker-image.v1";
-const approvedImage = (owner: string) =>
-  `${APPROVED_IMAGE}|${keys.PROFILE}|${owner}`;
+const approvedImage = (image: string) =>
+  `${APPROVED_IMAGE}|${keys.PROFILE}|${image}`;
 
 // An image Tinfoil did not build needs its owner's approval on this device.
 export class ApprovalRequired extends Error {
-  constructor(
-    readonly owner: string,
-    readonly image: string,
-  ) {
+  constructor(readonly image: string) {
     super(
       `This bunker runs ${image.split("@")[0]}, which Tinfoil did not build.`,
     );
@@ -100,7 +97,7 @@ export async function approving<T>(name: string, run: () => Promise<T>) {
           : "This is not the digest this bunker runs.",
     });
     if (answer === undefined) throw cause;
-    localStorage.setItem(approvedImage(cause.owner), cause.image);
+    localStorage.setItem(approvedImage(cause.image), cause.image);
     return run();
   }
 }
@@ -158,8 +155,8 @@ export async function sandboxClient(
   const target = sandboxTarget(row, config, route.registry);
   const built = imagePattern("sandbox").exec(image)?.[1];
   if (built) await verifyImage("sandbox", built, { signal });
-  else if (localStorage.getItem(approvedImage(owner)) !== image)
-    throw new ApprovalRequired(owner, image);
+  else if (localStorage.getItem(approvedImage(image)) !== image)
+    throw new ApprovalRequired(image);
   signal.throwIfAborted();
   const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
     verifier: await Verifier.create(target.verifier),
