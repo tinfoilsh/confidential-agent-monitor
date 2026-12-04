@@ -129,6 +129,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
                               void navigator.clipboard
                                 .writeText(link())
                                 .then(() => m.notify("Invite link copied"))
+                                .catch(m.report)
                             }
                           >
                             Copy invite link
