@@ -41,7 +41,6 @@ import {
 import { PRODUCT } from "./product";
 import {
   MONITOR_REPO,
-  SANDBOX_REPO,
   STARTING,
   isSandbox,
   monitorOf,
@@ -434,9 +433,9 @@ function Bunkers(props: { session: Session }) {
   const bunkers = () =>
     (props.session.inventory().value ?? []).filter(
       (r) =>
-        r.repo === SANDBOX_REPO &&
+        isSandbox(r) &&
         r.clerk_user_id === props.session.user()?.id &&
-        r.owner_key_mode === "tmk" &&
+        r.owner_key_mode !== "umk" &&
         !r.network_policy,
     );
   return (
