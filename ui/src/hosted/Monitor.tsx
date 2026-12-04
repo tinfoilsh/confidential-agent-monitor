@@ -161,7 +161,10 @@ export default function Monitor(props: { session: Session }) {
     const name = row()?.name ?? "your Perimeter";
     if (props.session.keyState().error) return "Could not load your keys";
     if (inventory().error) return "Could not load your Perimeter";
-    if (error()) return `Could not open ${name}`;
+    if (error())
+      return addedKey()
+        ? `You don't have access to ${name}`
+        : `Could not open ${name}`;
     if (cancelled()) return `Open ${name}`;
     if (booting()) return `Waiting for ${name} to start…`;
     if (row() && row()!.status !== "running")
@@ -439,7 +442,11 @@ export default function Monitor(props: { session: Session }) {
                           )}
                         </Show>
                         <button class="primary" onClick={() => void open()}>
-                          {error() ? "Try again" : "Open Perimeter"}
+                          {!error()
+                            ? "Open Perimeter"
+                            : addedKey()
+                              ? "Check again"
+                              : "Try again"}
                         </button>
                       </Match>
                     </Switch>
