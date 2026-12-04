@@ -1139,7 +1139,13 @@ function MemberKeys(props: { edit: BunkerMembers }) {
       <Show
         when={members()}
         fallback={
-          pending() && <SkeletonRows label="Connecting to the bunker…" />
+          pending() ? (
+            <SkeletonRows label="Connecting to the bunker…" />
+          ) : (
+            <button type="button" onClick={() => void run()}>
+              Try again
+            </button>
+          )
         }
       >
         {(list) => (

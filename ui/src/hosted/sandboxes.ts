@@ -506,7 +506,9 @@ export function bunkerMembers(
   const row = rows.find((r) => r.name === name && isSandbox(r));
   if (!row || !routed(monitor, row)) return undefined;
   return async (change, key) => {
-    const sandbox = await connectSandbox({ monitor, id: row.id });
+    const sandbox = await approving(name, () =>
+      connectSandbox({ monitor, id: row.id }),
+    );
     return {
       keys: await sandbox.members(change, key),
       command: `tinfoil attest-ssh ${row.id} --owner-key '${sandbox.owner}' --install`,
