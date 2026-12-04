@@ -10,9 +10,16 @@ import { useMonitor } from "./monitor";
 import "./policy-proposals.css";
 
 function ProposerByline(props: { proposal: owner.RequestRecord }) {
+  const m = useMonitor();
   return (
     <>
-      <strong>By {owner.isDevice(props.proposal.facts.principal.name) ? "trusted device" : "bunker"}:</strong>{" "}
+      <strong>
+        By{" "}
+        {owner.isDevice(m.view()!, props.proposal.facts.principal.name)
+          ? "trusted device"
+          : "bunker"}
+        :
+      </strong>{" "}
       {props.proposal.facts.principal.name}
     </>
   );
@@ -326,7 +333,7 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                   name={
                     who === ALL_BUNKERS
                       ? "agents"
-                      : owner.isDevice(who)
+                      : owner.isDevice(m.view()!, who)
                         ? "devices"
                         : "sandboxes"
                   }

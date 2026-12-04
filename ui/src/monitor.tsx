@@ -52,11 +52,8 @@ export type MonitorOptions = {
   perimeter?: string;
 };
 export type TinfoilApiKey = { name: string; key: string };
-// Adds or removes one key, unless change is empty, and lists the keys with the command a member runs to log in.
-export type BunkerMembers = (
-  change?: "add" | "remove",
-  key?: string,
-) => Promise<{ keys: string[]; command: string }>;
+// Adds one key that may log in to the bunker besides its owner's.
+export type BunkerMembers = (key: string) => Promise<void>;
 
 function createMonitor(options: MonitorOptions) {
   const lifetime = new AbortController();

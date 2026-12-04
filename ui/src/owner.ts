@@ -814,9 +814,19 @@ export const holders = (
   (holder === "groups" ? view.config.groups : view.config.identities) ?? {};
 export const BUNKERS = "bunkers";
 // Matches the device names assigned by owner enrollment.
-export const isDevice = (name: string) => /^device-[0-9a-f]{16}$/.test(name);
+const DEVICE_NAME = /^device-[0-9a-f]{16}$/;
+// A renamed device is listed here, as its name no longer says what it is.
+const RENAMED_DEVICES = ["data", "devices"];
+const renamedDevices = (view: View) =>
+  (view.config.data?.devices ?? {}) as { [name: string]: Json };
+const forgetDevice = (view: View, name: string): Change[] =>
+  Object.hasOwn(renamedDevices(view), name)
+    ? [{ path: [...RENAMED_DEVICES, name], delete: true }]
+    : [];
+export const isDevice = (view: View, name: string) =>
+  DEVICE_NAME.test(name) || Object.hasOwn(renamedDevices(view), name);
 export const sandboxNames = (view: View) =>
-  Object.keys(identities(view)).filter((name) => !isDevice(name));
+  Object.keys(identities(view)).filter((name) => !isDevice(view, name));
 export const onboarded = (view: View) =>
   (view.config.data?.onboarding as { completed?: Json } | undefined)
     ?.completed === true;
@@ -2023,17 +2033,27 @@ export const edits = {
         },
       },
     }),
-  removeAgent: (name: string): Change[] => [
+  removeAgent: (view: View, name: string): Change[] => [
     { path: ["identities", name], delete: true },
+    ...forgetDevice(view, name),
   ],
   renameAgent(view: View, from: string, to: string): Change[] {
+    const kind = isDevice(view, from) ? "device" : "bunker";
     if (!NAME.test(to) || to !== to.toLowerCase())
       throw new Error(
-        "Name this bunker using lowercase letters, numbers, and hyphens.",
+        `Name this ${kind} using lowercase letters, numbers, and hyphens.`,
       );
     if (Object.hasOwn(identities(view), to))
       throw new Error("This name is already in use.");
-    return [{ path: ["identities", to], from: ["identities", from] }];
+    return [
+      { path: ["identities", to], from: ["identities", from] },
+      ...(kind === "device"
+        ? [
+            ...forgetDevice(view, from),
+            { path: [...RENAMED_DEVICES, to], value: true },
+          ]
+        : []),
+    ];
   },
   // Saved credentials and rules follow the connection to its new name.
   renameConnection(view: View, from: string, to: string): Change[] {
