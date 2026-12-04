@@ -1,4 +1,11 @@
-import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+import {
+  For,
+  Show,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  type JSX,
+} from "solid-js";
 import * as owner from "./owner.js";
 import {
   Copy,
@@ -471,40 +478,61 @@ function AddSandbox(props: { class: string }) {
 }
 // Adds a TRUSTED DEVICE: your own key, allowed to reach sandboxes through
 // the Monitor. Named like the CLI names them (`device-<hash>`) so it sorts
-// with the others; no connection grid. A local Perimeter also adds bunkers
+// with the others. A local Perimeter also adds bunkers
 // here by name; a deployed one gets them from the dashboard.
 export function AddAgent(props: { bunker?: boolean }) {
   const m = useMonitor(),
     [key, setKey] = createSignal(""),
-    [bunkerName, setBunkerName] = createSignal("");
+    [bunkerName, setBunkerName] = createSignal(""),
+    [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
+    [bunkers, setBunkers] = createSignal<string[]>([]);
+  const parsed = () => {
+    const [type, blob] = key().trim().split(/\s+/);
+    if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
+  };
+  const target = () =>
+    props.bunker ? bunkerName() : owner.deviceName(parsed() ?? "");
+  const preset = () =>
+    (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
+      owner.same(owner.devicePreset(m.view()!, p), draft()),
+    ) ?? "custom";
+  const change = (next: Record<string, owner.Mode | null>) =>
+    setDraft((current) => {
+      const actions = { ...current.actions };
+      for (const [action, mode] of Object.entries(next))
+        if (mode) actions[action] = mode;
+        else delete actions[action];
+      return { ...current, actions };
+    });
+  const memberBunkers = () =>
+    owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     try {
-      // Same name the CLI derives: SHA-256 of "<type> <base64>", comment
-      // dropped, so a key added here and one enrolled by attest-ssh agree.
-      const [type, blob] = key().trim().split(/\s+/);
-      if (!/^(ssh-|ecdsa-)/.test(type ?? "") || !blob)
-        throw new Error("Paste an SSH public key.");
-      const pub = `${type} ${blob}`;
-      const digest = new Uint8Array(
-        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pub)),
-      );
-      const name = props.bunker
-        ? bunkerName()
-        : "device-" +
-          [...digest.slice(0, 8)]
-            .map((b) => b.toString(16).padStart(2, "0"))
-            .join("");
+      const pub = parsed(),
+        name = target();
+      if (!pub) throw new Error("Paste an SSH public key.");
       if (m.view()!.config.identities?.[name])
         throw new Error(
           props.bunker
             ? "This name is already in use."
             : "This key is already a trusted device.",
         );
-      await m.edit(
-        owner.edits.addIdentity(name, pub, !props.bunker),
-        href("agents", name),
-      );
+      if (
+        await m.edit(
+          owner.edits.addIdentity(
+            name,
+            pub,
+            props.bunker ? undefined : draft(),
+          ),
+          href("agents", name),
+        )
+      )
+        await Promise.all(
+          bunkers().map((bunker) =>
+            m.membersFor(bunker)?.("add", pub).catch(m.report),
+          ),
+        );
     } catch (cause) {
       m.report(cause);
     }
@@ -543,6 +571,67 @@ export function AddAgent(props: { bunker?: boolean }) {
           placeholder="ssh-ed25519 …"
         />
       </label>
+      <Show when={!props.bunker}>
+        <div class="field">
+          <span>Perimeter access</span>
+          <div class="agent-access">
+            <AgentConnectionAccess
+              name={target()}
+              connection={owner.PERIMETER}
+              title={owner.presetOf(m.view()!, owner.PERIMETER).title}
+              access={owner.deviceAccess(m.view()!, target(), draft())}
+              onActions={change}
+              control={
+                <AccessSelect
+                  kind="preset"
+                  label="Perimeter access preset"
+                  value={preset()}
+                  options={{
+                    ...owner.DEVICE_PRESETS,
+                    ...(preset() === "custom" && { custom: "Custom" }),
+                  }}
+                  disabled={["custom"]}
+                  onChange={(choice) => {
+                    if (choice !== "custom")
+                      setDraft(owner.devicePreset(m.view()!, choice));
+                  }}
+                />
+              }
+            />
+          </div>
+        </div>
+        <Show when={memberBunkers().length}>
+          <div class="field">
+            <span>Bunkers</span>
+            <div class="agent-access">
+              <For each={memberBunkers()}>
+                {(bunker) => (
+                  <div class="acct">
+                    <label class="row">
+                      <span class="access-toggle">
+                        <Icon name="sandboxes" />
+                        <b>{bunker}</b>
+                      </span>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={bunkers().includes(bunker)}
+                        onChange={(e) =>
+                          setBunkers((chosen) =>
+                            e.currentTarget.checked
+                              ? [...chosen, bunker]
+                              : chosen.filter((n) => n !== bunker),
+                          )
+                        }
+                      />
+                    </label>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
+        </Show>
+      </Show>
       <p class="muted">
         {props.bunker
           ? "An agent with this key connects to the Perimeter as this bunker."
@@ -560,7 +649,7 @@ function AccessSelect<T extends string>(props: {
   label: string;
   value: T | null;
   options: { [K in T]?: string };
-  kind: "level" | "mode";
+  kind: "level" | "mode" | "preset";
   disabled?: T[];
   title?: string;
   onChange: (value: T) => Promise<boolean> | void;
@@ -619,13 +708,14 @@ function ResetAccess(props: { label: string; onReset: () => unknown }) {
   );
 }
 function Actions(props: {
-  name: string;
   holder?: owner.Holder;
   connection: string;
   own?: owner.Access;
   nodes: owner.AccessNode[];
+  onSet: (
+    actions: Record<string, owner.Mode | null>,
+  ) => Promise<boolean> | void;
 }) {
-  const m = useMonitor();
   const modes = (node: owner.AccessNode): owner.Mode[] => [
     node.mode,
     ...node.children.flatMap(modes),
@@ -642,14 +732,7 @@ function Actions(props: {
       descendants(node).map((k) => [k, null]),
     );
     actions[node.key] = value;
-    return m.edit(
-      owner.edits.setAccess(
-        props.name,
-        props.connection,
-        { actions },
-        props.holder,
-      ),
-    );
+    return props.onSet(actions);
   };
   // A chain of single children is one row, set at its deepest action.
   const merge = (node: owner.AccessNode): owner.AccessNode =>
@@ -712,11 +795,11 @@ function Actions(props: {
         const children = () => (
           <div class="access-children">
             <Actions
-              name={props.name}
               holder={props.holder}
               connection={props.connection}
               own={props.own}
               nodes={node().children}
+              onSet={props.onSet}
             />
           </div>
         );
@@ -748,10 +831,15 @@ export function AgentConnectionAccess(props: {
   title?: string;
   // Starts with actions listed unless the bunker has no access, for short lists of rows.
   defaultOpen?: boolean;
+  // A draft shown in place of saved access, whose action changes go to onActions.
+  access?: ReturnType<typeof owner.agentAccess>[number];
+  onActions?: (actions: Record<string, owner.Mode | null>) => void;
+  control?: JSX.Element;
 }) {
   const m = useMonitor();
   const entry = createMemo(
     () =>
+      props.access ??
       owner.agentAccess(
         m.view()!,
         props.name,
@@ -883,6 +971,7 @@ export function AgentConnectionAccess(props: {
             }}
           />
         </Show>
+        {props.control}
       </div>
       <div
         id={id}
@@ -943,11 +1032,22 @@ export function AgentConnectionAccess(props: {
                 </Show>
                 <div class="access-actions">
                   <Actions
-                    name={props.name}
                     holder={props.holder}
                     connection={props.connection}
                     own={entry().own}
                     nodes={shown()}
+                    onSet={(actions) =>
+                      props.onActions
+                        ? props.onActions(actions)
+                        : m.edit(
+                            owner.edits.setAccess(
+                              props.name,
+                              props.connection,
+                              { actions },
+                              props.holder,
+                            ),
+                          )
+                    }
                   />
                   <Show when={query() && !shown().length}>
                     <p class="muted">No matching actions.</p>
