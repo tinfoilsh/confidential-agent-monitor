@@ -191,7 +191,7 @@ export default function Monitor(props: { session: Session }) {
       await askConfirm({
         title: `Join ${row()?.name ?? "this Perimeter"}?`,
         description:
-          "Join only if you know who sent you this link. You can open it once its owner adds the key this makes.",
+          "Accept only if you know who sent this link. You will need to send the owner the generated key to finish joining.",
         confirmLabel: "Join",
       })
     )
