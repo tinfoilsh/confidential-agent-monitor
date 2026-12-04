@@ -427,17 +427,11 @@ export default function Monitor(props: { session: Session }) {
                       >
                         <Show when={error() && addedKey()}>
                           {(key) => (
-                            <>
-                              <p>
-                                If its owner has not added you yet, send them
-                                your key, then try again.
-                              </p>
-                              <CopyField
-                                label="Your key"
-                                value={key()}
-                                copyLabel="Copy key"
-                              />
-                            </>
+                            <CopyField
+                              label="If the owner hasn't added you, send them your key, then try again."
+                              value={key()}
+                              copyLabel="Copy key"
+                            />
                           )}
                         </Show>
                         <button class="primary" onClick={() => void open()}>
