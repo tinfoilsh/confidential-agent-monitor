@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
 const (
-	maxJoins     = 64
-	maxJoinBytes = 4 << 10
+	maxJoins        = 64
+	maxJoinBytes    = 4 << 10
+	joinReadTimeout = 10 * time.Second
 )
 
 var (
@@ -29,6 +31,7 @@ type joins struct {
 // Anyone may leave a join request; it is sealed under the invite link's key, so it needs no session.
 func (j *joins) add(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
+	http.NewResponseController(w).SetReadDeadline(time.Now().Add(joinReadTimeout))
 	sealed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJoinBytes))
 	if err == nil && !utf8.Valid(sealed) {
 		err = errJoinText
