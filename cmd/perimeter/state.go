@@ -64,6 +64,7 @@ type state struct {
 	routes     sandbox.Forwarder
 	relays     *http.Transport
 	identities identity.Registry
+	joins      joins
 	admissions admission.Set[*stream]
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns

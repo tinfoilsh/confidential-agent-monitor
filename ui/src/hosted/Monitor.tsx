@@ -21,11 +21,17 @@ import {
 } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED } from "../owner";
-import { UUID, ownerSSHKey, unb64u } from "./contract";
+import { UUID, b64u, inviteKey, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
-import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
+import {
+  joinMonitor,
+  joinRequests,
+  openMonitor,
+  requestJoin,
+  type OpenedMonitor,
+} from "./monitors";
 import { PRODUCT } from "./product";
 import {
   RestoreRequired,
@@ -83,8 +89,10 @@ export default function Monitor(props: { session: Session }) {
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
   // An invite names the owner whose Perimeter a member joins; it grants nothing by itself.
+  const [, inviter, inviteSecret]: (string | undefined)[] =
+    /^#join\/([^/]+)(?:\/([^/]+))?$/.exec(location.hash) ?? [];
   const [invite, setInvite] = createSignal(
-    /^#join\/(.+)$/.exec(location.hash)?.slice(1).map(decodeURIComponent)[0],
+    inviter ? decodeURIComponent(inviter) : undefined,
   );
   const [error, setError] = createSignal("");
   const [outdated, setOutdated] = createSignal(false);
@@ -162,7 +170,7 @@ export default function Monitor(props: { session: Session }) {
     if (props.session.keyState().error) return "Could not load your keys";
     if (inventory().error) return "Could not load your Perimeter";
     if (error())
-      return addedKey()
+      return addedKey() && !invite()
         ? `You don't have access to ${name}`
         : `Could not open ${name}`;
     if (cancelled()) return `Open ${name}`;
@@ -202,6 +210,9 @@ export default function Monitor(props: { session: Session }) {
     setError("");
     try {
       await joinMonitor(props.session.bind(), id, invite()!);
+      const member = addedKey();
+      if (inviteSecret && member)
+        await requestJoin(row()!, member, unb64u(inviteSecret, 32));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
       return;
@@ -264,6 +275,9 @@ export default function Monitor(props: { session: Session }) {
       if (attempt === current) setBusy(false);
     }
   };
+
+  const owns = (opened: OpenedMonitor) =>
+    opened.resource.owner_public_key === ownerKey(opened.row);
 
   // Restoring a removed sandbox identity is an explicit owner choice.
   const shell = (opened: OpenedMonitor) => (name: string) => {
@@ -328,7 +342,7 @@ export default function Monitor(props: { session: Session }) {
               >
                 <AuthScreen title={title()}>
                   <AuthCard>
-                    <Show when={error() && !addedKey()}>
+                    <Show when={error() && (!addedKey() || invite())}>
                       <p role="alert">
                         {error()}
                         <Show when={outdated()}>
@@ -394,7 +408,7 @@ export default function Monitor(props: { session: Session }) {
                             </p>
                             <button
                               class="primary"
-                              disabled={busy()}
+                              disabled={busy() || !row()}
                               onClick={() => void join()}
                             >
                               {busy() ? "Joining…" : "Join"}
@@ -435,7 +449,11 @@ export default function Monitor(props: { session: Session }) {
                         <Show when={error() && addedKey()}>
                           {(key) => (
                             <CopyField
-                              label="If the owner hasn't added you, send them your key, then try again."
+                              label={
+                                inviteSecret
+                                  ? "The owner was asked to accept your key. Check again once they have."
+                                  : "If the owner hasn't added you, send them your key, then try again."
+                              }
                               value={key()}
                               copyLabel="Copy key"
                             />
@@ -503,11 +521,18 @@ export default function Monitor(props: { session: Session }) {
                 return restore ? approving(name, run) : run();
               }}
               invite={
-                opened.resource.owner_public_key === ownerKey(opened.row)
+                owns(opened)
                   ? location.origin +
                     location.pathname +
-                    href("join", opened.resource.owner_public_key)
+                    href(
+                      "join",
+                      opened.resource.owner_public_key,
+                      b64u(inviteKey(unb64u(opened.resource.owner_seed), id)),
+                    )
                   : undefined
+              }
+              joins={
+                owns(opened) ? (drop) => joinRequests(opened, drop) : undefined
               }
               members={(name) =>
                 bunkerMembers(

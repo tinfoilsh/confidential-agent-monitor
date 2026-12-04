@@ -44,6 +44,8 @@ export type MonitorOptions = {
   accept?: (name: string, restore: boolean) => Promise<void>;
   // Hosted builds give the owner a link that lets someone join this Perimeter.
   invite?: string;
+  // Hosted builds list the keys proposed through that link, removing those drop names.
+  joins?: (drop: (key: string) => boolean) => Promise<string[]>;
   // Hosted builds manage the SSH keys that may log in to a bunker besides its owner's.
   members?: (name: string) => BunkerMembers | undefined;
   // Hosted builds list the signed-in account's Tinfoil API keys.
@@ -96,6 +98,10 @@ function createMonitor(options: MonitorOptions) {
   const [shells, setShells] = createSignal<string[]>([]);
   const [accepting, setAccepting] = createSignal<string>();
   const [stalled, setStalled] = createSignal<string[]>([]);
+  const [joinKeys, setJoinKeys] = createSignal<string[]>([]);
+  const [joining, setJoining] = createSignal<string | undefined>(undefined, {
+    equals: false,
+  });
   const [deviceSignIn, setDeviceSignIn] = createSignal<
     owner.DeviceSignIn & {
       title: string;
@@ -533,10 +539,14 @@ function createMonitor(options: MonitorOptions) {
       .then((r) => r.json())
       .then(setIcons)
       .catch(() => {});
+    void loadJoins().catch(() => {});
     const visible = () => {
       if (!document.hidden) {
         setNow(Date.now());
-        if (!locked()) void refresh();
+        if (!locked()) {
+          void refresh();
+          void loadJoins().catch(() => {});
+        }
       }
     };
     document.addEventListener("visibilitychange", visible);
@@ -554,10 +564,26 @@ function createMonitor(options: MonitorOptions) {
     lifetime.abort();
     clearTimeout(toastTimer);
   });
-  const waiting = () => {
-    const keys = Object.values(view()?.config.identities ?? {}).map(
+  const identityKeys = () =>
+    Object.values(view()?.config.identities ?? {}).map(
       (identity) => identity.key,
     );
+  // Loads run in turn so none restores a request another removed; polls ignore failures from Perimeters too old to list requests.
+  let joinLoads = Promise.resolve();
+  const loadJoins = (declined?: string) =>
+    (joinLoads = joinLoads
+      .catch(() => {})
+      .then(async () => {
+        if (options.joins)
+          setJoinKeys(
+            await options.joins(
+              (key) => key === declined || identityKeys().includes(key),
+            ),
+          );
+      }));
+  const joins = () => joinKeys().filter((key) => !identityKeys().includes(key));
+  const waiting = () => {
+    const keys = identityKeys();
     return (options.candidates?.() ?? [])
       .filter((candidate) => !keys.includes(candidate.key))
       .map((candidate) => candidate.name);
@@ -635,6 +661,10 @@ function createMonitor(options: MonitorOptions) {
     waiting,
     accepting,
     stalled,
+    joins,
+    joining,
+    setJoining,
+    declineJoin: (key: string) => loadJoins(key).catch(report),
     accept,
     cancelSignIn: () => setDeviceSignIn(undefined),
     unlock: () =>
