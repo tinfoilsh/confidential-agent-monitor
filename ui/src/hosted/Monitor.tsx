@@ -1,5 +1,6 @@
 import { useParams } from "@solidjs/router";
 import {
+  For,
   Match,
   Show,
   Switch,
@@ -45,6 +46,9 @@ import {
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
+const KEY_GROUP = /.{1,4}/g;
+// Owner keys read "<type> <base64>" or "ed25519:<base64>".
+const KEY_TYPE_END = /[ :]/;
 
 // A Monitor link names only its resource; inventory and saved keys supply the rest.
 // The signed-in user's own inference keys that still work. In an organization,
@@ -375,7 +379,16 @@ export default function Monitor(props: { session: Session }) {
                               Join if you know who sent this link. The Perimeter
                               was created using the key below.
                             </p>
-                            <p class="auth-key mono">{owner()}</p>
+                            <p class="auth-key mono">
+                              <span>{owner().split(KEY_TYPE_END)[0]}</span>
+                              <For
+                                each={owner()
+                                  .split(KEY_TYPE_END)[1]
+                                  ?.match(KEY_GROUP)}
+                              >
+                                {(group) => <span>{group}</span>}
+                              </For>
+                            </p>
                             <button
                               class="primary"
                               disabled={busy()}
@@ -418,17 +431,11 @@ export default function Monitor(props: { session: Session }) {
                       >
                         <Show when={error() && addedKey()}>
                           {(key) => (
-                            <>
-                              <p>
-                                If its owner has not added you yet, send them
-                                your key, then try again.
-                              </p>
-                              <CopyField
-                                label="Your key"
-                                value={key()}
-                                copyLabel="Copy key"
-                              />
-                            </>
+                            <CopyField
+                              label="If the owner hasn't added you, send them your key, then try again."
+                              value={key()}
+                              copyLabel="Copy key"
+                            />
                           )}
                         </Show>
                         <button class="primary" onClick={() => void open()}>

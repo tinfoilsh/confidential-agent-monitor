@@ -30,14 +30,10 @@ import {
 } from "./components";
 import { useMonitor } from "./monitor";
 
+const DASHBOARD_BUNKERS = "https://dash.tinfoil.sh/?tab=sandboxes";
 export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
-  // Two kinds of row, nothing else: SANDBOXES are what the Monitor
-  // contains and what you configure; TRUSTED DEVICES are your own keys
-  // (enrolled by `tinfoil attest-ssh`) that may reach sandboxes through
-  // the Monitor. Anything that is neither is listed with the sandboxes.
-  const type = (name: string) =>
-    owner.isDevice(m.view()!, name) ? "devices" : "sandboxes";
+  const type = (name: string) => owner.identityType(m.view()!, name);
   const summaries = createMemo(() => {
     const view = m.view()!;
     return new Map(
@@ -50,22 +46,39 @@ export function Agents(props: { expanded?: string; group?: string }) {
               (access) =>
                 access.reaches && !owner.isBuiltin(access.connection),
             ).length;
-          const description = owner.isDevice(view, name)
-            ? owner.publishesRoutes(view, name)
-              ? "Can reach bunkers"
-              : "Bunker access off"
-            : `${connections} ${connections === 1 ? "connection" : "connections"}`;
+          const description =
+            owner.identityType(view, name) !== "bunker"
+              ? owner.publishesRoutes(view, name)
+                ? "Can reach bunkers"
+                : "Bunker access off"
+              : `${connections} ${connections === 1 ? "connection" : "connections"}`;
           return [name, { description }];
         }),
     );
   });
   const names = createMemo(() => [...summaries().keys()]);
+  const loading = () =>
+    m.sandboxesLoading() &&
+    !owner.sandboxNames(m.view()!).length &&
+    !m.waiting().length;
   return (
     <>
-      <Show
-        when={!m.sandboxesLoading() && !names().length && !m.waiting().length}
-      >
-        <div class="resource-list">
+      <div class="resource-list collection-list">
+        <div class="resource-heading">
+          <h2>
+            Identities{" "}
+            <span class="count">
+              {loading() ? "…" : names().length + m.waiting().length}
+            </span>
+          </h2>
+          <a class="button" href="#pair">
+            <Icon name="plus" />
+            Add identity
+          </a>
+        </div>
+        <Show
+          when={!m.sandboxesLoading() && !names().length && !m.waiting().length}
+        >
           <Empty
             icon="sandboxes"
             title="Create your first bunker"
@@ -86,145 +99,86 @@ export function Agents(props: { expanded?: string; group?: string }) {
               <code>tinfoil attest-ssh &lt;bunker-name&gt;</code>.
             </Show>
           </Empty>
-        </div>
-      </Show>
-      <For
-        each={
-          [
-            ["sandboxes", "Bunkers"],
-            ["devices", "Trusted devices"],
-          ] as const
-        }
-      >
-        {([kind, title]) => {
-          const members = createMemo(() =>
-            names().filter((name) => type(name) === kind),
-          );
-          const waiting = () => (kind === "sandboxes" ? m.waiting() : []);
-          const loading = () =>
-            kind === "sandboxes" &&
-            m.sandboxesLoading() &&
-            !members().length &&
-            !waiting().length;
-          return (
-            <Show
-              when={
-                members().length ||
-                waiting().length ||
-                loading() ||
-                (kind === "devices" && m.options.invite)
-              }
-            >
-              <div class="resource-list collection-list">
-                <div class="resource-heading">
-                  <h2>
-                    {title}{" "}
-                    <span class="count">
-                      {loading() ? "…" : members().length + waiting().length}
-                    </span>
-                  </h2>
-                  <Show
-                    when={kind === "devices"}
-                    fallback={<AddSandbox class="button" />}
+        </Show>
+        <Show when={loading()}>
+          <SkeletonRows label="Loading your bunkers…" />
+        </Show>
+        <For each={m.waiting()}>
+          {(name) => {
+            const manual = () =>
+              m.stalled().includes(name) && m.accepting() !== name;
+            return (
+              <div class="resource-row waiting-row">
+                <Icon name="sandboxes" />
+                <strong class="collection-name" title={name}>
+                  {name}
+                </strong>
+                <Show when={manual()} fallback={<PiSpinner />}>
+                  <span class="collection-description">
+                    Accepting adds it to this Perimeter and unlocks its
+                    workspace
+                  </span>
+                  <button
+                    type="button"
+                    class="primary"
+                    disabled={!!m.accepting()}
+                    onClick={() => void m.accept(name)}
                   >
-                    <a class="button" href="#pair">
-                      <Icon name="plus" />
-                      Add trusted device
-                    </a>
-                  </Show>
-                </div>
-                <Show when={loading()}>
-                  <SkeletonRows label="Loading your bunkers…" />
+                    Accept
+                  </button>
                 </Show>
-                <For each={waiting()}>
-                  {(name) => {
-                    const manual = () =>
-                      m.stalled().includes(name) && m.accepting() !== name;
-                    return (
-                      <div class="resource-row waiting-row">
-                        <Icon name="sandboxes" />
-                        <strong class="collection-name" title={name}>
-                          {name}
-                        </strong>
-                        <Show
-                          when={manual()}
-                          fallback={<PiSpinner />}
-                        >
-                          <span class="collection-description">
-                            Accepting adds it to this Perimeter and unlocks its
-                            workspace
-                          </span>
-                          <button
-                            type="button"
-                            class="primary"
-                            disabled={!!m.accepting()}
-                            onClick={() => void m.accept(name)}
-                          >
-                            Accept
-                          </button>
-                        </Show>
-                      </div>
-                    );
-                  }}
-                </For>
-                <For each={members()}>
-                  {(name) => (
-                    <div class="menu-row">
-                      <ResourceDisclosure
-                        class="agent-item"
-                        open={props.expanded === name}
-                        summary={
-                          <>
-                            <Icon name={kind} />
-                            <strong class="collection-name" title={name}>
-                              {name}
-                            </strong>
-                            <span class="collection-description">
-                              {summaries().get(name)?.description}
-                            </span>
-                            <span class="resource-meta">
-                              <Show
-                                when={kind !== "devices" && m.shellFor(name)}
-                              >
-                                <button
-                                  type="button"
-                                  class="icon-button open-shell"
-                                  aria-label="Open shell"
-                                  title="Open shell"
-                                  onClick={() => {
-                                    location.hash = href(
-                                      "agents",
-                                      name,
-                                      "terminal",
-                                    );
-                                  }}
-                                >
-                                  <Icon name="integrations" />
-                                </button>
-                              </Show>
-                            </span>
-                            <span class="collection-chevron">
-                              <Icon name="arrow" />
-                            </span>
-                          </>
-                        }
-                      >
-                        {() => (
-                          <div class="agent-inline">
-                            <AgentAccess name={name} />
-                            <AgentSettings name={name} />
-                          </div>
-                        )}
-                      </ResourceDisclosure>
-                      <AgentMenu name={name} />
-                    </div>
-                  )}
-                </For>
               </div>
-            </Show>
-          );
-        }}
-      </For>
+            );
+          }}
+        </For>
+        <For each={names()}>
+          {(name) => (
+            <div class="menu-row">
+              <ResourceDisclosure
+                class="agent-item"
+                open={props.expanded === name}
+                summary={
+                  <>
+                    <Icon name={owner.IDENTITY_TYPES[type(name)].icon} />
+                    <strong class="collection-name" title={name}>
+                      {name}
+                    </strong>
+                    <span class="collection-description">
+                      {summaries().get(name)?.description}
+                    </span>
+                    <span class="resource-meta">
+                      <Show when={type(name) === "bunker" && m.shellFor(name)}>
+                        <button
+                          type="button"
+                          class="icon-button open-shell"
+                          aria-label="Open shell"
+                          title="Open shell"
+                          onClick={() => {
+                            location.hash = href("agents", name, "terminal");
+                          }}
+                        >
+                          <Icon name="integrations" />
+                        </button>
+                      </Show>
+                    </span>
+                    <span class="collection-chevron">
+                      <Icon name="arrow" />
+                    </span>
+                  </>
+                }
+              >
+                {() => (
+                  <div class="agent-inline">
+                    <AgentAccess name={name} />
+                    <AgentSettings name={name} />
+                  </div>
+                )}
+              </ResourceDisclosure>
+              <AgentMenu name={name} />
+            </div>
+          )}
+        </For>
+      </div>
       <Show when={names().length || owner.groupNames(m.view()!).length}>
         <Groups expanded={props.group} />
       </Show>
@@ -238,7 +192,7 @@ function Groups(props: { expanded?: string }) {
       own = owner.holders(view, "groups")[group]?.connections ?? {},
       members = owner
         .groupMembers(view, group)
-        .filter((name) => !owner.isDevice(view, name));
+        .filter((name) => owner.identityType(view, name) === "bunker");
     return (
       <>
         <For
@@ -416,13 +370,14 @@ function GroupMenu(props: { group: string }) {
 }
 function AgentMenu(props: { name: string }) {
   const m = useMonitor();
-  const kind = owner.isDevice(m.view()!, props.name) ? "device" : "bunker";
+  const type = owner.identityType(m.view()!, props.name),
+    kind = owner.IDENTITY_TYPES[type].label.toLowerCase();
   return (
     <RowMenu name={props.name}>
       <RenameItem
         name={props.name}
         description={
-          kind === "device"
+          type !== "bunker"
             ? "Its key and access are kept."
             : "Other bunkers reach this one by its name, so its address changes too. Its access and rules are kept."
         }
@@ -437,8 +392,8 @@ function AgentMenu(props: { name: string }) {
             (await askConfirm({
               title: `Remove ${props.name}?`,
               description:
-                kind === "device"
-                  ? "This device can no longer reach your bunkers through the Perimeter."
+                type !== "bunker"
+                  ? `This ${kind} can no longer reach your bunkers through the Perimeter.`
                   : "The Perimeter forgets this bunker, along with its access and rules.",
               confirmLabel: `Remove ${kind}`,
               destructive: true,
@@ -460,7 +415,7 @@ function AddSandbox(props: { class: string }) {
     <Show
       when={m.mode() !== "bearer"}
       fallback={
-        <a class={props.class} href="#pair-bunker">
+        <a class={props.class} href="#pair">
           <Icon name="plus" />
           Add bunker
         </a>
@@ -468,7 +423,7 @@ function AddSandbox(props: { class: string }) {
     >
       <a
         class={props.class}
-        href="https://dash.tinfoil.sh/?tab=sandboxes"
+        href={DASHBOARD_BUNKERS}
         target="_blank"
         rel="noopener noreferrer"
       >
@@ -478,12 +433,12 @@ function AddSandbox(props: { class: string }) {
     </Show>
   );
 }
-// Adds a TRUSTED DEVICE: your own key, allowed to reach sandboxes through
-// the Monitor. Named like the CLI names them (`device-<hash>`) so it sorts
-// with the others. A local Perimeter also adds bunkers
-// here by name; a deployed one gets them from the dashboard.
-export function AddAgent(props: { bunker?: boolean }) {
+// Adds a member or TRUSTED DEVICE by its key, named like the CLI names
+// devices (`device-<hash>`) so it sorts with the others. A local Perimeter
+// also adds bunkers here by name; a deployed one gets them from the dashboard.
+export function AddAgent() {
   const m = useMonitor(),
+    [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
     [bunkerName, setBunkerName] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
@@ -493,7 +448,7 @@ export function AddAgent(props: { bunker?: boolean }) {
     if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
   };
   const target = () =>
-    props.bunker ? bunkerName() : owner.deviceName(parsed() ?? "");
+    kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");
   const preset = () =>
     (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
       owner.same(owner.devicePreset(m.view()!, p), draft()),
@@ -512,23 +467,26 @@ export function AddAgent(props: { bunker?: boolean }) {
     event.preventDefault();
     try {
       const pub = parsed(),
-        name = target();
+        name = target(),
+        bunker = kind() === "bunker";
       if (!pub) throw new Error("Paste an SSH public key.");
       if (m.view()!.config.identities?.[name])
         throw new Error(
-          props.bunker
+          bunker
             ? "This name is already in use."
-            : "This key is already a trusted device.",
+            : "This key is already in use.",
         );
       if (
-        await m.edit(
+        (await m.edit(
           owner.edits.addIdentity(
             name,
             pub,
-            props.bunker ? undefined : draft(),
+            kind(),
+            bunker ? undefined : draft(),
           ),
           href("agents", name),
-        )
+        )) &&
+        !bunker
       )
         await Promise.all(
           bunkers().map((bunker) =>
@@ -541,107 +499,136 @@ export function AddAgent(props: { bunker?: boolean }) {
   };
   return (
     <form onSubmit={submit} class="form-fields">
-      <Show when={!props.bunker && m.options.invite}>
-        {(link) => (
-          <CopyField
-            label="Adding someone else? Send them this link, then paste the key they send back."
-            value={link()}
-            copyLabel="Copy invite link"
-          />
-        )}
-      </Show>
-      <Show when={props.bunker}>
+      <div class="network-options" role="radiogroup" aria-label="Identity">
+        <For each={Object.keys(owner.IDENTITY_TYPES) as owner.IdentityType[]}>
+          {(value) => (
+            <label class="network-option">
+              <input
+                type="radio"
+                name="identity"
+                checked={kind() === value}
+                onChange={() => setKind(value)}
+              />
+              <Icon name={owner.IDENTITY_TYPES[value].icon} />
+              <strong>{owner.IDENTITY_TYPES[value].label}</strong>
+            </label>
+          )}
+        </For>
+      </div>
+      <Show
+        when={kind() !== "bunker" || m.mode() === "bearer"}
+        fallback={
+          <p class="connection-warning" role="note">
+            Open the{" "}
+            <a
+              href={DASHBOARD_BUNKERS}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Tinfoil Dashboard
+              <Icon name="external" />
+            </a>{" "}
+            to make a bunker.
+          </p>
+        }
+      >
+        <Show when={kind() === "member" && m.options.invite}>
+          {(link) => (
+            <CopyField
+              label="Send them this invite link, then paste the key they send back."
+              value={link()}
+              copyLabel="Copy invite link"
+            />
+          )}
+        </Show>
+        <Show when={kind() === "bunker"}>
+          <label>
+            Name
+            <input
+              required
+              pattern="[a-z0-9][a-z0-9\-]{0,62}"
+              title="Lowercase letters, digits and hyphens"
+              value={bunkerName()}
+              onInput={(e) => setBunkerName(e.currentTarget.value)}
+              placeholder="work"
+            />
+          </label>
+        </Show>
         <label>
-          Name
-          <input
+          SSH public key
+          <textarea
             required
-            pattern="[a-z0-9][a-z0-9\-]{0,62}"
-            title="Lowercase letters, digits and hyphens"
-            value={bunkerName()}
-            onInput={(e) => setBunkerName(e.currentTarget.value)}
-            placeholder="work"
+            rows={3}
+            value={key()}
+            onInput={(e) => setKey(e.currentTarget.value)}
+            placeholder="ssh-ed25519 …"
           />
         </label>
-      </Show>
-      <label>
-        SSH public key
-        <textarea
-          required
-          rows={3}
-          value={key()}
-          onInput={(e) => setKey(e.currentTarget.value)}
-          placeholder="ssh-ed25519 …"
-        />
-      </label>
-      <Show when={!props.bunker}>
-        <div class="field">
-          <span>Perimeter access</span>
-          <div class="agent-access">
-            <AgentConnectionAccess
-              name={target()}
-              connection={owner.PERIMETER}
-              title={owner.presetOf(m.view()!, owner.PERIMETER).title}
-              access={owner.deviceAccess(m.view()!, target(), draft())}
-              onActions={change}
-              control={
-                <AccessSelect
-                  kind="preset"
-                  label="Perimeter access preset"
-                  value={preset()}
-                  options={{
-                    ...owner.DEVICE_PRESETS,
-                    ...(preset() === "custom" && { custom: "Custom" }),
-                  }}
-                  disabled={["custom"]}
-                  onChange={(choice) => {
-                    if (choice !== "custom")
-                      setDraft(owner.devicePreset(m.view()!, choice));
-                  }}
-                />
-              }
-            />
-          </div>
-        </div>
-        <Show when={memberBunkers().length}>
+        <Show when={kind() !== "bunker"}>
           <div class="field">
-            <span>Bunkers</span>
+            <span>Perimeter access</span>
             <div class="agent-access">
-              <For each={memberBunkers()}>
-                {(bunker) => (
-                  <div class="acct">
-                    <label class="row">
-                      <span class="access-toggle">
-                        <Icon name="sandboxes" />
-                        <b>{bunker}</b>
-                      </span>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={bunkers().includes(bunker)}
-                        onChange={(e) =>
-                          setBunkers((chosen) =>
-                            e.currentTarget.checked
-                              ? [...chosen, bunker]
-                              : chosen.filter((n) => n !== bunker),
-                          )
-                        }
-                      />
-                    </label>
-                  </div>
-                )}
-              </For>
+              <AgentConnectionAccess
+                name={target()}
+                connection={owner.PERIMETER}
+                title={owner.presetOf(m.view()!, owner.PERIMETER).title}
+                access={owner.deviceAccess(m.view()!, target(), draft())}
+                onActions={change}
+                control={
+                  <AccessSelect
+                    kind="preset"
+                    label="Perimeter access preset"
+                    value={preset()}
+                    options={{
+                      ...owner.DEVICE_PRESETS,
+                      ...(preset() === "custom" && { custom: "Custom" }),
+                    }}
+                    disabled={["custom"]}
+                    onChange={(choice) => {
+                      if (choice !== "custom")
+                        setDraft(owner.devicePreset(m.view()!, choice));
+                    }}
+                  />
+                }
+              />
             </div>
           </div>
+          <Show when={memberBunkers().length}>
+            <div class="field">
+              <span>Bunkers</span>
+              <div class="agent-access">
+                <For each={memberBunkers()}>
+                  {(bunker) => (
+                    <div class="acct">
+                      <label class="row">
+                        <span class="access-toggle">
+                          <Icon name="sandboxes" />
+                          <b>{bunker}</b>
+                        </span>
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          checked={bunkers().includes(bunker)}
+                          onChange={(e) =>
+                            setBunkers((chosen) =>
+                              e.currentTarget.checked
+                                ? [...chosen, bunker]
+                                : chosen.filter((n) => n !== bunker),
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
         </Show>
+        <button class="primary" disabled={m.busy()}>
+          Add {owner.IDENTITY_TYPES[kind()].label.toLowerCase()}
+        </button>
       </Show>
-      <p class="muted">
-        {props.bunker
-          ? "An agent with this key connects to the Perimeter as this bunker."
-          : "This key will be able to SSH into your bunkers through the Perimeter."}
-      </p>
-      <button class="primary" disabled={m.busy()}>
-        {props.bunker ? "Add bunker" : "Add trusted device"}
-      </button>
     </form>
   );
 }
@@ -1216,7 +1203,7 @@ function IdentityPolicy(props: { name: string }) {
 }
 function AgentSettings(props: { name: string }) {
   const m = useMonitor();
-  if (owner.isDevice(m.view()!, props.name))
+  if (owner.identityType(m.view()!, props.name) !== "bunker")
     return (
       <div class="agent-settings">
         <section>

@@ -15,9 +15,9 @@ function ProposerByline(props: { proposal: owner.RequestRecord }) {
     <>
       <strong>
         By{" "}
-        {owner.isDevice(m.view()!, props.proposal.facts.principal.name)
-          ? "trusted device"
-          : "bunker"}
+        {owner.IDENTITY_TYPES[
+          owner.identityType(m.view()!, props.proposal.facts.principal.name)
+        ].label.toLowerCase()}
         :
       </strong>{" "}
       {props.proposal.facts.principal.name}
@@ -333,9 +333,8 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                   name={
                     who === ALL_BUNKERS
                       ? "agents"
-                      : owner.isDevice(m.view()!, who)
-                        ? "devices"
-                        : "sandboxes"
+                      : owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
+                          .icon
                   }
                 />
                 <strong title={who}>{who}</strong>
