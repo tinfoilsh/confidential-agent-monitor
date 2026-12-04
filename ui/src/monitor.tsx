@@ -539,13 +539,13 @@ function createMonitor(options: MonitorOptions) {
       .then((r) => r.json())
       .then(setIcons)
       .catch(() => {});
-    void loadJoins()?.catch(() => {});
+    void loadJoins().catch(() => {});
     const visible = () => {
       if (!document.hidden) {
         setNow(Date.now());
         if (!locked()) {
           void refresh();
-          void loadJoins()?.catch(() => {});
+          void loadJoins().catch(() => {});
         }
       }
     };
@@ -568,11 +568,19 @@ function createMonitor(options: MonitorOptions) {
     Object.values(view()?.config.identities ?? {}).map(
       (identity) => identity.key,
     );
-  // A Perimeter too old to hold join requests fails to list them, so polls ignore failures.
+  // Loads run in turn so none restores a request another removed; polls ignore failures from Perimeters too old to list requests.
+  let joinLoads = Promise.resolve();
   const loadJoins = (declined?: string) =>
-    options
-      .joins?.((key) => key === declined || identityKeys().includes(key))
-      .then(setJoinKeys);
+    (joinLoads = joinLoads
+      .catch(() => {})
+      .then(async () => {
+        if (options.joins)
+          setJoinKeys(
+            await options.joins(
+              (key) => key === declined || identityKeys().includes(key),
+            ),
+          );
+      }));
   const joins = () => joinKeys().filter((key) => !identityKeys().includes(key));
   const waiting = () => {
     const keys = identityKeys();
@@ -656,7 +664,7 @@ function createMonitor(options: MonitorOptions) {
     joins,
     joining,
     setJoining,
-    declineJoin: (key: string) => loadJoins(key)?.catch(report),
+    declineJoin: (key: string) => loadJoins(key).catch(report),
     accept,
     cancelSignIn: () => setDeviceSignIn(undefined),
     unlock: () =>
