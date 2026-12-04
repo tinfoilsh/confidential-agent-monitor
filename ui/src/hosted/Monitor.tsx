@@ -12,6 +12,7 @@ import App from "../App";
 import {
   AuthCard,
   AuthScreen,
+  ConfirmDialog,
   Icon,
   Loading,
   askConfirm,
@@ -282,6 +283,7 @@ export default function Monitor(props: { session: Session }) {
         fallback={
           <div class="start-page">
             <Header session={props.session} />
+            <ConfirmDialog />
             <Show
               when={UUID.test(id) && props.session.user()}
               fallback={
