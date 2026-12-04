@@ -2818,12 +2818,22 @@ td {
   text-align: start;
 }
 .auth-card .auth-key {
-  padding-inline: 6px;
+  display: grid;
+  grid-template-columns: repeat(6, 4ch);
+  justify-content: center;
+  column-gap: 2ch;
+  max-height: 12lh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border-radius: 4px;
   background: var(--surface);
+  color: var(--text);
   font-size: var(--font-detail);
   text-align: start;
-  text-wrap: wrap;
-  word-break: break-all;
+}
+.auth-card .auth-key > :first-child {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 .auth-card > :is(button, .button):not(.link) {
   width: 100%;

@@ -1,5 +1,6 @@
 import { useParams } from "@solidjs/router";
 import {
+  For,
   Match,
   Show,
   Switch,
@@ -45,6 +46,7 @@ import {
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
+const KEY_GROUP = /.{1,4}/g;
 
 // A Monitor link names only its resource; inventory and saved keys supply the rest.
 // The signed-in user's own inference keys that still work. In an organization,
@@ -375,7 +377,14 @@ export default function Monitor(props: { session: Session }) {
                               Join if you know who sent this link. The Perimeter
                               was created using the key below.
                             </p>
-                            <p class="auth-key mono">{owner()}</p>
+                            <p class="auth-key mono">
+                              <span>{owner().split(" ")[0]}</span>
+                              <For
+                                each={owner().split(" ")[1]?.match(KEY_GROUP)}
+                              >
+                                {(group) => <span>{group}</span>}
+                              </For>
+                            </p>
                             <button
                               class="primary"
                               disabled={busy()}
