@@ -28,7 +28,7 @@ import {
   SkeletonRows,
   href,
 } from "./components";
-import { useMonitor, type BunkerMembers } from "./monitor";
+import { useMonitor } from "./monitor";
 
 export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
@@ -37,7 +37,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
   // (enrolled by `tinfoil attest-ssh`) that may reach sandboxes through
   // the Monitor. Anything that is neither is listed with the sandboxes.
   const type = (name: string) =>
-    owner.isDevice(name) ? "devices" : "sandboxes";
+    owner.isDevice(m.view()!, name) ? "devices" : "sandboxes";
   const summaries = createMemo(() => {
     const view = m.view()!;
     return new Map(
@@ -50,7 +50,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
               (access) =>
                 access.reaches && !owner.isBuiltin(access.connection),
             ).length;
-          const description = owner.isDevice(name)
+          const description = owner.isDevice(view, name)
             ? owner.publishesRoutes(view, name)
               ? "Can reach bunkers"
               : "Bunker access off"
@@ -183,9 +183,6 @@ export function Agents(props: { expanded?: string; group?: string }) {
                               {summaries().get(name)?.description}
                             </span>
                             <span class="resource-meta">
-                              <Show when={kind === "devices"}>
-                                <span class="badge">CLI</span>
-                              </Show>
                               <Show
                                 when={kind !== "devices" && m.shellFor(name)}
                               >
@@ -241,7 +238,7 @@ function Groups(props: { expanded?: string }) {
       own = owner.holders(view, "groups")[group]?.connections ?? {},
       members = owner
         .groupMembers(view, group)
-        .filter((name) => !owner.isDevice(name));
+        .filter((name) => !owner.isDevice(view, name));
     return (
       <>
         <For
@@ -346,39 +343,42 @@ function GroupMembers(props: { group: string }) {
             </small>
           </span>
         </div>
-        <For
-          each={owner.sandboxNames(m.view()!)}
-          fallback={
-            <p class="muted">Enroll a bunker to add it to this group.</p>
-          }
-        >
-          {(name) => {
-            const id = createUniqueId();
-            return (
-              <div class="setting-row agent-connectivity">
-                <label for={id}>{name}</label>
-                <input
-                  id={id}
-                  type="checkbox"
-                  role="switch"
-                  checked={owner
-                    .groupMembers(m.view()!, props.group)
-                    .includes(name)}
-                  onChange={(e) =>
-                    void m.edit(
-                      owner.edits.setGroup(
-                        m.view()!,
-                        name,
-                        props.group,
-                        e.currentTarget.checked,
-                      ),
-                    )
-                  }
-                />
+        <div class="agent-access">
+          <For
+            each={owner.sandboxNames(m.view()!)}
+            fallback={
+              <p class="muted">Enroll a bunker to add it to this group.</p>
+            }
+          >
+            {(name) => (
+              <div class="acct">
+                <label class="row">
+                  <span class="access-toggle">
+                    <Icon name="sandboxes" />
+                    <b>{name}</b>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={owner
+                      .groupMembers(m.view()!, props.group)
+                      .includes(name)}
+                    onChange={(e) =>
+                      void m.edit(
+                        owner.edits.setGroup(
+                          m.view()!,
+                          name,
+                          props.group,
+                          e.currentTarget.checked,
+                        ),
+                      )
+                    }
+                  />
+                </label>
               </div>
-            );
-          }}
-        </For>
+            )}
+          </For>
+        </div>
       </section>
     </div>
   );
@@ -416,17 +416,19 @@ function GroupMenu(props: { group: string }) {
 }
 function AgentMenu(props: { name: string }) {
   const m = useMonitor();
-  const kind = owner.isDevice(props.name) ? "device" : "bunker";
+  const kind = owner.isDevice(m.view()!, props.name) ? "device" : "bunker";
   return (
     <RowMenu name={props.name}>
-      <Show when={kind === "bunker"}>
-        <RenameItem
-          name={props.name}
-          description="Other bunkers reach this one by its name, so its address changes too. Its access and rules are kept."
-          changes={(to) => owner.edits.renameAgent(m.view()!, props.name, to)}
-          href={(to) => href("agents", to)}
-        />
-      </Show>
+      <RenameItem
+        name={props.name}
+        description={
+          kind === "device"
+            ? "Its key and access are kept."
+            : "Other bunkers reach this one by its name, so its address changes too. Its access and rules are kept."
+        }
+        changes={(to) => owner.edits.renameAgent(m.view()!, props.name, to)}
+        href={(to) => href("agents", to)}
+      />
       <button
         class="danger"
         disabled={m.busy()}
@@ -441,7 +443,7 @@ function AgentMenu(props: { name: string }) {
               confirmLabel: `Remove ${kind}`,
               destructive: true,
             })) &&
-            (await m.edit(owner.edits.removeAgent(props.name)))
+            (await m.edit(owner.edits.removeAgent(m.view()!, props.name)))
           )
             location.hash = "#agents";
         }}
@@ -530,7 +532,7 @@ export function AddAgent(props: { bunker?: boolean }) {
       )
         await Promise.all(
           bunkers().map((bunker) =>
-            m.membersFor(bunker)?.("add", pub).catch(m.report),
+            m.membersFor(bunker)?.(pub).catch(m.report),
           ),
         );
     } catch (cause) {
@@ -1141,8 +1143,13 @@ function SandboxAccess(props: { name: string }) {
   const m = useMonitor(),
     id = createUniqueId();
   return (
-    <div class="setting-row agent-connectivity">
-      <label for={id}>Bunker access</label>
+    <div class="setting-row">
+      <span>
+        <label for={id}>Bunker access</label>
+        <small id={`${id}-description`}>
+          Turning this off closes existing SSH sessions.
+        </small>
+      </span>
       <input
         id={id}
         type="checkbox"
@@ -1159,9 +1166,6 @@ function SandboxAccess(props: { name: string }) {
           )
         }
       />
-      <p id={`${id}-description`}>
-        Turning this off closes existing SSH sessions.
-      </p>
     </div>
   );
 }
@@ -1210,93 +1214,9 @@ function IdentityPolicy(props: { name: string }) {
     </>
   );
 }
-// Each change goes to the bunker over its owner channel, so the list is the bunker's own.
-function MemberKeys(props: { edit: BunkerMembers }) {
-  const m = useMonitor(),
-    [members, setMembers] = createSignal<{ keys: string[]; command: string }>(),
-    [pending, setPending] = createSignal(false),
-    [key, setKey] = createSignal("");
-  const run = (change?: "add" | "remove", value?: string) => {
-    setPending(true);
-    return props
-      .edit(change, value)
-      .then((next) => {
-        setMembers(next);
-        if (change === "add") setKey("");
-      }, m.report)
-      .finally(() => setPending(false));
-  };
-  void run();
-  return (
-    <div class="section-content">
-      <Show
-        when={members()}
-        fallback={
-          pending() ? (
-            <SkeletonRows label="Connecting to the bunker…" />
-          ) : (
-            <button type="button" onClick={() => void run()}>
-              Try again
-            </button>
-          )
-        }
-      >
-        {(list) => (
-          <>
-            <For each={list().keys}>
-              {(member) => (
-                <div class="setting-row">
-                  <code title={member}>
-                    {member.split(" ")[0]} …{member.slice(-12)}
-                  </code>
-                  <button
-                    type="button"
-                    disabled={pending()}
-                    onClick={() => void run("remove", member)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-            </For>
-            <CopyField
-              label="Members log in with this command"
-              value={list().command}
-              copyLabel="Copy command"
-            />
-            <p class="muted">
-              They reach this bunker through this Perimeter, so also add their
-              key as a trusted device.
-            </p>
-            <form
-              class="form-fields"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void run("add", key());
-              }}
-            >
-              <label>
-                SSH public key
-                <textarea
-                  required
-                  rows={2}
-                  value={key()}
-                  onInput={(e) => setKey(e.currentTarget.value)}
-                  placeholder="ssh-ed25519 …"
-                />
-              </label>
-              <button class="primary" disabled={pending()}>
-                Add member
-              </button>
-            </form>
-          </>
-        )}
-      </Show>
-    </div>
-  );
-}
 function AgentSettings(props: { name: string }) {
-  if (owner.isDevice(props.name))
+  const m = useMonitor();
+  if (owner.isDevice(m.view()!, props.name))
     return (
       <div class="agent-settings">
         <section>
@@ -1305,8 +1225,7 @@ function AgentSettings(props: { name: string }) {
         </section>
       </div>
     );
-  const m = useMonitor(),
-    [copyFrom, setCopyFrom] = createSignal("");
+  const [copyFrom, setCopyFrom] = createSignal("");
   const identity = () => m.view()!.config.identities?.[props.name];
   const copySources = () =>
     owner.sandboxNames(m.view()!).filter((name) => name !== props.name);
@@ -1326,22 +1245,6 @@ function AgentSettings(props: { name: string }) {
         </div>
         <IdentityPolicy name={props.name} />
       </section>
-      <Show when={m.membersFor(props.name)}>
-        {(edit) => (
-          <ResourceDisclosure
-            class="section-disclosure agent-maintenance"
-            summary={
-              <DisclosureHeading
-                title="Members"
-                description="SSH keys that may log in besides yours"
-                small
-              />
-            }
-          >
-            {() => <MemberKeys edit={edit()} />}
-          </ResourceDisclosure>
-        )}
-      </Show>
       <Show when={identity()}>
         <ResourceDisclosure
           class="section-disclosure agent-maintenance"

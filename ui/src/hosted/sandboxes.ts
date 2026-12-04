@@ -182,7 +182,6 @@ export async function sandboxClient(
   );
 
   return {
-    owner,
     status: async (signal?: AbortSignal) => {
       const status = (await call(
         "GET",
@@ -220,10 +219,7 @@ export async function sandboxClient(
         0,
         signal,
       ) as Promise<SandboxStatus>,
-    members: (change?: "add" | "remove", key?: string) =>
-      (change
-        ? call("POST", `/members/${change}`, { key }, 0)
-        : call("GET", "/members", undefined, 0)) as Promise<string[]>,
+    addMember: (key: string) => call("POST", "/members/add", { key }, 0),
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -496,7 +492,7 @@ export async function acceptSandbox(
   await connectSandbox({ monitor, id: row.id, restore });
 }
 
-// The keys that may log in to a bunker besides its owner's, and the command a member runs to verify it by its owner key.
+// Adds a key that may log in to a bunker besides its owner's.
 export function bunkerMembers(
   monitor: OpenedMonitor,
   rows: Container[],
@@ -504,14 +500,11 @@ export function bunkerMembers(
 ): BunkerMembers | undefined {
   const row = rows.find((r) => r.name === name && isSandbox(r));
   if (!row || !routed(monitor, row)) return undefined;
-  return async (change, key) => {
+  return async (key) => {
     const sandbox = await approving(name, () =>
       connectSandbox({ monitor, id: row.id }),
     );
-    return {
-      keys: await sandbox.members(change, key),
-      command: `tinfoil attest-ssh ${row.id} --owner-key '${sandbox.owner}' --install`,
-    };
+    await sandbox.addMember(key);
   };
 }
 

@@ -1937,33 +1937,14 @@ details[open] > summary > .collection-chevron {
   padding-top: 0;
   border-top: 0;
 }
+.agent-settings > section:last-child > .setting-row:last-child {
+  padding-bottom: 0;
+}
 .agent-inline .acct {
   padding-block: 8px;
 }
 .agent-inline .access-toggle {
   min-height: var(--compact-height);
-}
-.agent-inline .agent-connectivity {
-  padding: 0;
-  row-gap: 4px;
-}
-.agent-connectivity + form {
-  margin-top: 16px;
-}
-.agent-connectivity > label {
-  min-height: var(--compact-height);
-  display: flex;
-  align-items: center;
-}
-.agent-inline .agent-connectivity > p {
-  grid-column: 1 / -1;
-  max-width: none;
-  margin: 0;
-}
-@container agent (max-width: 620px) {
-  .agent-inline .agent-connectivity {
-    grid-template-columns: minmax(0, 1fr) 36px;
-  }
 }
 .agent-inline > p {
   margin: 8px 0;
