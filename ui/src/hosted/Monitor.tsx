@@ -47,6 +47,8 @@ import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
 const KEY_GROUP = /.{1,4}/g;
+// Owner keys read "<type> <base64>" or "ed25519:<base64>".
+const KEY_TYPE_END = /[ :]/;
 
 // A Monitor link names only its resource; inventory and saved keys supply the rest.
 // The signed-in user's own inference keys that still work. In an organization,
@@ -378,9 +380,11 @@ export default function Monitor(props: { session: Session }) {
                               was created using the key below.
                             </p>
                             <p class="auth-key mono">
-                              <span>{owner().split(" ")[0]}</span>
+                              <span>{owner().split(KEY_TYPE_END)[0]}</span>
                               <For
-                                each={owner().split(" ")[1]?.match(KEY_GROUP)}
+                                each={owner()
+                                  .split(KEY_TYPE_END)[1]
+                                  ?.match(KEY_GROUP)}
                               >
                                 {(group) => <span>{group}</span>}
                               </For>
