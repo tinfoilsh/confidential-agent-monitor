@@ -821,13 +821,84 @@ export const onboarded = (view: View) =>
   (view.config.data?.onboarding as { completed?: Json } | undefined)
     ?.completed === true;
 const connections = (view: View) => view.config.connections ?? {};
-const PERIMETER = "perimeter";
+export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
 // The built-in group granting config.deviceActions on the Perimeter.
 const DEVICE = "device";
+export const DEVICE_PRESETS = {
+  none: "No access",
+  ssh: "SSH only",
+  basic: "Basic access",
+  admin: "Full control",
+};
+export type DevicePreset = keyof typeof DEVICE_PRESETS;
+// A trusted device's own Perimeter actions, and whether the device group adds its own.
+export type DeviceDraft = { group: boolean; actions: Record<string, Mode> };
+export function devicePreset(view: View, preset: DevicePreset): DeviceDraft {
+  const actions =
+    preset === "basic"
+      ? ["overview.read", "requests.read", "audit.read", "bunkers.relay"]
+      : preset === "admin"
+        ? (view.config.action_trees?.[PERIMETER] ?? [])
+            .map((node) => node.key)
+            // The Bunker access switch keeps deciding routes through the device group.
+            .filter((action) => !ROUTES_PUBLISH.startsWith(action))
+        : [];
+  return {
+    group: preset !== "none",
+    actions: Object.fromEntries(
+      actions.map((action): [string, Mode] => [action, "allow"]),
+    ),
+  };
+}
+// Same name the CLI derives: SHA-256 of "<type> <base64>", comment dropped,
+// so a key added here and one enrolled by attest-ssh agree.
+export const deviceName = (key: string) =>
+  "device-" + bytesToHex(sha256(utf8ToBytes(key)).slice(0, 8));
+// A new device's Perimeter access as the server resolves it: the first tier
+// naming the action or a group around it decides.
+export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
+  const tiers: [string, Record<string, Mode>][] = [
+    [`identities.${name}.connections.${PERIMETER}`, draft.actions],
+    [
+      `groups.${DEVICE}.connections.${PERIMETER}`,
+      (draft.group &&
+        view.config.groups?.[DEVICE]?.connections?.[PERIMETER]?.actions) ||
+        {},
+    ],
+    [
+      `default_access.${PERIMETER}`,
+      view.config.default_access?.[PERIMETER]?.actions ?? {},
+    ],
+  ];
+  const settle = (nodes: ActionNode[], lineage: string[]): AccessNode[] =>
+    nodes.map(({ children, ...node }) => {
+      const keys = [node.key, ...lineage];
+      const [path, actions] =
+        tiers.find(([, actions]) => keys.some((key) => actions[key])) ?? [];
+      const key = keys.find((key) => actions?.[key]);
+      return {
+        ...node,
+        mode: (key && actions?.[key]) || "off",
+        from: key ? `${path}.actions.${key}` : tiers[0][0],
+        children: settle(children ?? [], keys),
+      };
+    });
+  return {
+    connection: PERIMETER,
+    preset: PERIMETER,
+    level: "off" as Level,
+    reaches: true,
+    levels: [],
+    own: { actions: draft.actions },
+    overrides: Object.keys(draft.actions).length,
+    actions: settle(view.config.action_trees?.[PERIMETER] ?? [], []),
+    effects: [],
+  };
+}
 const flatten = (nodes: ResolvedNode[] = []): ResolvedNode[] =>
   nodes.flatMap((node) => [node, ...flatten(node.children)]);
 // A connection's action tree comes once, with each holder's settings by index, depth first; an older Perimeter sends whole trees.
@@ -876,7 +947,7 @@ const clone = <T>(value: T): T =>
 const atPath = (object: any, path: string[]): any =>
   path.reduce((value, key) => value?.[key], object);
 // JSON values are equal regardless of key order, which differs between server responses and edited copies.
-const same = (a: any, b: any): boolean =>
+export const same = (a: any, b: any): boolean =>
   a === b ||
   (!!a &&
     !!b &&
@@ -1939,13 +2010,16 @@ export const edits = {
       })),
     ];
   },
-  addIdentity: (name: string, key: string, device: boolean) =>
+  addIdentity: (name: string, key: string, device?: DeviceDraft) =>
     sourceChanges({
       identities: {
         [name]: {
           key: key.trim(),
-          ...(device && { groups: [DEVICE] }),
-          connections: {},
+          ...(device?.group && { groups: [DEVICE] }),
+          connections:
+            device && Object.keys(device.actions).length
+              ? { [PERIMETER]: { actions: device.actions } }
+              : {},
         },
       },
     }),
