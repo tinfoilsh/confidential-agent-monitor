@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { p384 } from "@noble/curves/nist.js";
+import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -32,6 +33,8 @@ const MAX_MK_PLAINTEXT = 196576;
 const MAX_MK_RESOURCES = 256;
 const MANUAL_WRAPPED_CHARS = 86;
 const MAX_KEY_SYNC_PAYLOAD = 8192;
+const MAX_JOIN_SEALED = 1024;
+const INVITE_INFO = utf8ToBytes("tinfoil-perimeter-invite-v1");
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
@@ -341,6 +344,19 @@ export async function openMK(
   if (JSON.stringify(payload) !== text) fail();
   return payload;
 }
+
+// --- invite links ------------------------------------------------------------
+
+// Only the owner's seed derives an invite link's key, so the Perimeter cannot open what members seal under it.
+export const inviteKey = (seed: Uint8Array, id: string) =>
+  hkdf(sha256, seed, utf8ToBytes(id), INVITE_INFO, 32);
+const joinAAD = (id: string) => aad("tinfoil-perimeter-join-v1", id);
+export const sealJoin = (key: Uint8Array, id: string, member: string) =>
+  seal("join1.", key, utf8ToBytes(member), joinAAD(id));
+export const openJoin = async (key: Uint8Array, id: string, sealed: string) =>
+  new TextDecoder().decode(
+    await open("join1.", sealed, MAX_JOIN_SEALED, key, joinAAD(id)),
+  );
 
 // --- manual recovery KEK ----------------------------------------------------
 
