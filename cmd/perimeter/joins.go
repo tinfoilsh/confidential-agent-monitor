@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"sync"
+	"unicode/utf8"
 )
 
 const (
@@ -14,7 +15,10 @@ const (
 	maxJoinBytes = 4 << 10
 )
 
-var errJoinsFull = httpError{errors.New("too many people are waiting to join this Perimeter"), http.StatusTooManyRequests}
+var (
+	errJoinsFull = httpError{errors.New("too many people are waiting to join this Perimeter"), http.StatusTooManyRequests}
+	errJoinText  = errors.New("a join request must be UTF-8 text")
+)
 
 // Join requests are opaque strings only the owner can open, kept in memory until the owner removes them.
 type joins struct {
@@ -26,6 +30,9 @@ type joins struct {
 func (j *joins) add(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	sealed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxJoinBytes))
+	if err == nil && !utf8.Valid(sealed) {
+		err = errJoinText
+	}
 	if err != nil {
 		fail(w, err)
 		return
