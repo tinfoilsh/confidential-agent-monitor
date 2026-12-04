@@ -170,7 +170,7 @@ export default function Monitor(props: { session: Session }) {
     if (props.session.keyState().error) return "Could not load your keys";
     if (inventory().error) return "Could not load your Perimeter";
     if (error())
-      return addedKey()
+      return addedKey() && !invite()
         ? `You don't have access to ${name}`
         : `Could not open ${name}`;
     if (cancelled()) return `Open ${name}`;
@@ -342,7 +342,7 @@ export default function Monitor(props: { session: Session }) {
               >
                 <AuthScreen title={title()}>
                   <AuthCard>
-                    <Show when={error() && !addedKey()}>
+                    <Show when={error() && (!addedKey() || invite())}>
                       <p role="alert">
                         {error()}
                         <Show when={outdated()}>
