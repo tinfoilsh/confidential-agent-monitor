@@ -86,17 +86,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
           <Empty
             icon="sandboxes"
             title="Create your first bunker"
-            action={
-              <a
-                class="button primary"
-                href={DASHBOARD_BUNKERS}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Icon name="plus" />
-                Create bunker
-              </a>
-            }
+            action={<AddSandbox class="button primary" />}
           >
             A bunker runs your agent in an isolated environment. This Perimeter
             guards what it can reach and holds its credentials.{" "}
@@ -104,7 +94,8 @@ export function Agents(props: { expanded?: string; group?: string }) {
               when={m.mode() !== "bearer"}
               fallback={
                 <>
-                  To start one here, run <code>perimeter launch shell</code>.
+                  Add one by its SSH public key, or run{" "}
+                  <code>perimeter launch shell</code>.
                 </>
               }
             >
@@ -420,9 +411,34 @@ function AgentMenu(props: { name: string }) {
     </RowMenu>
   );
 }
+function AddSandbox(props: { class: string }) {
+  const m = useMonitor();
+  // Only a Tinfoil-deployed Perimeter takes bunkers from the dashboard.
+  return (
+    <Show
+      when={m.mode() !== "bearer"}
+      fallback={
+        <a class={props.class} href="#pair">
+          <Icon name="plus" />
+          Add bunker
+        </a>
+      }
+    >
+      <a
+        class={props.class}
+        href={DASHBOARD_BUNKERS}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <Icon name="plus" />
+        Create bunker
+      </a>
+    </Show>
+  );
+}
 // Adds a member or TRUSTED DEVICE by its key, named like the CLI names
-// devices (`device-<hash>`) so it sorts with the others. Bunkers are made on
-// the dashboard.
+// devices (`device-<hash>`) so it sorts with the others. A local Perimeter
+// also adds bunkers here by name; a deployed one gets them from the dashboard.
 const IDENTITY_KINDS = {
   bunker: { label: "Bunker", icon: "sandboxes" },
   member: { label: "Member", icon: "person" },
@@ -433,13 +449,15 @@ export function AddAgent() {
   const m = useMonitor(),
     [kind, setKind] = createSignal<IdentityKind>("bunker"),
     [key, setKey] = createSignal(""),
+    [bunkerName, setBunkerName] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]);
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
     if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
   };
-  const target = () => owner.deviceName(parsed() ?? "");
+  const target = () =>
+    kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");
   const preset = () =>
     (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
       owner.same(owner.devicePreset(m.view()!, p), draft()),
@@ -458,15 +476,21 @@ export function AddAgent() {
     event.preventDefault();
     try {
       const pub = parsed(),
-        name = target();
+        name = target(),
+        bunker = kind() === "bunker";
       if (!pub) throw new Error("Paste an SSH public key.");
       if (m.view()!.config.identities?.[name])
-        throw new Error("This key is already in use.");
+        throw new Error(
+          bunker
+            ? "This name is already in use."
+            : "This key is already in use.",
+        );
       if (
-        await m.edit(
-          owner.edits.addIdentity(name, pub, draft()),
+        (await m.edit(
+          owner.edits.addIdentity(name, pub, bunker ? undefined : draft()),
           href("agents", name),
-        )
+        )) &&
+        !bunker
       )
         await Promise.all(
           bunkers().map((bunker) =>
@@ -496,7 +520,7 @@ export function AddAgent() {
         </For>
       </div>
       <Show
-        when={kind() !== "bunker"}
+        when={kind() !== "bunker" || m.mode() === "bearer"}
         fallback={
           <p class="connection-warning" role="note">
             Open the{" "}
@@ -521,6 +545,19 @@ export function AddAgent() {
             />
           )}
         </Show>
+        <Show when={kind() === "bunker"}>
+          <label>
+            Name
+            <input
+              required
+              pattern="[a-z0-9][a-z0-9\-]{0,62}"
+              title="Lowercase letters, digits and hyphens"
+              value={bunkerName()}
+              onInput={(e) => setBunkerName(e.currentTarget.value)}
+              placeholder="work"
+            />
+          </label>
+        </Show>
         <label>
           SSH public key
           <textarea
@@ -531,64 +568,66 @@ export function AddAgent() {
             placeholder="ssh-ed25519 …"
           />
         </label>
-        <div class="field">
-          <span>Perimeter access</span>
-          <div class="agent-access">
-            <AgentConnectionAccess
-              name={target()}
-              connection={owner.PERIMETER}
-              title={owner.presetOf(m.view()!, owner.PERIMETER).title}
-              access={owner.deviceAccess(m.view()!, target(), draft())}
-              onActions={change}
-              control={
-                <AccessSelect
-                  kind="preset"
-                  label="Perimeter access preset"
-                  value={preset()}
-                  options={{
-                    ...owner.DEVICE_PRESETS,
-                    ...(preset() === "custom" && { custom: "Custom" }),
-                  }}
-                  disabled={["custom"]}
-                  onChange={(choice) => {
-                    if (choice !== "custom")
-                      setDraft(owner.devicePreset(m.view()!, choice));
-                  }}
-                />
-              }
-            />
-          </div>
-        </div>
-        <Show when={memberBunkers().length}>
+        <Show when={kind() !== "bunker"}>
           <div class="field">
-            <span>Bunkers</span>
+            <span>Perimeter access</span>
             <div class="agent-access">
-              <For each={memberBunkers()}>
-                {(bunker) => (
-                  <div class="acct">
-                    <label class="row">
-                      <span class="access-toggle">
-                        <Icon name="sandboxes" />
-                        <b>{bunker}</b>
-                      </span>
-                      <input
-                        type="checkbox"
-                        role="switch"
-                        checked={bunkers().includes(bunker)}
-                        onChange={(e) =>
-                          setBunkers((chosen) =>
-                            e.currentTarget.checked
-                              ? [...chosen, bunker]
-                              : chosen.filter((n) => n !== bunker),
-                          )
-                        }
-                      />
-                    </label>
-                  </div>
-                )}
-              </For>
+              <AgentConnectionAccess
+                name={target()}
+                connection={owner.PERIMETER}
+                title={owner.presetOf(m.view()!, owner.PERIMETER).title}
+                access={owner.deviceAccess(m.view()!, target(), draft())}
+                onActions={change}
+                control={
+                  <AccessSelect
+                    kind="preset"
+                    label="Perimeter access preset"
+                    value={preset()}
+                    options={{
+                      ...owner.DEVICE_PRESETS,
+                      ...(preset() === "custom" && { custom: "Custom" }),
+                    }}
+                    disabled={["custom"]}
+                    onChange={(choice) => {
+                      if (choice !== "custom")
+                        setDraft(owner.devicePreset(m.view()!, choice));
+                    }}
+                  />
+                }
+              />
             </div>
           </div>
+          <Show when={memberBunkers().length}>
+            <div class="field">
+              <span>Bunkers</span>
+              <div class="agent-access">
+                <For each={memberBunkers()}>
+                  {(bunker) => (
+                    <div class="acct">
+                      <label class="row">
+                        <span class="access-toggle">
+                          <Icon name="sandboxes" />
+                          <b>{bunker}</b>
+                        </span>
+                        <input
+                          type="checkbox"
+                          role="switch"
+                          checked={bunkers().includes(bunker)}
+                          onChange={(e) =>
+                            setBunkers((chosen) =>
+                              e.currentTarget.checked
+                                ? [...chosen, bunker]
+                                : chosen.filter((n) => n !== bunker),
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
         </Show>
         <button class="primary" disabled={m.busy()}>
           Add {IDENTITY_KINDS[kind()].label.toLowerCase()}
