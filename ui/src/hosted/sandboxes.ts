@@ -1,4 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { askText } from "../components";
@@ -21,6 +23,7 @@ import {
 import * as keys from "./keys";
 import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
 import {
+  SANDBOX_REPO,
   isSandbox,
   monitorOf,
   ownerKey,
@@ -31,9 +34,8 @@ import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
   OWNER_SOCKET,
-  imagePattern,
   measuredEnv,
-  sandboxImage,
+  sandboxDigest,
   sandboxTarget,
   verifyImage,
   volumeSize,
@@ -66,38 +68,35 @@ type Route = {
 // Sandbox identity that is not on its Monitor; only an explicit restore re-adds it.
 export class RestoreRequired extends Error {}
 
-const APPROVED_IMAGE = "tinfoil.terminal.bunker-image.v1";
-const approvedImage = (image: string) =>
-  `${APPROVED_IMAGE}|${keys.PROFILE}|${image}`;
+const APPROVED_CONFIG = "tinfoil.terminal.bunker-config.v1";
+const approvedConfig = (digest: string) =>
+  `${APPROVED_CONFIG}|${keys.PROFILE}|${digest}`;
 
-// An image Tinfoil did not build needs its owner's approval on this device.
+// A config Tinfoil did not render needs its owner's approval on this device.
 export class ApprovalRequired extends Error {
-  constructor(readonly image: string) {
-    super(
-      `This bunker runs ${image.split("@")[0]}, which Tinfoil did not build.`,
-    );
+  constructor(readonly digest: string) {
+    super("This bunker runs a config Tinfoil did not render.");
   }
 }
 
-// Retries once the owner pastes the digest they built; the dialog never shows it.
+// Retries once the owner pastes the config's digest; the dialog never shows it.
 export async function approving<T>(name: string, run: () => Promise<T>) {
   try {
     return await run();
   } catch (cause) {
     if (!(cause instanceof ApprovalRequired)) throw cause;
-    const digest = cause.image.split("@sha256:")[1];
     const answer = await askText({
-      title: `Approve ${name}'s image?`,
-      description: `${cause.message} Paste the sha256 digest of your build to approve it.`,
-      confirmLabel: "Approve image",
+      title: `Approve ${name}'s config?`,
+      description: `${cause.message} Paste the digest "tinfoil container config FILE" prints for it to approve it.`,
+      confirmLabel: "Approve config",
       value: "",
       validate: (text) =>
-        text.trim().endsWith(digest)
+        text.trim().endsWith(cause.digest)
           ? undefined
-          : "This is not the digest this bunker runs.",
+          : "This is not the digest of the config this bunker runs.",
     });
     if (answer === undefined) throw cause;
-    localStorage.setItem(approvedImage(cause.image), cause.image);
+    localStorage.setItem(approvedConfig(cause.digest), cause.digest);
     return run();
   }
 }
@@ -146,17 +145,20 @@ export async function sandboxClient(
   const instance_id = binding.instance_id!;
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
   const config = new TextEncoder().encode(row.config ?? "");
-  const image = sandboxImage(TEMPLATES.sandbox, config, {
-    owner,
-    instance_id,
-    size,
-    mode: route.mode,
-  });
   const target = sandboxTarget(row, config, route.registry);
-  const built = imagePattern("sandbox").exec(image)?.[1];
-  if (built) await verifyImage("sandbox", built, { signal });
-  else if (localStorage.getItem(approvedImage(image)) !== image)
-    throw new ApprovalRequired(image);
+  if (row.repo === SANDBOX_REPO) {
+    const digest = sandboxDigest(TEMPLATES.sandbox, config, {
+      owner,
+      instance_id,
+      size,
+      mode: route.mode,
+    });
+    await verifyImage("sandbox", digest, { signal });
+  } else {
+    const digest = bytesToHex(sha256(config));
+    if (localStorage.getItem(approvedConfig(digest)) !== digest)
+      throw new ApprovalRequired(digest);
+  }
   signal.throwIfAborted();
   const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
     verifier: await Verifier.create(target.verifier),

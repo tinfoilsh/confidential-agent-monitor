@@ -64,7 +64,7 @@ function containers(value: unknown): Container[] {
 }
 
 // A sandbox deployed from its own config has no repo, so its measured owner
-// key marks it; sandboxImage decides whether to trust it.
+// key marks it; sandboxClient decides whether to trust it.
 export function isSandbox(row: Container) {
   try {
     return (

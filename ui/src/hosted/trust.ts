@@ -44,19 +44,6 @@ const PERIMETERLESS_INBOUND_PORTS = [22];
 // Perimeterless sandboxes that have not been updated still measure this TLS mode.
 const PERIMETERLESS_TLS_MODE = "cert-proxy";
 export const OWNER_SOCKET = "/owner/ws";
-// CVM builds a sandbox may pin besides a template's own, each checked against
-// the template of the build it stands in for.
-const SANDBOX_CVM_BUILDS = new Map([
-  [
-    "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
-    "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
-  ],
-]);
-// Sizes a sandbox chooses for itself; its host bounds them.
-const SANDBOX_RESOURCES = ["cpus", "memory", "gpus"];
-const GPU_CONTAINER = { runtime: "nvidia", gpus: "all" };
-// A sandbox image by digest, from a Tinfoil release or its owner's own build.
-const SANDBOX_IMAGE = /^([a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64})$/;
 // Toolchain packs a sandbox release may measure, newest first.
 const ALLOWED_WRAPS = [
   {
@@ -102,7 +89,7 @@ export function registryTarget(
 }
 
 // A sandbox deployed from a config file has no registry name, so its verifier
-// pins the config bytes, which sandboxImage has checked against the template.
+// pins the config bytes its owner approved.
 export function sandboxTarget(
   row: Container,
   config: Uint8Array,
@@ -173,30 +160,20 @@ function readConfig(text: string, canonical = true): unknown {
   return value;
 }
 
-const attested = (config: Uint8Array) =>
-  readConfig(
-    new TextDecoder("utf-8", { fatal: true }).decode(config),
-  ) as Record<string, unknown> | null;
-
-// The compiled-in template that pins the same CVM as the attested config, or
-// the one an allowed build stands in for.
-function pinned(
-  templates: string[],
-  config: Uint8Array,
-  builds = new Map<unknown, string>(),
-): Record<string, any> {
-  const version = attested(config)?.["cvm-version"];
-  const pin = builds.get(version) ?? version;
-  const template =
+// The compiled-in template that pins the same CVM as the attested config.
+function pinned(templates: string[], config: Uint8Array): Record<string, any> {
+  const version = (
+    readConfig(new TextDecoder("utf-8", { fatal: true }).decode(config)) as {
+      "cvm-version"?: unknown;
+    } | null
+  )?.["cvm-version"];
+  return (
     templates
       .map((template) => readConfig(template, false) as Record<string, any>)
-      .find((template) => template["cvm-version"] === pin) ??
-    reject("unexpected cvm-version");
-  return { ...template, "cvm-version": version };
+      .find((template) => template["cvm-version"] === version) ??
+    reject("unexpected cvm-version")
+  );
 }
-
-export const imagePattern = (workload: Workload) =>
-  new RegExp(`^ghcr\\.io/tinfoilsh/${REPOS[workload]}@sha256:([0-9a-f]{64})$`);
 
 // Measured env strings from an inventory copy of a config, which only locates
 // resources; the attested config is checked against the template separately.
@@ -248,15 +225,18 @@ const envAt = (path: string[], name: string) =>
   path[2] === "env" &&
   path[4] === name;
 
-// Returns the captured image, whose build or approval must still be verified.
+// Returns the image digest, whose build evidence must still be verified.
 function check(
-  image: RegExp,
+  workload: Workload,
   template: unknown,
   config: Uint8Array,
   env: Record<string, (value: string) => boolean>,
   size?: string,
   allow?: Substitution,
 ): string {
+  const image = new RegExp(
+    `^ghcr\\.io/tinfoilsh/${REPOS[workload]}@sha256:([0-9a-f]{64})$`,
+  );
   let digest: string | undefined;
   match(
     template,
@@ -300,11 +280,11 @@ export const monitorDigest = (
   config: Uint8Array,
   expect: { owner: string },
 ) =>
-  check(imagePattern("monitor"), pinned(templates, config), config, {
+  check("monitor", pinned(templates, config), config, {
     MONITOR_OWNER_PUBLIC_KEY: (v) => OWNER_KEY.test(v) && v === expect.owner,
   });
 
-export const sandboxImage = (
+export const sandboxDigest = (
   templates: string[],
   config: Uint8Array,
   expect: {
@@ -314,12 +294,7 @@ export const sandboxImage = (
     mode: SandboxMode;
   },
 ) => {
-  const expected = pinned(templates, config, SANDBOX_CVM_BUILDS);
-  const gpus = attested(config)?.gpus;
-  if (gpus !== undefined) {
-    expected.gpus = gpus;
-    Object.assign(expected.containers[0], GPU_CONTAINER);
-  }
+  const expected = pinned(templates, config);
   if (expect.mode === "perimeterless") {
     expected["cvm-network"] = { "inbound-ports": PERIMETERLESS_INBOUND_PORTS };
   }
@@ -328,7 +303,7 @@ export const sandboxImage = (
     expected.shim.paths.filter((path: string) => path !== OWNER_SOCKET),
   );
   return check(
-    SANDBOX_IMAGE,
+    "sandbox",
     expected,
     config,
     {
@@ -338,11 +313,6 @@ export const sandboxImage = (
     },
     expect.size,
     (path, value) => {
-      if (path.length === 1 && SANDBOX_RESOURCES.includes(path[0])) {
-        if (!Number.isSafeInteger(value) || (value as number) <= 0)
-          reject(`unexpected ${path[0]}`);
-        return true;
-      }
       if (path.length === 2 && path[0] === "models") {
         // The rest of the model is then matched against the pack it names.
         Object.assign(
