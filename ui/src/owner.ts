@@ -2020,14 +2020,14 @@ export const edits = {
       })),
     ];
   },
-  addIdentity: (name: string, key: string, device?: DeviceDraft) =>
+  addIdentity: (name: string, key: string, device: DeviceDraft) =>
     sourceChanges({
       identities: {
         [name]: {
           key: key.trim(),
-          ...(device?.group && { groups: [DEVICE] }),
+          ...(device.group && { groups: [DEVICE] }),
           connections:
-            device && Object.keys(device.actions).length
+            Object.keys(device.actions).length
               ? { [PERIMETER]: { actions: device.actions } }
               : {},
         },

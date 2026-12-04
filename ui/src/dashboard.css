@@ -1640,6 +1640,19 @@ details[open] > summary > .collection-chevron {
   color: var(--info-text);
   font-size: var(--font-detail);
 }
+.connection-warning a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.connection-warning a > .icon {
+  width: 12px;
+  height: 12px;
+}
 .start-notice {
   margin: 0;
   padding: 10px 14px;
@@ -1883,7 +1896,8 @@ details[open] > summary > .collection-chevron {
 .field > label {
   margin: 0;
 }
-.form-fields > button {
+.form-fields > button,
+.form-fields > .button {
   justify-self: start;
 }
 .credential {
@@ -3030,6 +3044,9 @@ td {
   margin: 3px 0 0;
   accent-color: var(--tinfoil-accent-light);
 }
+.network-option > .icon {
+  margin-top: 2px;
+}
 .network-option strong {
   display: block;
   font-weight: 500;
@@ -3098,6 +3115,11 @@ td {
 }
 #device-sign-in-dialog {
   width: min(400px, calc(100vw - 32px));
+}
+/* Anchored to the top, so switching what to add keeps the choices in place. */
+#creation-dialog {
+  margin-block: 10dvh auto;
+  max-height: calc(90dvh - 16px);
 }
 /* The dashboard's confirmation dialog: title, question, then Cancel beside confirm. */
 .confirm-dialog {

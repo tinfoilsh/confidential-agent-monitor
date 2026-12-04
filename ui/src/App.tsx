@@ -50,7 +50,7 @@ const headings: Record<string, [title: string, description: string]> = {
   ],
   request: ["Request", ""],
 };
-const PAIR_ROUTES = ["pair", "pair-bunker"];
+const PAIR_ROUTE = "pair";
 const SECTION_OF: Record<string, string> = {
   connection: "connections",
   group: "agents",
@@ -90,14 +90,12 @@ function Shell() {
   const m = useMonitor();
   const initial = location.hash.slice(1) || "agents";
   const [route, setRoute] = createSignal(initial),
-    [page, setPage] = createSignal(
-      PAIR_ROUTES.includes(initial) ? "agents" : initial,
-    );
+    [page, setPage] = createSignal(initial === PAIR_ROUTE ? "agents" : initial);
   const [mobile, setMobile] = createSignal(false),
     [theme, setTheme] = createSignal(savedTheme());
   const media = matchMedia("(prefers-color-scheme: dark)"),
     [dark, setDark] = createSignal(media.matches);
-  const pairing = () => PAIR_ROUTES.includes(route());
+  const pairing = () => route() === PAIR_ROUTE;
   const kind = () => parse(page())[0];
   const section = () => SECTION_OF[kind()] ?? kind();
   const heading = () => headings[kind()] ?? headings[section()];
@@ -176,7 +174,7 @@ function Shell() {
       }
       const next = location.hash.slice(1) || "agents";
       setRoute(next);
-      if (!PAIR_ROUTES.includes(next)) setPage(next);
+      if (next !== PAIR_ROUTE) setPage(next);
       setMobile(false);
     };
     const changed = (event: MediaQueryListEvent) => setDark(event.matches);
@@ -335,11 +333,7 @@ function Shell() {
               </For>
             </main>
             <ApprovalToasts hidden={approvalsListed()} />
-            <PairDialog
-              open={pairing()}
-              bunker={route() === "pair-bunker"}
-              close={close}
-            />
+            <PairDialog open={pairing()} close={close} />
             <DeviceSignInDialog attempt={m.deviceSignIn()} />
             <ConfirmDialog />
           </div>
@@ -424,13 +418,8 @@ function Page(props: { path: string }) {
     </Switch>
   );
 }
-function PairDialog(props: {
-  open: boolean;
-  bunker: boolean;
-  close: () => void;
-}) {
+function PairDialog(props: { open: boolean; close: () => void }) {
   const m = useMonitor();
-  const path = () => (props.bunker ? "#pair-bunker" : "#pair");
   // Keep the contents mounted through the native dialog's exit transition.
   const opened = createMemo(
     (previous: boolean) => props.open || previous,
@@ -447,14 +436,8 @@ function PairDialog(props: {
     >
       <header class="dialog-header">
         <div>
-          <h1 id="creation-title">
-            {props.bunker ? "Add a bunker" : "Add a trusted device"}
-          </h1>
-          <p id="creation-description">
-            {props.bunker
-              ? "Name the bunker and paste the SSH public key its agent uses."
-              : "Paste the SSH public key of a computer that may reach your bunkers."}
-          </p>
+          <h1 id="creation-title">Add an identity</h1>
+          <p id="creation-description">Choose what to add to this Perimeter.</p>
         </div>
         <button
           class="dialog-close icon-button"
@@ -466,12 +449,12 @@ function PairDialog(props: {
       </header>
       <div class="dialog-body">
         <Show when={opened()}>
-          <AddAgent bunker={props.bunker} />
+          <AddAgent />
         </Show>
       </div>
-      <Show when={m.message(path())}>
+      <Show when={m.message(`#${PAIR_ROUTE}`)}>
         <p class="dialog-notice" role="status">
-          {m.message(path())}
+          {m.message(`#${PAIR_ROUTE}`)}
         </p>
       </Show>
     </Modal>
