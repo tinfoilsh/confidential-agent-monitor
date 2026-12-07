@@ -12,6 +12,7 @@ import {
   AuthCard,
   AuthCardSkeleton,
   AuthScreen,
+  CopyField,
   Icon,
   PiSpinner,
 } from "../components";
@@ -472,6 +473,87 @@ function Bunkers(props: { session: Session }) {
   );
 }
 
+const OWNER_KEY_PAGE = "/bunker-key";
+
+// Saves an owner key for a bunker deployed from its own config, so this console and the CLI can open it.
+function ConfigBunkerKey(props: { session: Session }) {
+  const [created, setCreated] = createSignal<{
+    owner: string;
+    instance: string;
+  }>();
+  const [error, setError] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+  // A retry after an uncertain write resends the same key.
+  let pending: MKResource | undefined;
+  const create = async () => {
+    const scope = props.session.bind();
+    setBusy(true);
+    setError("");
+    try {
+      const key = (pending ??= keys.newResourceKey(
+        "sandbox",
+        keys.newAttempt(),
+      ));
+      await scope.update(keys.addResources([key]));
+      pending = undefined;
+      if (scope.live())
+        setCreated({
+          owner: key.owner_public_key,
+          instance: crypto.randomUUID(),
+        });
+    } catch (cause) {
+      if (scope.live())
+        setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <AuthScreen title="Bunker owner key">
+      <AuthCard icon={<Icon name="key" />} title="Create a new key">
+        <Show
+          when={created()}
+          fallback={
+            <>
+              <p>
+                To access Bunkers deployed with a custom config on the web,
+                generate a key here and put the two values it shows in the
+                config's env.
+              </p>
+              <Show when={error()}>
+                <p role="alert">{error()}</p>
+              </Show>
+              <button
+                class="primary"
+                disabled={busy()}
+                aria-busy={busy()}
+                onClick={() => void create()}
+              >
+                {busy() ? "Saving key…" : "Create owner key"}
+              </button>
+            </>
+          }
+        >
+          {(key) => (
+            <>
+              <CopyField
+                label="SANDBOX_OWNER_PUBLIC_KEY"
+                value={key().owner}
+                copyLabel="Copy owner key"
+              />
+              <CopyField
+                label="SANDBOX_INSTANCE_ID"
+                value={key().instance}
+                copyLabel="Copy instance ID"
+              />
+            </>
+          )}
+        </Show>
+      </AuthCard>
+    </AuthScreen>
+  );
+}
+
 // Removes saved keys only for resources confirmed deleted in their own account.
 function Cleanup(props: { session: Session }) {
   const [error, setError] = createSignal("");
@@ -597,6 +679,11 @@ export default function Console(props: { session: Session }) {
               request={request()}
             />
           )}
+        </Match>
+        <Match when={location.pathname.replace(/\/+$/, "") === OWNER_KEY_PAGE}>
+          <KeyGate session={props.session} manager={manager}>
+            <ConfigBunkerKey session={props.session} />
+          </KeyGate>
         </Match>
       </Switch>
     </div>
