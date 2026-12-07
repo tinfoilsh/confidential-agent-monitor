@@ -10,7 +10,8 @@ import (
 
 const (
 	PerimeterConnection = "perimeter"
-	DeviceGroup         = "device"
+	// Every identity is in it, beneath its own access and its other groups.
+	GlobalGroup = "global"
 )
 
 // Actions on the perimeter connection, as perimeter.json defines them.
@@ -52,7 +53,6 @@ var perimeterPreset = func() *catalog.Preset {
 
 var (
 	builtinConnection = Connection{Preset: PerimeterConnection, Contents: AudienceMe, Sends: AudienceMe}
-	builtinGroup      = Group{Connections: map[string]Access{PerimeterConnection: {Actions: deviceActions}}}
 )
 
 // Connection is a configured connection or the built-in one for the Perimeter's own API.
@@ -69,13 +69,6 @@ func (c *Config) Preset(connection string) *catalog.Preset {
 		return perimeterPreset
 	}
 	return c.Presets[c.Connections[connection].Preset]
-}
-
-func (c *Config) group(name string) Group {
-	if name == DeviceGroup {
-		return builtinGroup
-	}
-	return c.Groups[name]
 }
 
 func (c *Config) connectionNames() []string {

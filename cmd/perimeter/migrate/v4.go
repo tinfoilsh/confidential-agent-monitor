@@ -24,6 +24,7 @@ const (
 	legacyAllowKnown = "package sentinel\n\nallow if input.facts.operation != null\n"
 	operationHint    = "admissions carry no operation; test input.facts.kind"
 	paidInference    = "allow_paid_inference"
+	deviceGroup      = "device"
 )
 
 // Level allow asked for these unless an effects table set them.
@@ -197,10 +198,10 @@ func upgradeV4[F any](plain []byte) ([]byte, *Migration, error) {
 		changes = append(changes, tomledit.Change{Path: []string{"identities", name, "effects"}, Delete: true}, tomledit.Change{Path: []string{"identities", name, "routes"}, Delete: true})
 		// Only routes made a device; a group of that name granted nothing.
 		groups, _ := identity["groups"].([]any)
-		if routes := identity["routes"] == true; routes != slices.Contains(groups, any(config.DeviceGroup)) {
-			groups = slices.DeleteFunc(slices.Clone(groups), func(g any) bool { return g == config.DeviceGroup })
+		if routes := identity["routes"] == true; routes != slices.Contains(groups, any(deviceGroup)) {
+			groups = slices.DeleteFunc(slices.Clone(groups), func(g any) bool { return g == deviceGroup })
 			if routes {
-				groups = append(groups, config.DeviceGroup)
+				groups = append(groups, deviceGroup)
 			}
 			changes = append(changes, tomledit.Change{Path: []string{"identities", name, "groups"}, Value: groups})
 		}

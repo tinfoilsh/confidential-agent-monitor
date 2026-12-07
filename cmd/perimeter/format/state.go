@@ -13,7 +13,7 @@ import (
 	"gocloud.dev/gcerrors"
 )
 
-const StateVersion = 5
+const StateVersion = 6
 
 const documentObject = "monitor.enc"
 

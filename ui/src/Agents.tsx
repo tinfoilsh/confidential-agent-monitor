@@ -36,9 +36,11 @@ export function Agents(props: { expanded?: string; group?: string }) {
   const type = (name: string) => owner.identityType(m.view()!, name);
   const summaries = createMemo(() => {
     const view = m.view()!;
+    const rank = Object.keys(owner.IDENTITY_TYPES);
     return new Map(
       Object.keys(view.config.identities ?? {})
         .sort()
+        .sort((a, b) => rank.indexOf(type(a)) - rank.indexOf(type(b)))
         .map((name) => {
           const connections = owner
             .agentAccess(view, name)
@@ -179,9 +181,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
           )}
         </For>
       </div>
-      <Show when={names().length || owner.groupNames(m.view()!).length}>
-        <Groups expanded={props.group} />
-      </Show>
+      <Groups expanded={props.group} />
     </>
   );
 }
@@ -243,14 +243,7 @@ function Groups(props: { expanded?: string }) {
           New group
         </button>
       </div>
-      <For
-        each={owner.groupNames(m.view()!)}
-        fallback={
-          <Empty title="No groups yet" icon="tag">
-            Groups let you manage sets of permissions at a time.
-          </Empty>
-        }
-      >
+      <For each={owner.groupNames(m.view()!)}>
         {(group) => (
           <div class="menu-row">
             <ResourceDisclosure
@@ -273,11 +266,15 @@ function Groups(props: { expanded?: string }) {
               {() => (
                 <div class="agent-inline">
                   <AgentAccess name={group} holder="groups" />
-                  <GroupMembers group={group} />
+                  <Show when={group !== owner.GLOBAL}>
+                    <GroupMembers group={group} />
+                  </Show>
                 </div>
               )}
             </ResourceDisclosure>
-            <GroupMenu group={group} />
+            <Show when={group !== owner.GLOBAL}>
+              <GroupMenu group={group} />
+            </Show>
           </div>
         )}
       </For>
@@ -1082,9 +1079,11 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
       <SectionHeading
         title="Connection access"
         description={
-          props.holder === "groups"
-            ? `What bunkers in ${props.name} can reach wherever their own access is not set.`
-            : `What ${props.name} can reach through the Perimeter, and what asks you first.`
+          props.name === owner.GLOBAL && props.holder === "groups"
+            ? "What every identity can reach wherever neither its own access nor another group's is set."
+            : props.holder === "groups"
+              ? `What bunkers in ${props.name} can reach wherever their own access is not set.`
+              : `What ${props.name} can reach through the Perimeter, and what asks you first.`
         }
       />
       <div class="agent-access">
@@ -1149,11 +1148,7 @@ function SandboxAccess(props: { name: string }) {
         checked={owner.publishesRoutes(m.view()!, props.name)}
         onChange={(e) =>
           void m.edit(
-            owner.edits.setRoutes(
-              m.view()!,
-              props.name,
-              e.currentTarget.checked,
-            ),
+            owner.edits.setRoutes(props.name, e.currentTarget.checked),
           )
         }
       />
