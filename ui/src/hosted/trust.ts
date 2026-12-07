@@ -290,7 +290,7 @@ export const sandboxDigest = (
   expect: {
     owner: string;
     instance_id: string;
-    size: string;
+    size?: string;
     mode: SandboxMode;
   },
 ) => {

@@ -36,7 +36,7 @@ export type MonitorOptions = {
   client?: owner.OwnerApi;
   snapshot?: owner.Snapshot;
   // Hosted builds own sandbox signers; other builds have no browser shell.
-  shell?: (name: string) => owner.ShellOpener | undefined;
+  shell?: (name: string, view: owner.View) => owner.ShellOpener | undefined;
   // Sandboxes routed here whose keys a hosted build holds, by the agent key
   // each would enroll; accepting one adds it to this Monitor.
   candidates?: () => { name: string; key: string }[];
@@ -45,15 +45,18 @@ export type MonitorOptions = {
   // Hosted builds give the owner a link that lets someone join this Perimeter.
   invite?: string;
   // Hosted builds manage the SSH keys that may log in to a bunker besides its owner's.
-  members?: (name: string) => BunkerMembers | undefined;
+  members?: (name: string, identity: string) => BunkerMembers | undefined;
   // Hosted builds list the signed-in account's Tinfoil API keys.
   tinfoilApiKeys?: () => Promise<TinfoilApiKey[]>;
   // Hosted builds name the Perimeter in the command that opens it locally.
   perimeter?: string;
 };
 export type TinfoilApiKey = { name: string; key: string };
-// Adds one key that may log in to the bunker besides its owner's.
-export type BunkerMembers = (key: string) => Promise<void>;
+// Adds one key that may log in to the bunker besides its owner's; members find the bunker by id.
+export type BunkerMembers = {
+  id: string;
+  add: (key: string) => Promise<void>;
+};
 
 function createMonitor(options: MonitorOptions) {
   const lifetime = new AbortController();
@@ -629,8 +632,8 @@ function createMonitor(options: MonitorOptions) {
       setShells((open) => (open.includes(name) ? open : [...open, name])),
     closeShell: (name: string) =>
       setShells((open) => open.filter((n) => n !== name)),
-    shellFor: (name: string) => options.shell?.(sandboxName(name)),
-    membersFor: (name: string) => options.members?.(sandboxName(name)),
+    shellFor: (name: string) => options.shell?.(sandboxName(name), view()!),
+    membersFor: (name: string) => options.members?.(sandboxName(name), name),
     sandboxesLoading: () => options.sandboxesLoading?.() ?? false,
     waiting,
     accepting,

@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { p384 } from "@noble/curves/nist.js";
+import { equalBytes } from "@noble/curves/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -33,6 +34,7 @@ const MAX_MK_RESOURCES = 256;
 const MANUAL_WRAPPED_CHARS = 86;
 const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -123,6 +125,36 @@ export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
     mpint(signature.subarray(0, half)),
     mpint(signature.subarray(half)),
   );
+};
+const endorsementMessage = (name: string, owner: string) =>
+  utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
+export const endorse = (name: string, owner: string, seed: Uint8Array) => {
+  const message = endorsementMessage(name, owner);
+  return b64u(
+    isP384(seed) ? p384.sign(message, seed) : ed25519.sign(message, seed),
+  );
+};
+// Checks endorse's signature against a key in ownerPublicKey's spelling; anything malformed fails.
+export const endorsed = (
+  signature: unknown,
+  name: string,
+  owner: string,
+  key: string,
+) => {
+  const message = endorsementMessage(name, owner);
+  const [type, encoded = ""] = key.split(/[ :]/);
+  try {
+    const raw = fromBase64(encoded);
+    if (type === "ed25519")
+      return ed25519.verify(unb64u(signature), message, raw);
+    return (
+      type === SSH_P384_TYPE &&
+      equalBytes(raw.subarray(0, SSH_P384.length), SSH_P384) &&
+      p384.verify(unb64u(signature), message, raw.subarray(SSH_P384.length))
+    );
+  } catch {
+    return false;
+  }
 };
 export const isID16 = (value: unknown) => {
   try {

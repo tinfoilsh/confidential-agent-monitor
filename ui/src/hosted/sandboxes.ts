@@ -5,7 +5,8 @@ import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { askText } from "../components";
 import type { BunkerMembers } from "../monitor";
-import type { ShellOpen, ShellOpener } from "../owner";
+import type { ShellOpen, ShellOpener, View } from "../owner";
+import { identityData } from "../owner";
 import {
   openShell,
   rpcChannel,
@@ -14,7 +15,10 @@ import {
 } from "./channel";
 import {
   UUID,
+  endorse,
+  endorsed,
   ownerPublicKey,
+  ownerSSHKey,
   sshPublicKey,
   unb64u,
   type MKBinding,
@@ -43,6 +47,8 @@ import {
 } from "./trust";
 
 const PROTOCOL = "sandbox-owner-v1";
+// The bunker closes a session whose key it does not admit with this reason.
+const REFUSED_KEY = "invalid_signature";
 const ATTESTATION = "/.well-known/tinfoil-attestation";
 const OWNER_ATTESTATION = "/owner/attestation";
 const REGISTRY_ACCOUNT = "/api/config-registry/v2/account";
@@ -129,20 +135,18 @@ const viaPerimeter = (monitor: OpenedMonitor, instance_id: string): Route => ({
   refresh: monitor.refresh,
 });
 
-// One sandbox reached through its Monitor's relay or directly. Its sessions
-// handshake with the attested owner-session key and are signed by the sandbox
-// owner key, so Monitor carries only ciphertext.
-export async function sandboxClient(
+// One sandbox measuring owner, reached through its Monitor's relay or directly.
+// Its sessions handshake with the attested owner-session key and are signed by
+// seed, the owner's or a member's, so Monitor carries only ciphertext.
+async function bunkerChannel(
   route: Route,
   row: Container,
-  resource: MKResource,
-  binding: MKBinding,
-  size: string,
+  owner: string,
+  seed: Uint8Array,
+  instance_id: string,
+  size: string | undefined,
   signal: AbortSignal,
 ) {
-  const seed = unb64u(resource.owner_seed);
-  const owner = ownerPublicKey(seed);
-  const instance_id = binding.instance_id!;
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
   const config = new TextEncoder().encode(row.config ?? "");
   const target = sandboxTarget(row, config, route.registry);
@@ -174,8 +178,31 @@ export async function sandboxClient(
   const connect = async (hello: object, signal?: AbortSignal) => {
     await secure.ensureVerified({ signal });
     const serverKey = attestedKey(secure, "owner-session");
+    hello = { key: ownerSSHKey(seed), ...hello };
     return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, signal);
   };
+  return { secure, connect };
+}
+
+export async function sandboxClient(
+  route: Route,
+  row: Container,
+  resource: MKResource,
+  binding: MKBinding,
+  size: string,
+  signal: AbortSignal,
+) {
+  const seed = unb64u(resource.owner_seed);
+  const instance_id = binding.instance_id!;
+  const { secure, connect } = await bunkerChannel(
+    route,
+    row,
+    ownerPublicKey(seed),
+    seed,
+    instance_id,
+    size,
+    signal,
+  );
   const call = rpcChannel(
     () => connect({ open: "rpc" }),
     async () => (await route.refresh?.(), secure.reverify()),
@@ -219,7 +246,8 @@ export async function sandboxClient(
         0,
         signal,
       ) as Promise<SandboxStatus>,
-    addMember: (key: string) => call("POST", "/members/add", { key }, 0),
+    addMember: (key: string, endorsement: string) =>
+      call("POST", "/members/add", { key, endorsement }, 0),
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -492,19 +520,87 @@ export async function acceptSandbox(
   await connectSandbox({ monitor, id: row.id, restore });
 }
 
-// Adds a key that may log in to a bunker besides its owner's.
+// Adds a key that may log in to a bunker besides its owner's, and signs the bunker's name for members.
 export function bunkerMembers(
   monitor: OpenedMonitor,
   rows: Container[],
   name: string,
+  identity: string,
 ): BunkerMembers | undefined {
   const row = rows.find((r) => r.name === name && isSandbox(r));
-  if (!row || !routed(monitor, row)) return undefined;
-  return async (key) => {
-    const sandbox = await approving(name, () =>
-      connectSandbox({ monitor, id: row.id }),
+  // Members check endorsements against the Perimeter owner's key, so only that owner can add them.
+  const perimeterOwner =
+    monitor.resource.owner_public_key === ownerKey(monitor.row);
+  if (!row || !routed(monitor, row) || !perimeterOwner) return undefined;
+  return {
+    id: row.id,
+    add: async (key) => {
+      const sandbox = await approving(name, () =>
+        connectSandbox({ monitor, id: row.id }),
+      );
+      const endorsement = endorse(
+        identity,
+        ownerKey(row)!,
+        unb64u(monitor.resource.owner_seed),
+      );
+      await sandbox.addMember(key, endorsement);
+    },
+  };
+}
+
+// The member's entry only locates the bunker; its endorsement, signed by the inviter, is what is trusted.
+export function memberShell(
+  monitor: OpenedMonitor,
+  view: View,
+  name: string,
+): ShellOpener | undefined {
+  const seed = unb64u(monitor.resource.owner_seed);
+  const own = ownerSSHKey(seed);
+  const self = Object.entries(view.config.identities ?? {}).find(
+    ([, identity]) => identity.key === own,
+  )?.[0];
+  const id =
+    self &&
+    (identityData(view, self) as Record<string, unknown> | undefined)?.[name];
+  const inviter = monitor.resource.binding?.owner;
+  if (typeof id !== "string" || !UUID.test(id) || !inviter) return undefined;
+  return async (size, handlers, signal) => {
+    signal = AbortSignal.any([signal, monitor.scope.signal]);
+    const row = (await monitor.scope.api(`/api/containers/${id}`)) as Container;
+    const owner = ownerKey(row);
+    if (row.id !== id || !isSandbox(row) || !owner)
+      throw new Error("This bunker changed since its owner added you.");
+    const instance_id = measuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
+    const route = viaPerimeter(monitor, instance_id);
+    const { secure, connect } = await bunkerChannel(
+      route,
+      row,
+      owner,
+      seed,
+      instance_id,
+      undefined,
+      signal,
     );
-    await sandbox.addMember(key);
+    const admitted = (hello: object) =>
+      connect(hello, signal).catch((cause) => {
+        if (cause?.message !== REFUSED_KEY) throw cause;
+        throw new Error(
+          "This bunker did not accept your key. Ask its owner to add you again or to update it.",
+        );
+      });
+    const endorsement = await rpcChannel(
+      () => admitted({ open: "rpc" }),
+      async () => (await route.refresh?.(), secure.reverify()),
+    )("GET", "/endorsement", undefined, 0, signal);
+    if (!endorsed(endorsement, name, owner, inviter))
+      throw new Error(
+        "This bunker was not shared with you by the Perimeter's owner.",
+      );
+    return openShell(
+      await admitted({ open: "shell", ...size }),
+      handlers,
+      signal,
+    );
   };
 }
 

@@ -468,7 +468,13 @@ export function AddAgent() {
     try {
       const pub = parsed(),
         name = target(),
-        bunker = kind() === "bunker";
+        bunker = kind() === "bunker",
+        members = bunker
+          ? []
+          : bunkers().flatMap((b) => {
+              const added = m.membersFor(b);
+              return added ? [{ bunker: b, ...added }] : [];
+            });
       if (!pub) throw new Error("Paste an SSH public key.");
       if (m.view()!.config.identities?.[name])
         throw new Error(
@@ -477,22 +483,20 @@ export function AddAgent() {
             : "This key is already in use.",
         );
       if (
-        (await m.edit(
+        await m.edit(
           owner.edits.addIdentity(
             name,
             pub,
             kind(),
             bunker ? undefined : draft(),
+            Object.fromEntries(
+              members.map((added) => [added.bunker, added.id]),
+            ),
           ),
           href("agents", name),
-        )) &&
-        !bunker
+        )
       )
-        await Promise.all(
-          bunkers().map((bunker) =>
-            m.membersFor(bunker)?.(pub).catch(m.report),
-          ),
-        );
+        await Promise.all(members.map(({ add }) => add(pub).catch(m.report)));
     } catch (cause) {
       m.report(cause);
     }
