@@ -33,7 +33,7 @@ const MAX_MK_RESOURCES = 256;
 const MANUAL_WRAPPED_CHARS = 86;
 const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const BUNKER_SHARE = "tinfoil-bunker-share-v1";
+const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -147,8 +147,8 @@ export const ownerVerify = (
     raw.subarray(SSH_P384.length),
   );
 };
-export const bunkerShareMessage = (name: string, owner: string) =>
-  utf8ToBytes([BUNKER_SHARE, name, owner].join("\0"));
+export const endorsementMessage = (name: string, owner: string) =>
+  utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const isID16 = (value: unknown) => {
   try {
     return unb64u(value, 16).length === 16;

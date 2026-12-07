@@ -16,7 +16,7 @@ import {
 import {
   UUID,
   b64u,
-  bunkerShareMessage,
+  endorsementMessage,
   ownerPublicKey,
   ownerSSHKey,
   ownerSign,
@@ -248,8 +248,8 @@ export async function sandboxClient(
         0,
         signal,
       ) as Promise<SandboxStatus>,
-    addMember: (key: string, share: string) =>
-      call("POST", "/members/add", { key, share }, 0),
+    addMember: (key: string, endorsement: string) =>
+      call("POST", "/members/add", { key, endorsement }, 0),
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -537,16 +537,16 @@ export function bunkerMembers(
       const sandbox = await approving(name, () =>
         connectSandbox({ monitor, id: row.id }),
       );
-      const share = ownerSign(
-        bunkerShareMessage(identity, ownerKey(row)!),
+      const endorsement = ownerSign(
+        endorsementMessage(identity, ownerKey(row)!),
         unb64u(monitor.resource.owner_seed),
       );
-      await sandbox.addMember(key, b64u(share));
+      await sandbox.addMember(key, b64u(endorsement));
     },
   };
 }
 
-// The member's entry only locates the bunker; its share, signed by the inviter, is what is trusted.
+// The member's entry only locates the bunker; its endorsement, signed by the inviter, is what is trusted.
 export function memberShell(
   monitor: OpenedMonitor,
   view: View,
@@ -586,13 +586,17 @@ export function memberShell(
           "This bunker did not accept your key. Ask its owner to add you again or to update it.",
         );
       });
-    const share = await rpcChannel(
+    const endorsement = await rpcChannel(
       () => admitted({ open: "rpc" }),
       async () => (await route.refresh?.(), secure.reverify()),
-    )("GET", "/share", undefined, 0, signal);
+    )("GET", "/endorsement", undefined, 0, signal);
     if (
-      !share ||
-      !ownerVerify(unb64u(share), bunkerShareMessage(name, owner), inviter)
+      !endorsement ||
+      !ownerVerify(
+        unb64u(endorsement),
+        endorsementMessage(name, owner),
+        inviter,
+      )
     )
       throw new Error(
         "This bunker was not shared with you by the Perimeter's owner.",
