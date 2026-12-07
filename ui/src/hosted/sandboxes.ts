@@ -15,12 +15,10 @@ import {
 } from "./channel";
 import {
   UUID,
-  b64u,
-  endorsementMessage,
+  endorse,
+  endorsed,
   ownerPublicKey,
   ownerSSHKey,
-  ownerSign,
-  ownerVerify,
   sshPublicKey,
   unb64u,
   type MKBinding,
@@ -537,11 +535,12 @@ export function bunkerMembers(
       const sandbox = await approving(name, () =>
         connectSandbox({ monitor, id: row.id }),
       );
-      const endorsement = ownerSign(
-        endorsementMessage(identity, ownerKey(row)!),
+      const endorsement = endorse(
+        identity,
+        ownerKey(row)!,
         unb64u(monitor.resource.owner_seed),
       );
-      await sandbox.addMember(key, b64u(endorsement));
+      await sandbox.addMember(key, endorsement);
     },
   };
 }
@@ -590,14 +589,7 @@ export function memberShell(
       () => admitted({ open: "rpc" }),
       async () => (await route.refresh?.(), secure.reverify()),
     )("GET", "/endorsement", undefined, 0, signal);
-    if (
-      !endorsement ||
-      !ownerVerify(
-        unb64u(endorsement),
-        endorsementMessage(name, owner),
-        inviter,
-      )
-    )
+    if (!endorsed(endorsement, name, owner, inviter))
       throw new Error(
         "This bunker was not shared with you by the Perimeter's owner.",
       );

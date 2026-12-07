@@ -1,5 +1,6 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { p384 } from "@noble/curves/nist.js";
+import { equalBytes } from "@noble/curves/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -125,30 +126,36 @@ export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
     mpint(signature.subarray(half)),
   );
 };
-// Checks an ownerSign signature against a key in ownerPublicKey's spelling.
-export const ownerVerify = (
-  signature: Uint8Array,
-  message: Uint8Array,
-  key: string,
-) => {
-  const [type, encoded = ""] = key.split(/[ :]/);
-  const raw = fromBase64(encoded);
-  if (type === "ed25519") return ed25519.verify(signature, message, raw);
-  if (type !== SSH_P384_TYPE) return false;
-  const width = p384.Point.Fn.BYTES;
-  const scalars: Uint8Array[] = [];
-  for (let at = 0; at < signature.length; at += 4 + signature[at + 3]) {
-    const value = signature.subarray(at + 4, at + 4 + signature[at + 3]);
-    scalars.push(concatBytes(new Uint8Array(width), value).slice(-width));
-  }
-  return p384.verify(
-    concatBytes(...scalars),
-    message,
-    raw.subarray(SSH_P384.length),
+const endorsementMessage = (name: string, owner: string) =>
+  utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
+export const endorse = (name: string, owner: string, seed: Uint8Array) => {
+  const message = endorsementMessage(name, owner);
+  return b64u(
+    isP384(seed) ? p384.sign(message, seed) : ed25519.sign(message, seed),
   );
 };
-export const endorsementMessage = (name: string, owner: string) =>
-  utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
+// Checks endorse's signature against a key in ownerPublicKey's spelling; anything malformed fails.
+export const endorsed = (
+  signature: unknown,
+  name: string,
+  owner: string,
+  key: string,
+) => {
+  const message = endorsementMessage(name, owner);
+  const [type, encoded = ""] = key.split(/[ :]/);
+  try {
+    const raw = fromBase64(encoded);
+    if (type === "ed25519")
+      return ed25519.verify(unb64u(signature), message, raw);
+    return (
+      type === SSH_P384_TYPE &&
+      equalBytes(raw.subarray(0, SSH_P384.length), SSH_P384) &&
+      p384.verify(unb64u(signature), message, raw.subarray(SSH_P384.length))
+    );
+  } catch {
+    return false;
+  }
+};
 export const isID16 = (value: unknown) => {
   try {
     return unb64u(value, 16).length === 16;
