@@ -42,7 +42,6 @@ import {
   sandboxDigest,
   sandboxTarget,
   verifyImage,
-  volumeSize,
   type SandboxMode,
 } from "./trust";
 
@@ -144,7 +143,6 @@ async function bunkerChannel(
   owner: string,
   seed: Uint8Array,
   instance_id: string,
-  size: string | undefined,
   signal: AbortSignal,
 ) {
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
@@ -154,7 +152,6 @@ async function bunkerChannel(
     const digest = sandboxDigest(TEMPLATES.sandbox, config, {
       owner,
       instance_id,
-      size,
       mode: route.mode,
     });
     await verifyImage("sandbox", digest, { signal });
@@ -189,7 +186,6 @@ export async function sandboxClient(
   row: Container,
   resource: MKResource,
   binding: MKBinding,
-  size: string,
   signal: AbortSignal,
 ) {
   const seed = unb64u(resource.owner_seed);
@@ -200,7 +196,6 @@ export async function sandboxClient(
     ownerPublicKey(seed),
     seed,
     instance_id,
-    size,
     signal,
   );
   const call = rpcChannel(
@@ -300,19 +295,13 @@ async function resolve(
       id: string;
       container_id: string | null;
       slot: string | null;
-      size_bytes: number;
     }[];
   };
   const volume = volumes.volumes?.find(
     (v) =>
       v.id === volume_id && v.container_id === id && v.slot === "workspace",
   );
-  if (
-    !UUID.test(instance_id) ||
-    !volume ||
-    !Number.isSafeInteger(volume.size_bytes) ||
-    volume.size_bytes <= 0
-  )
+  if (!UUID.test(instance_id) || !volume)
     throw new Error(
       "This bunker's instance or workspace could not be confirmed.",
     );
@@ -335,7 +324,6 @@ async function resolve(
     row: detail,
     resource,
     binding,
-    size: volumeSize(volume.size_bytes),
   };
 }
 
@@ -378,13 +366,12 @@ export async function connectSandbox({
   signal = signal
     ? AbortSignal.any([signal, monitor.scope.signal])
     : monitor.scope.signal;
-  const { row, resource, binding, size } = (await resolve(monitor, id, true))!;
+  const { row, resource, binding } = (await resolve(monitor, id, true))!;
   const sandbox = await sandboxClient(
     viaPerimeter(monitor, binding.instance_id!),
     row,
     resource,
     binding,
-    size,
     signal,
   );
   const status = await sandbox.status(signal);
@@ -414,11 +401,7 @@ export async function openBunker(
   signal: AbortSignal,
 ) {
   signal = AbortSignal.any([signal, scope.signal]);
-  const { row, resource, binding, size } = (await resolve(
-    { scope },
-    id,
-    true,
-  ))!;
+  const { row, resource, binding } = (await resolve({ scope }, id, true))!;
   const account = (await scope.api(REGISTRY_ACCOUNT)) as { scope: string };
   const container = `/api/containers/${row.id}`;
   const route: Route = {
@@ -433,14 +416,7 @@ export async function openBunker(
         at ? AbortSignal.any([signal, at]) : signal,
       ),
   };
-  const sandbox = await sandboxClient(
-    route,
-    row,
-    resource,
-    binding,
-    size,
-    signal,
-  );
+  const sandbox = await sandboxClient(route, row, resource, binding, signal);
   if ((await sandbox.status(signal)).volume !== "unlocked")
     await sandbox.unlock(true, signal);
   return sandbox;
@@ -473,7 +449,6 @@ export async function relinkSandboxes(monitor: OpenedMonitor) {
           resolved.row,
           resource,
           binding,
-          resolved.size,
           monitor.scope.signal,
         );
         const status = await sandbox.status(monitor.scope.signal);
@@ -578,7 +553,6 @@ export function memberShell(
       owner,
       seed,
       instance_id,
-      undefined,
       signal,
     );
     const admitted = (hello: object) =>

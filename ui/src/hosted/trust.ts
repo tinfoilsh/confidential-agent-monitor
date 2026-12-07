@@ -25,7 +25,6 @@ const REPOS: Record<Workload, string> = {
   monitor: "confidential-agent-monitor",
   sandbox: "confidential-agent-sandbox",
 };
-const BYTES_PER_GB = 1_000_000_000;
 const OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 const BUILD_REF = "refs/heads/main";
 const BUNDLE_V03 = "application/vnd.dev.sigstore.bundle.v0.3+json";
@@ -231,7 +230,6 @@ function check(
   template: unknown,
   config: Uint8Array,
   env: Record<string, (value: string) => boolean>,
-  size?: string,
   allow?: Substitution,
 ): string {
   const image = new RegExp(
@@ -254,15 +252,9 @@ function check(
         digest = found as string;
         return true;
       }
-      if (
-        size &&
-        path.length === 3 &&
-        path[0] === "volumes" &&
-        path[2] === "size"
-      ) {
-        if (value !== size) reject("unexpected volume size");
-        return true;
-      }
+      // The guest sizes a volume by its disk; the declared size only provisions it.
+      if (path.length === 3 && path[0] === "volumes" && path[2] === "size")
+        return typeof value === "string" || reject("unexpected volume size");
       for (const [name, valid] of Object.entries(env))
         if (envAt(path, name)) {
           if (typeof value !== "string" || !valid(value))
@@ -290,7 +282,6 @@ export const sandboxDigest = (
   expect: {
     owner: string;
     instance_id: string;
-    size?: string;
     mode: SandboxMode;
   },
 ) => {
@@ -311,7 +302,6 @@ export const sandboxDigest = (
       SANDBOX_INSTANCE_ID: (v) => UUID.test(v) && v === expect.instance_id,
       NO_MONITOR: (v) => v === NO_MONITOR[expect.mode],
     },
-    expect.size,
     (path, value) => {
       if (path.length === 2 && path[0] === "models") {
         // The rest of the model is then matched against the pack it names.
@@ -331,11 +321,6 @@ export const sandboxDigest = (
     },
   );
 };
-
-// The rendered size of the sandbox's own workspace volume, as provisioning
-// writes it (services.FormatVolumeSize): whole decimal GB, otherwise bytes.
-export const volumeSize = (bytes: number) =>
-  bytes % BYTES_PER_GB === 0 ? `${bytes / BYTES_PER_GB}GB` : `${bytes}B`;
 
 // Policy for the certificate itself; equal source and signer commits tie the
 // build to the main commit it ran from.
