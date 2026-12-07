@@ -306,6 +306,7 @@ function createMonitor(options: MonitorOptions) {
     const source = api(),
       from = location.hash;
     if (!source || lifetime.signal.aborted) return false;
+    const current = () => source === api() && !lifetime.signal.aborted;
     setBusy(true);
     try {
       if (update)
@@ -316,12 +317,14 @@ function createMonitor(options: MonitorOptions) {
           return next;
         });
       if (to) location.hash = to;
-      const write = writes.then(() => task(source));
+      const write = writes.then(() => current() && task(source));
       writes = write.catch(() => {});
       yield write;
+      if (!current()) return false;
       if (text) notify(text, to ?? from);
       return true;
     } catch (cause) {
+      if (!current()) return false;
       report(cause, from);
       if (to && location.hash === to) location.hash = from;
       return false;
