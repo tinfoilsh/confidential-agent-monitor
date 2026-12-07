@@ -10,6 +10,7 @@
           "token_url": "https://auth.openai.com/api/accounts/oauth/token",
           "auth_style": "params",
           "resource": "https://api.openai.com/v1",
+          "loopback": true,
           "scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct",
           "required_scopes": ["resource.invoke", "chatgpt.tokens.use.direct"],
           "authorize_params": {"ext_agent_host_id": "{monitor_host_id}", "access_type": ""},
