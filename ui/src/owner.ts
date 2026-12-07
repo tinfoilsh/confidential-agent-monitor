@@ -817,6 +817,7 @@ export const BUNKERS = "bunkers";
 // Members and trusted devices are keys that reach bunkers through the
 // Perimeter. Each is recorded by name in its type's table under data; an
 // unrecorded identity is a device if enrollment named it, and otherwise a bunker.
+// A member's or device's entry maps the bunkers it was added to to their IDs.
 export type IdentityType = "bunker" | "member" | "device";
 export const IDENTITY_TYPES: Record<
   IdentityType,
@@ -838,6 +839,8 @@ export const identityType = (view: View, name: string): IdentityType =>
   (Object.keys(IDENTITY_TYPES) as IdentityType[]).find((type) =>
     Object.hasOwn(typeTable(view, type), name),
   ) ?? (DEVICE_NAME.test(name) ? "device" : "bunker");
+export const identityData = (view: View, name: string) =>
+  typeTable(view, identityType(view, name))[name];
 const recordType = (
   type: IdentityType,
   name: string,
@@ -2054,6 +2057,7 @@ export const edits = {
     key: string,
     type: IdentityType,
     device?: DeviceDraft,
+    data: Json = true,
   ) => [
     ...sourceChanges({
       identities: {
@@ -2067,7 +2071,7 @@ export const edits = {
         },
       },
     }),
-    ...recordType(type, name),
+    ...recordType(type, name, { value: data }),
   ],
   removeAgent: (view: View, name: string): Change[] => [
     { path: ["identities", name], delete: true },
@@ -2084,7 +2088,7 @@ export const edits = {
     return [
       { path: ["identities", to], from: ["identities", from] },
       ...forgetType(view, from),
-      ...recordType(type, to),
+      ...recordType(type, to, { value: identityData(view, from) ?? true }),
     ];
   },
   // Saved credentials and rules follow the connection to its new name.

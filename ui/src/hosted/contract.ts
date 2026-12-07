@@ -36,6 +36,7 @@ const MAX_KEY_SYNC_PAYLOAD = 8192;
 const MAX_JOIN_SEALED = 1024;
 const INVITE_INFO = utf8ToBytes("tinfoil-perimeter-invite-v1");
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+const BUNKER_SHARE = "tinfoil-bunker-share-v1";
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -127,6 +128,30 @@ export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
     mpint(signature.subarray(half)),
   );
 };
+// Checks an ownerSign signature against a key in ownerPublicKey's spelling.
+export const ownerVerify = (
+  signature: Uint8Array,
+  message: Uint8Array,
+  key: string,
+) => {
+  const [type, encoded = ""] = key.split(/[ :]/);
+  const raw = fromBase64(encoded);
+  if (type === "ed25519") return ed25519.verify(signature, message, raw);
+  if (type !== SSH_P384_TYPE) return false;
+  const width = p384.Point.Fn.BYTES;
+  const scalars: Uint8Array[] = [];
+  for (let at = 0; at < signature.length; at += 4 + signature[at + 3]) {
+    const value = signature.subarray(at + 4, at + 4 + signature[at + 3]);
+    scalars.push(concatBytes(new Uint8Array(width), value).slice(-width));
+  }
+  return p384.verify(
+    concatBytes(...scalars),
+    message,
+    raw.subarray(SSH_P384.length),
+  );
+};
+export const bunkerShareMessage = (name: string, owner: string) =>
+  utf8ToBytes([BUNKER_SHARE, name, owner].join("\0"));
 export const isID16 = (value: unknown) => {
   try {
     return unb64u(value, 16).length === 16;

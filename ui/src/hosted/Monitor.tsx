@@ -20,7 +20,7 @@ import {
   href,
 } from "../components";
 import type { TinfoilApiKey } from "../monitor";
-import { OwnerError, UPGRADE_REQUIRED } from "../owner";
+import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
 import { UUID, b64u, inviteKey, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
@@ -38,6 +38,7 @@ import {
   acceptSandbox,
   approving,
   bunkerMembers,
+  memberShell,
   relinkSandboxes,
   sandboxCandidates,
   shellOpener,
@@ -280,9 +281,11 @@ export default function Monitor(props: { session: Session }) {
     opened.resource.owner_public_key === ownerKey(opened.row);
 
   // Restoring a removed sandbox identity is an explicit owner choice.
-  const shell = (opened: OpenedMonitor) => (name: string) => {
+  const shell = (opened: OpenedMonitor) => (name: string, view: View) => {
     const rows = props.session.inventory().value ?? [];
-    const opener = shellOpener(opened, rows, name);
+    const opener = owns(opened)
+      ? shellOpener(opened, rows, name)
+      : memberShell(opened, view, name);
     if (!opener) return undefined;
     return (async (size, handlers, signal) => {
       try {
@@ -534,11 +537,12 @@ export default function Monitor(props: { session: Session }) {
               joins={
                 owns(opened) ? (drop) => joinRequests(opened, drop) : undefined
               }
-              members={(name) =>
+              members={(name, identity) =>
                 bunkerMembers(
                   opened,
                   props.session.inventory().value ?? [],
                   name,
+                  identity,
                 )
               }
               tinfoilApiKeys={async () =>
