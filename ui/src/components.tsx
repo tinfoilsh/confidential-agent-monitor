@@ -118,7 +118,7 @@ export function SkeletonRows(props: { label: string; cards?: boolean }) {
       <span class="sr-only">{props.label}</span>
       <For each={[0, 1]}>
         {() => (
-          <div class="loading-skeleton-row" aria-hidden="true">
+          <div class="loading-skeleton-row hstack gap-12" aria-hidden="true">
             <span class="loading-skeleton loading-skeleton-icon" />
             <div class="loading-skeleton-lines">
               <span class="loading-skeleton loading-skeleton-title" />
@@ -190,89 +190,65 @@ export function DisclosureHeading(props: {
   small?: boolean;
 }) {
   return (
-    <>
-      <span class={["heading-text", { "heading-small": props.small }]}>
-        <span class="heading-row">
-          <strong class="section-title">{props.title}</strong>
-        </span>
-        <Show when={props.description}>
-          <small class="section-description">{props.description}</small>
-        </Show>
+    <span class={["heading-text", { "heading-small": props.small }]}>
+      <span class="heading-row">
+        <strong class="section-title">{props.title}</strong>
       </span>
-      <span class="collection-chevron">
-        <Icon name="arrow" />
-      </span>
-    </>
+      <Show when={props.description}>
+        <small class="section-description">{props.description}</small>
+      </Show>
+    </span>
   );
 }
 
-// Keep the native modal open until its exit animation finishes.
-export function createDialogMotion(
-  element: Accessor<HTMLDialogElement>,
-  open: Accessor<boolean>,
-) {
-  let motion: Animation | undefined;
-  createEffect(open, (opening) => {
-    const dialog = element();
-    if (opening && dialog.open && !dialog.hasAttribute("data-closing")) return;
-    if (!opening && !dialog.open) return;
-    const style = dialog.open ? getComputedStyle(dialog) : undefined;
-    const from = {
-      opacity: style?.opacity ?? "0",
-      transform: style?.transform ?? "scale(.98)",
-    };
-    motion?.cancel();
-    motion = undefined;
-    if (opening && !dialog.open) dialog.showModal();
-    dialog.toggleAttribute("data-closing", !opening);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (!opening) dialog.close();
-      dialog.removeAttribute("data-closing");
-      return;
-    }
-    const next = dialog.animate(
-      [
-        from,
-        {
-          opacity: opening ? "1" : "0",
-          transform: opening ? "none" : "scale(.98)",
-        },
-      ],
-      {
-        duration: 120,
-        easing: opening ? "ease-out" : "ease-in",
-        fill: "forwards",
-      },
-    );
-    motion = next;
-    next.onfinish = () => {
-      if (motion !== next) return;
-      if (!opening) dialog.close();
-      next.cancel();
-      motion = undefined;
-      dialog.removeAttribute("data-closing");
-    };
-  });
-  onCleanup(() => {
-    motion?.cancel();
-    element().close();
-  });
-}
-
-export function Modal(
-  props: Omit<JSX.DialogHtmlAttributes<HTMLDialogElement>, "onClose"> & {
-    open: boolean;
+export function Modal<T>(
+  props: Omit<
+    JSX.DialogHtmlAttributes<HTMLDialogElement>,
+    "open" | "onClose" | "title" | "children"
+  > & {
+    // Content renders from the last truthy value, so it stays while the dialog closes.
+    open: T | undefined | false;
     onClose?(): void;
+    title?: JSX.Element | ((shown: T) => JSX.Element);
+    description?: string;
+    notice?: string;
+    persistent?: boolean;
+    children: JSX.Element | ((shown: T) => JSX.Element);
   },
 ) {
-  const rest = omit(props, "open", "onClose");
+  const rest = omit(
+    props,
+    "open",
+    "onClose",
+    "title",
+    "description",
+    "notice",
+    "persistent",
+    "children",
+  );
+  const shown = createMemo<T | undefined | false>(
+    (previous) => props.open || previous,
+  );
+  const part = (
+    content: JSX.Element | ((shown: T) => JSX.Element),
+    value: T,
+  ) => (typeof content === "function" ? content(value) : content);
+  const titleId = createUniqueId(),
+    descriptionId = createUniqueId();
   let dialog!: HTMLDialogElement;
-  createDialogMotion(
-    () => dialog,
-    () => props.open,
+  createEffect(
+    () => !!props.open,
+    (open) => {
+      if (open) dialog.showModal();
+      else dialog.close();
+    },
   );
   return (
     <dialog
+      aria-labelledby={props.title ? titleId : undefined}
+      aria-describedby={
+        props.title && props.description ? descriptionId : undefined
+      }
       {...rest}
       ref={dialog}
       onCancel={(event) => {
@@ -282,6 +258,7 @@ export function Modal(
       onClick={(event) => {
         const r = dialog.getBoundingClientRect();
         if (
+          !props.persistent &&
           event.target === dialog &&
           (event.clientX < r.left ||
             event.clientX > r.right ||
@@ -290,7 +267,37 @@ export function Modal(
         )
           props.onClose?.();
       }}
-    />
+    >
+      <Show when={shown()} keyed>
+        {(value) => (
+          <>
+            <Show when={props.title}>
+              <header class="dialog-header">
+                <div>
+                  <h1 id={titleId}>{part(props.title, value)}</h1>
+                  <Show when={props.description}>
+                    <p id={descriptionId}>{props.description}</p>
+                  </Show>
+                </div>
+                <button
+                  class="dialog-close icon-button ghost"
+                  aria-label="Close dialog"
+                  onClick={() => props.onClose?.()}
+                >
+                  <Icon name="close" />
+                </button>
+              </header>
+            </Show>
+            {part(props.children, value)}
+          </>
+        )}
+      </Show>
+      <Show when={props.notice}>
+        <p class="dialog-notice" role="status">
+          {props.notice}
+        </p>
+      </Show>
+    </dialog>
   );
 }
 
@@ -317,10 +324,6 @@ export const askConfirm = (request: ConfirmRequest) =>
   askText(request).then((answer) => answer !== undefined);
 
 export function ConfirmDialog() {
-  // Keep the question while the dialog fades out.
-  const shown = createMemo<ConfirmRequest | undefined>(
-    (previous) => confirming() ?? previous,
-  );
   const answer = (confirmed: boolean) => {
     const current = confirming();
     setConfirming(undefined);
@@ -334,159 +337,81 @@ export function ConfirmDialog() {
       class="dialog-panel confirm-dialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      open={!!confirming()}
+      open={confirming()}
       onClose={() => answer(false)}
     >
-      <Show when={shown()}>
-        {(request) => (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              answer(true);
-            }}
-          >
-            <h1 id={titleId}>{request().title}</h1>
-            <p id={descriptionId}>{request().description}</p>
-            <Show when={request().value !== undefined}>
-              <input
-                ref={input}
-                aria-labelledby={titleId}
-                value={request().value}
-                required
-                autofocus
-                onInput={(event) =>
-                  event.currentTarget.setCustomValidity(
-                    request().validate?.(event.currentTarget.value) ?? "",
-                  )
-                }
-              />
-            </Show>
-            <div class="confirm-actions">
-              <button type="button" onClick={() => answer(false)}>
-                Cancel
-              </button>
-              <button
-                class={{
-                  primary: !request().destructive,
-                  danger: request().destructive,
-                }}
-              >
-                {request().confirmLabel}
-              </button>
-            </div>
-          </form>
-        )}
-      </Show>
+      {(request) => (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            answer(true);
+          }}
+        >
+          <h1 id={titleId}>{request.title}</h1>
+          <p id={descriptionId}>{request.description}</p>
+          <Show when={request.value !== undefined}>
+            <input
+              ref={input}
+              aria-labelledby={titleId}
+              value={request.value}
+              required
+              autofocus
+              onInput={(event) =>
+                event.currentTarget.setCustomValidity(
+                  request.validate?.(event.currentTarget.value) ?? "",
+                )
+              }
+            />
+          </Show>
+          <div class="confirm-actions">
+            <button type="button" onClick={() => answer(false)}>
+              Cancel
+            </button>
+            <button
+              class={{
+                primary: !request.destructive,
+                danger: request.destructive,
+              }}
+            >
+              {request.confirmLabel}
+            </button>
+          </div>
+        </form>
+      )}
     </Modal>
   );
 }
 
-// Keep native keyboard disclosure behavior while animating the full row in
-// browsers that cannot interpolate details-content from zero to auto.
-export function ResourceDisclosure(props: {
+// Renders its contents once first opened, and tells them whether it is open.
+export function Disclosure(props: {
   class: string;
   summaryClass?: string;
-  open?: boolean;
-  summary: JSX.Element;
-  children: (active: Accessor<boolean>) => JSX.Element;
-}) {
-  const [expanded, setExpanded] = createSignal(false);
-  const [visited, setVisited] = createSignal(false);
-  let element!: HTMLDetailsElement, summary!: HTMLElement;
-  let animation: Animation | undefined;
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (!open) return;
-      setExpanded(true);
-      setVisited(true);
-      element.open = true;
-    },
-  );
-  const toggle = (event: MouseEvent) => {
-    if (
-      (event.target as HTMLElement).closest(
-        "button, a, input, select, textarea",
-      )
-    )
-      return;
-    event.preventDefault();
-    const from = element.getBoundingClientRect().height;
-    animation?.cancel();
-    animation = undefined;
-    const opening = !expanded();
-    setExpanded(opening);
-    if (opening) {
-      setVisited(true);
-      element.open = true;
-    }
-    queueMicrotask(() => {
-      if (!element.isConnected) return;
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        element.open = opening;
-        return;
-      }
-      const border = element.offsetHeight - element.clientHeight;
-      const to = opening
-        ? element.getBoundingClientRect().height
-        : summary.getBoundingClientRect().height + border;
-      const next = element.animate(
-        [{ height: `${from}px` }, { height: `${to}px` }],
-        {
-          duration: 120,
-          easing: "ease-out",
-          fill: "forwards",
-        },
-      );
-      animation = next;
-      next.onfinish = () => {
-        if (animation !== next) return;
-        element.open = opening;
-        next.cancel();
-        animation = undefined;
-      };
-    });
-  };
-  onCleanup(() => animation?.cancel());
-  return (
-    <details
-      ref={element}
-      class={`resource-disclosure ${props.class}`}
-      open={props.open}
-    >
-      <summary
-        ref={summary}
-        class={`resource-row ${props.summaryClass ?? "collection-row"}`}
-        aria-expanded={expanded() ? "true" : "false"}
-        onClick={toggle}
-      >
-        {props.summary}
-      </summary>
-      <div inert={!expanded()} aria-hidden={expanded() ? undefined : "true"}>
-        <Show when={visited()}>{props.children(expanded)}</Show>
-      </div>
-    </details>
-  );
-}
-export function LazyDetails(props: {
-  class?: string;
-  summaryClass?: string;
   label?: string;
+  open?: boolean;
+  chevron?: boolean;
   summary: JSX.Element;
-  children: () => JSX.Element;
+  children: (open: Accessor<boolean>) => JSX.Element;
 }) {
-  const [visited, setVisited] = createSignal(false);
+  const [open, setOpen] = createSignal(() => !!props.open);
+  const visited = createMemo((was: boolean = false) => was || open());
   return (
     <details
       class={props.class}
-      onToggle={(event) => {
-        if (event.currentTarget.open) setVisited(true);
-      }}
+      open={props.open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary class={props.summaryClass} aria-label={props.label}>
+      <summary
+        class={props.summaryClass ?? "resource-row collection-row"}
+        aria-label={props.label}
+      >
         {props.summary}
+        <Show when={props.chevron ?? true}>
+          <span class="collection-chevron">
+            <Icon name="arrow" />
+          </span>
+        </Show>
       </summary>
-      <Show when={visited()}>{props.children()}</Show>
+      <Show when={visited()}>{props.children(open)}</Show>
     </details>
   );
 }
@@ -843,7 +768,7 @@ export function RowMenu(props: { name: string; children: JSX.Element }) {
       <button
         ref={trigger}
         type="button"
-        class="icon-button"
+        class="icon-button ghost"
         aria-label={`More actions for ${props.name}`}
         title="More actions"
         popovertarget={id}
@@ -907,15 +832,40 @@ export function RenameItem(props: {
     </button>
   );
 }
+export function RemoveItem(props: {
+  name: string;
+  kind: string;
+  description: string;
+  changes: () => owner.Change[];
+  href?: string;
+}) {
+  const m = useMonitor();
+  return (
+    <button
+      class="danger"
+      disabled={m.busy()}
+      onClick={async () => {
+        if (
+          await askConfirm({
+            title: `Remove ${props.name}?`,
+            description: props.description,
+            confirmLabel: `Remove ${props.kind}`,
+            destructive: true,
+          })
+        )
+          await m.edit(props.changes(), props.href);
+      }}
+    >
+      Remove {props.kind}
+    </button>
+  );
+}
 export function RemoveRule(props: { agent: string; id: string }) {
   const m = useMonitor();
   return (
     <button
       disabled={m.busy()}
-      onClick={(e) => {
-        e.preventDefault();
-        void m.edit(owner.edits.removeRule(props.agent, props.id));
-      }}
+      onClick={() => void m.edit(owner.edits.removeRule(props.agent, props.id))}
     >
       Remove
     </button>

@@ -17,7 +17,6 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
-import { createRequestLog } from "./requests";
 
 const KEY = "monitor-owner-key",
   SESSION = "monitor-local-session",
@@ -253,13 +252,46 @@ function createMonitor(options: MonitorOptions) {
       setLoadingOlder(false);
     }
   };
-  const requests = createMemo(() => [
+  const log = createMemo(() => [
     ...(snapshot()?.requests ?? []),
     ...archived(),
   ]);
-  const log = createRequestLog(requests, now);
+  // States are recomputed only when another pending record expires, not on every tick.
+  const expired = createMemo(
+    () =>
+      log().filter(
+        (record) =>
+          record.state === "pending" &&
+          Date.parse(record.expires ?? "") <= now(),
+      ).length,
+  );
+  const records = createMemo(() => {
+    const current = log();
+    if (!expired()) return current;
+    const time = untrack(now);
+    return current.map((record) => {
+      const state = owner.stateAt(record, time);
+      return state === record.state ? record : { ...record, state };
+    });
+  });
+  const recordsById = createMemo(
+    () => new Map(records().map((record) => [record.id, record])),
+  );
+  const requests = createMemo(() =>
+    records().filter((record) => !owner.isProposal(record)),
+  );
+  const pendingRequests = createMemo(() =>
+    owner.ordered(requests().filter((record) => record.state === "pending")),
+  );
+  const pendingProposals = createMemo(() =>
+    records().filter(
+      (record) => owner.isProposal(record) && record.state === "pending",
+    ),
+  );
   const pendingCount = () =>
-    log.pendingCount() + (view() ? owner.toolReviewCount(view()!) : 0);
+    pendingRequests().length +
+    pendingProposals().length +
+    (view() ? owner.toolReviewCount(view()!) : 0);
 
   // Writes name the revision of the last view, so they reach the server one at a time.
   let writes: Promise<unknown> = Promise.resolve();
@@ -500,32 +532,16 @@ function createMonitor(options: MonitorOptions) {
       if (next) void accept(next, false);
     },
   );
-  // Each first approval is tried once, so a failing save is not retried on every refresh.
-  const triedApprovals = new Set<string>();
-  createEffect(
-    (): owner.Change[] => {
-      const current = view();
-      return current && api() && !busy() && !locked()
-        ? owner.setupToolApprovals(current)
-        : [];
-    },
-    (changes) => {
-      const key = JSON.stringify(changes);
-      if (!changes.length || triedApprovals.has(key)) return;
-      triedApprovals.add(key);
-      void edit(changes);
-    },
-  );
 
   return {
     options,
     mode,
     credential,
     view,
-    requests: log.requests,
-    pendingRequests: log.pendingRequests,
-    pendingProposals: log.pendingProposals,
-    recordsById: log.byId,
+    requests,
+    pendingRequests,
+    pendingProposals,
+    recordsById,
     pendingCount,
     older,
     loadingOlder,

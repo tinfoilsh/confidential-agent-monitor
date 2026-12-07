@@ -214,7 +214,9 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				}
 			}
 		}
-		err := s.writeSettings(r.Context(), settingsWrite{changes: input.Changes, credentials: input.Credentials, check: reviewed(input.Revision)})
+		err := s.writeSettings(r.Context(), settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
+			return h.settings.Load().Cascade(input.Changes), nil
+		}, credentials: input.Credentials, check: reviewed(input.Revision)})
 		return s.viewAfter(r, err)
 	}))
 

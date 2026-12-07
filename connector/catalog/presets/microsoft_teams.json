@@ -5745,7 +5745,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 25
   },
   "title": "Microsoft Teams",
   "http": {

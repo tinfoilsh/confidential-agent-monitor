@@ -278,7 +278,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 14
   },
   "title": "Google Drive",
   "http": {

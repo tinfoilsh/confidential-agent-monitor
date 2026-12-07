@@ -3,6 +3,7 @@
   "public_scope": ["owner", "repo"],
   "catalog": {
     "group": "mcp",
+    "order": 42,
     "actions": {
       "read": {"title": "Read code, issues and pull requests", "effects": ["read"]},
       "use": {"title": "Use tools that change things", "effects": ["write"]}

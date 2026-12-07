@@ -33,6 +33,8 @@ type Preset struct {
 
 type Catalog struct {
 	Group      string                     `json:"group,omitempty"`
+	Order      int                        `json:"order,omitempty"`
+	Popular    bool                       `json:"popular,omitempty"`
 	Warning    string                     `json:"warning,omitempty"`
 	ReplacedBy string                     `json:"replaced_by,omitempty"`
 	Actions    map[string]Action          `json:"actions,omitempty"`

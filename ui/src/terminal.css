@@ -8,17 +8,9 @@
   color: var(--text);
 }
 .sandbox-terminal > header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--subtle);
   font-size: var(--font-detail);
-}
-.sandbox-terminal > header strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .sandbox-terminal > header [role="status"] {
   flex: 1;

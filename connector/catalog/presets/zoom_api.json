@@ -953,7 +953,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 35
   },
   "title": "Zoom",
   "http": {

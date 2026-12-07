@@ -917,7 +917,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 37
   },
   "title": "Shopify",
   "http": {

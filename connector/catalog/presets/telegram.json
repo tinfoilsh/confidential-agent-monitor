@@ -1068,7 +1068,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 28
   },
   "title": "Telegram",
   "http": {

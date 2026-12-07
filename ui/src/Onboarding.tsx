@@ -218,8 +218,8 @@ export function Onboarding(props: {
             </span>
             <For each={chosen()}>
               {(s) => (
-                <section class="onboarding-connection">
-                  <header>
+                <section class="onboarding-connection stack gap-8">
+                  <header class="hstack gap-8">
                     <ServiceMark preset={s.preset} />
                     <h2>{s.title}</h2>
                     <Show when={s.keyUrl}>

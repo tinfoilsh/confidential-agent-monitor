@@ -140,8 +140,10 @@ export default function SandboxTerminal(props: {
   });
   return (
     <section class="sandbox-terminal" aria-label={`Shell in ${props.name}`}>
-      <header>
-        <strong title={props.name}>{props.name}</strong>
+      <header class="hstack gap-12">
+        <strong class="truncate" title={props.name}>
+          {props.name}
+        </strong>
         <span role="status">
           {status() === "connecting"
             ? "Connecting…"

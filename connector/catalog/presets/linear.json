@@ -1240,7 +1240,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 20
   },
   "title": "Linear",
   "http": {

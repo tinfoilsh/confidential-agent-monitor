@@ -22,6 +22,8 @@ const (
 	OwnerName          = "owner"
 	maxPolicyBytes     = 2 << 20
 	maxProposalChanges = 256
+	// The owner console's record of which Tinfoil API key each connection uses.
+	tinfoilKeys = "tinfoil_keys"
 )
 
 type ConnectionSpec struct {
@@ -382,6 +384,44 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 		edited, err = tomledit.Edit(edited, stale)
 	}
 	return edited, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
+}
+
+// Access, policies, rules and Tinfoil key records that name a connection move or go with it.
+func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
+	cascaded := slices.Clone(changes)
+	for _, change := range changes {
+		if len(change.Path) != 2 || change.Path[0] != "connections" {
+			continue
+		}
+		from, to := change.Path[1], ""
+		switch {
+		case len(change.From) == 2 && change.From[0] == "connections":
+			from, to = change.From[1], change.Path[1]
+		case !change.Delete:
+			continue
+		}
+		paths := [][]string{{"policies", from}, {"data", tinfoilKeys, from}}
+		for _, name := range slices.Sorted(maps.Keys(c.Identities)) {
+			paths = append(paths, []string{"identities", name, "connections", from})
+			rules := c.Identities[name].Rules
+			for _, id := range slices.Sorted(maps.Keys(rules)) {
+				if to != "" && rules[id].Connection == from {
+					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "connection"}, Value: to})
+				}
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(c.Groups)) {
+			paths = append(paths, []string{"groups", name, "connections", from})
+		}
+		for _, path := range paths {
+			if to == "" {
+				cascaded = append(cascaded, tomledit.Change{Path: path, Delete: true})
+			} else {
+				cascaded = append(cascaded, tomledit.Change{Path: append(slices.Clone(path[:len(path)-1]), to), From: path})
+			}
+		}
+	}
+	return cascaded
 }
 
 // Every holder of a connection shares its action tree, so the owner view sends the tree once and each holder's settings by index.

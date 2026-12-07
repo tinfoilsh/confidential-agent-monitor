@@ -149,7 +149,10 @@ if (new URLSearchParams(location.search).has("review")) {
     state: "ready",
     details: {
       blocked: 2,
-      changes: ["+ search", "+ fetch"],
+      changes: [
+        { kind: "New", name: "search", tool: { name: "search" } },
+        { kind: "New", name: "fetch", tool: { name: "fetch" } },
+      ],
       pin: { tools: [{ name: "search" }, { name: "fetch" }] },
     },
   };

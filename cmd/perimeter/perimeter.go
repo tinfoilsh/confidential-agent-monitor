@@ -96,7 +96,7 @@ func policyEditCalls(m adminMount, _ *http.Request, input any) (calls []facts.Ob
 	in := input.(editsInput)
 	if len(in.Changes) != 0 || len(in.Credentials) == 0 {
 		calls, err = policyWriteCall(m, in.Revision, in.Credentials, func(before string) string {
-			if edited, err := tomledit.Edit(before, in.Changes); err == nil {
+			if edited, err := tomledit.Edit(before, m.settings.Load().Cascade(in.Changes)); err == nil {
 				return edited
 			}
 			return before

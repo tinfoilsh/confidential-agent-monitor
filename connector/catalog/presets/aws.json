@@ -2,6 +2,7 @@
   "title": "AWS",
   "catalog": {
     "group": "api",
+    "order": 12,
     "fields": [
       {"key": "access_key_id", "label": "Access key ID", "paths": []},
       {"key": "secret_access_key", "label": "Secret access key", "paths": [], "secret": true},

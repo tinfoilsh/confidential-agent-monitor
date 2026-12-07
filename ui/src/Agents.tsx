@@ -1,20 +1,18 @@
 import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
-import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   Copy,
   CopyField,
-  askConfirm,
   askText,
   ConnectorIcon,
+  Disclosure,
   Empty,
   DisclosureHeading,
   Icon,
-  LazyDetails,
   PiSpinner,
+  RemoveItem,
   RemoveRule,
   RenameItem,
-  ResourceDisclosure,
   RowMenu,
   RuleText,
   Search,
@@ -39,8 +37,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
           const connections = owner
             .agentAccess(view, name)
             .filter(
-              (access) =>
-                access.reaches && !owner.isBuiltin(access.connection),
+              (access) => access.reaches && !owner.isBuiltin(access.connection),
             ).length;
           const description =
             owner.identityType(view, name) !== "bunker"
@@ -130,8 +127,8 @@ export function Agents(props: { expanded?: string; group?: string }) {
         <For each={names()}>
           {(name) => (
             <div class="menu-row">
-              <ResourceDisclosure
-                class="agent-item"
+              <Disclosure
+                class="resource-disclosure agent-item"
                 open={props.expanded === name}
                 summary={
                   <>
@@ -146,7 +143,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
                       <Show when={type(name) === "bunker" && m.shellFor(name)}>
                         <button
                           type="button"
-                          class="icon-button open-shell"
+                          class="icon-button ghost open-shell"
                           aria-label="Open shell"
                           title="Open shell"
                           onClick={() => {
@@ -157,9 +154,6 @@ export function Agents(props: { expanded?: string; group?: string }) {
                         </button>
                       </Show>
                     </span>
-                    <span class="collection-chevron">
-                      <Icon name="arrow" />
-                    </span>
                   </>
                 }
               >
@@ -169,7 +163,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
                     <AgentSettings name={name} />
                   </div>
                 )}
-              </ResourceDisclosure>
+              </Disclosure>
               <AgentMenu name={name} />
             </div>
           )}
@@ -240,8 +234,8 @@ function Groups(props: { expanded?: string }) {
       <For each={owner.groupNames(m.view()!)}>
         {(group) => (
           <div class="menu-row">
-            <ResourceDisclosure
-              class="agent-item"
+            <Disclosure
+              class="resource-disclosure agent-item"
               open={props.expanded === group}
               summary={
                 <>
@@ -251,9 +245,6 @@ function Groups(props: { expanded?: string }) {
                   </strong>
                   <span class="collection-description">{summary(group)}</span>
                   <span class="resource-meta" />
-                  <span class="collection-chevron">
-                    <Icon name="arrow" />
-                  </span>
                 </>
               }
             >
@@ -265,7 +256,7 @@ function Groups(props: { expanded?: string }) {
                   </Show>
                 </div>
               )}
-            </ResourceDisclosure>
+            </Disclosure>
             <Show when={group !== owner.GLOBAL}>
               <GroupMenu group={group} />
             </Show>
@@ -300,7 +291,7 @@ function GroupMembers(props: { group: string }) {
                 <label class="row">
                   <span class="access-toggle">
                     <Icon name="sandboxes" />
-                    <b>{name}</b>
+                    <b class="truncate">{name}</b>
                   </span>
                   <input
                     type="checkbox"
@@ -338,24 +329,13 @@ function GroupMenu(props: { group: string }) {
         changes={(to) => owner.edits.renameGroup(m.view()!, props.group, to)}
         href={(to) => href("group", to)}
       />
-      <button
-        class="danger"
-        disabled={m.busy()}
-        onClick={async () => {
-          if (
-            (await askConfirm({
-              title: `Remove ${props.group}?`,
-              description: "Bunkers in it lose the access it gives them.",
-              confirmLabel: "Remove group",
-              destructive: true,
-            })) &&
-            (await m.edit(owner.edits.removeGroup(m.view()!, props.group)))
-          )
-            location.hash = "#agents";
-        }}
-      >
-        Remove group
-      </button>
+      <RemoveItem
+        name={props.group}
+        kind="group"
+        description="Bunkers in it lose the access it gives them."
+        changes={() => owner.edits.removeGroup(m.view()!, props.group)}
+        href="#agents"
+      />
     </RowMenu>
   );
 }
@@ -375,27 +355,17 @@ function AgentMenu(props: { name: string }) {
         changes={(to) => owner.edits.renameAgent(m.view()!, props.name, to)}
         href={(to) => href("agents", to)}
       />
-      <button
-        class="danger"
-        disabled={m.busy()}
-        onClick={async () => {
-          if (
-            (await askConfirm({
-              title: `Remove ${props.name}?`,
-              description:
-                type() !== "bunker"
-                  ? `This ${kind()} can no longer reach your bunkers through the Perimeter.`
-                  : "The Perimeter forgets this bunker, along with its access and rules.",
-              confirmLabel: `Remove ${kind()}`,
-              destructive: true,
-            })) &&
-            (await m.edit(owner.edits.removeAgent(m.view()!, props.name)))
-          )
-            location.hash = "#agents";
-        }}
-      >
-        Remove {kind()}
-      </button>
+      <RemoveItem
+        name={props.name}
+        kind={kind()}
+        description={
+          type() !== "bunker"
+            ? `This ${kind()} can no longer reach your bunkers through the Perimeter.`
+            : "The Perimeter forgets this bunker, along with its access and rules."
+        }
+        changes={() => owner.edits.removeAgent(m.view()!, props.name)}
+        href="#agents"
+      />
     </RowMenu>
   );
 }
@@ -432,7 +402,7 @@ export function AddAgent() {
     [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
     [bunkerName, setBunkerName] = createSignal(""),
-    [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
+    [preset, setPreset] = createSignal<owner.DevicePreset>("basic"),
     [bunkers, setBunkers] = createSignal<string[]>([]);
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
@@ -440,18 +410,6 @@ export function AddAgent() {
   };
   const target = () =>
     kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");
-  const preset = () =>
-    (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
-      owner.same(owner.devicePreset(m.view()!, p), draft()),
-    ) ?? "custom";
-  const change = (next: Record<string, owner.Mode | null>) =>
-    setDraft((current) => {
-      const actions = { ...current.actions };
-      for (const [action, mode] of Object.entries(next))
-        if (mode) actions[action] = mode;
-        else delete actions[action];
-      return { ...current, actions };
-    });
   const memberBunkers = () =>
     owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
   const submit = async (event: SubmitEvent) => {
@@ -479,7 +437,7 @@ export function AddAgent() {
             name,
             pub,
             kind(),
-            bunker ? undefined : draft(),
+            bunker ? undefined : owner.devicePreset(m.view()!, preset()),
             Object.fromEntries(
               members.map((added) => [added.bunker, added.id]),
             ),
@@ -560,34 +518,19 @@ export function AddAgent() {
           />
         </label>
         <Show when={kind() !== "bunker"}>
-          <div class="field">
-            <span>Perimeter access</span>
-            <div class="agent-access">
-              <AgentConnectionAccess
-                name={target()}
-                connection={owner.PERIMETER}
-                title={owner.presetOf(m.view()!, owner.PERIMETER).title}
-                access={owner.deviceAccess(m.view()!, target(), draft())}
-                onActions={change}
-                control={
-                  <AccessSelect
-                    kind="preset"
-                    label="Perimeter access preset"
-                    value={preset()}
-                    options={{
-                      ...owner.DEVICE_PRESETS,
-                      ...(preset() === "custom" && { custom: "Custom" }),
-                    }}
-                    disabled={["custom"]}
-                    onChange={(choice) => {
-                      if (choice !== "custom")
-                        setDraft(owner.devicePreset(m.view()!, choice));
-                    }}
-                  />
-                }
-              />
-            </div>
-          </div>
+          <label>
+            Perimeter access
+            <select
+              value={preset()}
+              onChange={(e) =>
+                setPreset(e.currentTarget.value as owner.DevicePreset)
+              }
+            >
+              <For each={Object.entries(owner.DEVICE_PRESETS)}>
+                {([value, label]) => <option value={value}>{label}</option>}
+              </For>
+            </select>
+          </label>
           <Show when={memberBunkers().length}>
             <div class="field">
               <span>Bunkers</span>
@@ -598,7 +541,7 @@ export function AddAgent() {
                       <label class="row">
                         <span class="access-toggle">
                           <Icon name="sandboxes" />
-                          <b>{bunker}</b>
+                          <b class="truncate">{bunker}</b>
                         </span>
                         <input
                           type="checkbox"
@@ -633,7 +576,7 @@ function AccessSelect<T extends string>(props: {
   label: string;
   value: T | null;
   options: { [K in T]?: string };
-  kind: "level" | "mode" | "preset";
+  kind: "level" | "mode";
   disabled?: T[];
   title?: string;
   onChange: (value: T) => Promise<boolean> | void;
@@ -678,7 +621,7 @@ function ResetAccess(props: { label: string; onReset: () => unknown }) {
   return (
     <button
       type="button"
-      class="icon-button access-reset"
+      class="icon-button ghost access-reset"
       aria-label={`Reset ${props.label}`}
       title="Reset"
       onClick={(event) => {
@@ -694,8 +637,9 @@ function ResetAccess(props: { label: string; onReset: () => unknown }) {
 function Actions(props: {
   holder?: owner.Holder;
   connection: string;
-  own?: owner.Access;
+  own?: Record<string, owner.Mode>;
   nodes: owner.AccessNode[];
+  noun?: string;
   onSet: (
     actions: Record<string, owner.Mode | null>,
   ) => Promise<boolean> | void;
@@ -760,15 +704,15 @@ function Actions(props: {
               </Show>
             </span>
             <span class="access-action-leader" aria-hidden="true" />
-            <Show when={props.own?.actions?.[node().key]}>
+            <Show when={props.own?.[node().key]}>
               <ResetAccess
-                label={node().title}
+                label={`${node().title}${props.noun ? ` ${props.noun}` : ""}`}
                 onReset={() => set(node(), null)}
               />
             </Show>
             <AccessSelect
               kind="mode"
-              label={`${node().title} permission`}
+              label={`${node().title} ${props.noun ?? "permission"}`}
               value={value()}
               title={owner.provenance(node(), props.holder)}
               options={owner.MODES}
@@ -792,16 +736,19 @@ function Actions(props: {
         return (
           <Show
             when={node().children.length}
-            fallback={<div class="access-action">{controls()}</div>}
+            fallback={
+              <div class="access-action hstack gap-12">{controls()}</div>
+            }
           >
-            <LazyDetails
+            <Disclosure
               class="access-action-group"
-              summaryClass="access-action"
+              summaryClass="access-action hstack gap-12"
               label={node().title}
+              chevron={false}
               summary={controls()}
             >
               {children}
-            </LazyDetails>
+            </Disclosure>
           </Show>
         );
       }}
@@ -817,15 +764,10 @@ export function AgentConnectionAccess(props: {
   title?: string;
   // Starts with actions listed unless the bunker has no access, for short lists of rows.
   defaultOpen?: boolean;
-  // A draft shown in place of saved access, whose action changes go to onActions.
-  access?: ReturnType<typeof owner.agentAccess>[number];
-  onActions?: (actions: Record<string, owner.Mode | null>) => void;
-  control?: JSX.Element;
 }) {
   const m = useMonitor();
   const entry = createMemo(
     () =>
-      props.access ??
       owner.agentAccess(
         m.view()!,
         props.name,
@@ -866,14 +808,9 @@ export function AgentConnectionAccess(props: {
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
     ).filter(([, rule]) => rule.connection === props.connection),
   );
-  const setEffect = (key: string, mode: owner.Mode | null) =>
+  const setAccess = (access: Parameters<typeof owner.edits.setAccess>[2]) =>
     m.edit(
-      owner.edits.setAccess(
-        props.name,
-        props.connection,
-        { effects: { [key]: mode } },
-        props.holder,
-      ),
+      owner.edits.setAccess(props.name, props.connection, access, props.holder),
     );
   const title = () => (
     <>
@@ -883,7 +820,7 @@ export function AgentConnectionAccess(props: {
       >
         <Icon name="agents" />
       </Show>
-      <b title={props.title ?? props.connection}>
+      <b class="truncate" title={props.title ?? props.connection}>
         {props.title ?? props.connection}
       </b>
       <span
@@ -923,16 +860,7 @@ export function AgentConnectionAccess(props: {
           <Show when={entry().own?.level}>
             <ResetAccess
               label={`access for ${props.title ?? props.connection}`}
-              onReset={() =>
-                m.edit(
-                  owner.edits.setAccess(
-                    props.name,
-                    props.connection,
-                    { level: null },
-                    props.holder,
-                  ),
-                )
-              }
+              onReset={() => setAccess({ level: null })}
             />
           </Show>
           <AccessSelect<owner.Level>
@@ -955,7 +883,6 @@ export function AgentConnectionAccess(props: {
             }}
           />
         </Show>
-        {props.control}
       </div>
       <div
         id={id}
@@ -969,38 +896,18 @@ export function AgentConnectionAccess(props: {
               <div class="access-block">
                 <h4>Effects</h4>
                 <div class="access-actions">
-                  <For each={entry().effects.map((row) => row.key)}>
-                    {(key) => {
-                      const row = () =>
-                        entry().effects.find((r) => r.key === key)!;
-                      return (
-                        <div class="access-action">
-                          <span class="access-action-title">{row().title}</span>
-                          <span
-                            class="access-action-leader"
-                            aria-hidden="true"
-                          />
-                          <Show when={entry().own?.effects?.[key]}>
-                            <ResetAccess
-                              label={`${row().title} effect`}
-                              onReset={() => setEffect(key, null)}
-                            />
-                          </Show>
-                          <AccessSelect
-                            kind="mode"
-                            label={`${row().title} effect`}
-                            value={row().mode}
-                            title={owner.provenance(row(), props.holder)}
-                            options={owner.MODES}
-                            onChange={(mode) => {
-                              if (row().mode !== mode)
-                                return setEffect(key, mode);
-                            }}
-                          />
-                        </div>
-                      );
-                    }}
-                  </For>
+                  <Actions
+                    holder={props.holder}
+                    connection={props.connection}
+                    own={entry().own?.effects}
+                    noun="effect"
+                    nodes={entry().effects.map((row) => ({
+                      ...row,
+                      effects: [],
+                      children: [],
+                    }))}
+                    onSet={(effects) => setAccess({ effects })}
+                  />
                 </div>
               </div>
             </Show>
@@ -1017,20 +924,9 @@ export function AgentConnectionAccess(props: {
                   <Actions
                     holder={props.holder}
                     connection={props.connection}
-                    own={entry().own}
+                    own={entry().own?.actions}
                     nodes={shown()}
-                    onSet={(actions) =>
-                      props.onActions
-                        ? props.onActions(actions)
-                        : m.edit(
-                            owner.edits.setAccess(
-                              props.name,
-                              props.connection,
-                              { actions },
-                              props.holder,
-                            ),
-                          )
-                    }
+                    onSet={(actions) => setAccess({ actions })}
                   />
                   <Show when={query() && !shown().length}>
                     <p class="muted">No matching actions.</p>
@@ -1046,11 +942,10 @@ export function AgentConnectionAccess(props: {
                 </p>
                 <For each={rules()}>
                   {([id, rule]) => (
-                    <a class="access-rule" href="#connections/rules">
+                    <div class="access-rule hstack gap-12">
                       <RuleText rule={rule} agent={props.name} id={id} />
                       <RemoveRule agent={props.name} id={id} />
-                      <Icon name="arrow" />
-                    </a>
+                    </div>
                   )}
                 </For>
               </div>
@@ -1066,7 +961,7 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
   return (
     <section
-      class="agent-access-section"
+      class="stack gap-12"
       aria-label={`Connection access for ${props.name}`}
     >
       <SectionHeading
@@ -1164,7 +1059,10 @@ function IdentityPolicy(props: { name: string }) {
           <div class="setting-row">
             <span>
               Signs in with
-              <small>Certificates from the identity CA with this key ID sign in as it.</small>
+              <small>
+                Certificates from the identity CA with this key ID sign in as
+                it.
+              </small>
             </span>
             <span class="key-pill">
               <code>{text()}</code>
@@ -1234,8 +1132,8 @@ function BunkerSettings(props: { name: string }) {
         <IdentityPolicy name={props.name} />
       </section>
       <Show when={identity()}>
-        <ResourceDisclosure
-          class="section-disclosure agent-maintenance"
+        <Disclosure
+          class="resource-disclosure section-disclosure agent-maintenance"
           summary={
             <DisclosureHeading
               title="Advanced"
@@ -1309,7 +1207,7 @@ function BunkerSettings(props: { name: string }) {
               </Show>
             </div>
           )}
-        </ResourceDisclosure>
+        </Disclosure>
       </Show>
     </div>
   );

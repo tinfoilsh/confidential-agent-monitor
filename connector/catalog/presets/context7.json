@@ -2,6 +2,7 @@
   "title": "Context7",
   "catalog": {
     "group": "mcp",
+    "order": 55,
     "actions": {
       "read": {"title": "Use read-only tools", "effects": ["read"]},
       "use": {"title": "Use tools that change things", "effects": ["write"]}

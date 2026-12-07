@@ -876,7 +876,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 34
   },
   "title": "Dropbox",
   "http": {

@@ -5,7 +5,6 @@ import {
   Show,
   Switch,
   createEffect,
-  createMemo,
   createSignal,
   lazy,
   onCleanup,
@@ -14,7 +13,7 @@ import {
 } from "solid-js";
 import * as owner from "./owner.js";
 import { MonitorProvider, useMonitor, type MonitorOptions } from "./monitor";
-import { Activity, RequestDetail } from "./Activity";
+import { Activity } from "./Activity";
 import { ApprovalToasts } from "./Approvals";
 import { Agents, AddAgent } from "./Agents";
 import { Connections, DeviceSignInDialog, PermissionTabs } from "./Connections";
@@ -47,13 +46,11 @@ const headings: Record<string, [title: string, description: string]> = {
     "Permissions",
     "Choose what your bunkers can reach and what needs your approval.",
   ],
-  request: ["Request", ""],
 };
 const PAIR_ROUTE = "pair";
 const SECTION_OF: Record<string, string> = {
   connection: "connections",
   group: "agents",
-  request: "activity",
 };
 const parse = (path: string) => {
   try {
@@ -100,9 +97,7 @@ function Shell() {
   const heading = () => headings[kind()] ?? headings[section()];
   const permissionView = () => {
     const [kind, view] = parse(page());
-    return kind === "connections" && (view === "catalog" || view === "rules")
-      ? view
-      : undefined;
+    return kind === "connections" && view === "catalog" ? view : undefined;
   };
   // Sections stick below the page header, which shows a divider once content
   // scrolls beneath it.
@@ -248,6 +243,7 @@ function Shell() {
                           ]}
                         >
                           <a
+                            class="hstack gap-8"
                             href={href("agents", name, "terminal")}
                             aria-current={
                               shellShown() === name ? "page" : undefined
@@ -255,7 +251,7 @@ function Shell() {
                             title={name}
                           >
                             <Icon name="terminal" />
-                            <span>{name}</span>
+                            <span class="truncate">{name}</span>
                           </a>
                           <button
                             type="button"
@@ -410,57 +406,29 @@ function Page(props: { path: string }) {
         <Agents group={name} />
       </Match>
       <Match when={kind === "connections"}>
-        <Connections
-          view={name === "catalog" || name === "rules" ? name : undefined}
-        />
+        <Connections view={name === "catalog" ? name : undefined} />
       </Match>
       <Match when={kind === "connection"}>
         <Connections expanded={name} />
-      </Match>
-      <Match when={kind === "request"}>
-        <RequestDetail id={name} />
       </Match>
     </Switch>
   );
 }
 function PairDialog(props: { open: boolean; close: () => void }) {
   const m = useMonitor();
-  // Keep the contents mounted through the native dialog's exit transition.
-  const opened = createMemo(
-    (previous: boolean = false) => props.open || previous,
-  );
   return (
     <Modal
       id="creation-dialog"
       class="dialog-panel"
-      aria-labelledby="creation-title"
-      aria-describedby="creation-description"
+      title="Add an identity"
+      description="Choose what to add to this Perimeter."
+      notice={m.message(`#${PAIR_ROUTE}`)}
       open={props.open}
       onClose={props.close}
     >
-      <header class="dialog-header">
-        <div>
-          <h1 id="creation-title">Add an identity</h1>
-          <p id="creation-description">Choose what to add to this Perimeter.</p>
-        </div>
-        <button
-          class="dialog-close icon-button"
-          aria-label="Close dialog"
-          onClick={props.close}
-        >
-          <Icon name="close" />
-        </button>
-      </header>
       <div class="dialog-body">
-        <Show when={opened()}>
-          <AddAgent />
-        </Show>
+        <AddAgent />
       </div>
-      <Show when={m.message(`#${PAIR_ROUTE}`)}>
-        <p class="dialog-notice" role="status">
-          {m.message(`#${PAIR_ROUTE}`)}
-        </p>
-      </Show>
     </Modal>
   );
 }

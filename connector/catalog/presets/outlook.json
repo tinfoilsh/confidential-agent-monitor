@@ -2969,7 +2969,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 24
   },
   "title": "Microsoft Outlook",
   "http": {

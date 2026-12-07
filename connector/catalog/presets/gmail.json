@@ -328,7 +328,9 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 5,
+    "popular": true
   },
   "title": "Gmail",
   "http": {

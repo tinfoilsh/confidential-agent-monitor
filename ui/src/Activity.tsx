@@ -12,8 +12,8 @@ import * as owner from "./owner.js";
 import {
   ConnectorIcon,
   Empty,
+  Disclosure,
   Icon,
-  ResourceDisclosure,
   createRecord,
   href,
 } from "./components";
@@ -54,7 +54,7 @@ export function Activity(props: { scope?: string; name?: string }) {
       <NeedsApproval
         proposal={props.scope === "pending" ? props.name : undefined}
       />
-      <Requests expanded={props.scope === "request" ? props.name : undefined} />
+      <Requests />
     </>
   );
 }
@@ -80,7 +80,7 @@ function ReviewLink(props: {
     </a>
   );
 }
-function Requests(props: { expanded?: string }) {
+function Requests() {
   const m = useMonitor();
   const page = () => m.activity.page,
     setPage = (value: number) =>
@@ -105,7 +105,6 @@ function Requests(props: { expanded?: string }) {
     let head: owner.RequestRecord | undefined;
     for (const r of held()) {
       if (
-        r.id !== props.expanded &&
         !owner.isProposal(r) &&
         head &&
         !owner.isProposal(head) &&
@@ -156,7 +155,7 @@ function Requests(props: { expanded?: string }) {
           </h2>
           <Show when={anchor()}>
             <button
-              class="icon-button"
+              class="icon-button ghost"
               title={newer() ? `View ${newer()} new` : "Back to latest"}
               onClick={latest}
             >
@@ -191,13 +190,7 @@ function Requests(props: { expanded?: string }) {
             </Empty>
           }
         >
-          {(id) => (
-            <RequestRow
-              id={id}
-              stack={stacks().get(id)!}
-              open={props.expanded === id}
-            />
-          )}
+          {(id) => <RequestRow id={id} stack={stacks().get(id)!} />}
         </For>
         <Show when={pages() > 1 || m.older() !== null}>
           <div class="pagination">
@@ -234,16 +227,15 @@ function Requests(props: { expanded?: string }) {
     </>
   );
 }
-function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
+function RequestRow(props: { id: string; stack: string[] }) {
   const m = useMonitor();
   const record = createMemo(() => m.recordsById().get(props.id)!);
   const timestamp = createMemo(() => record().time);
   const time = createMemo(() => new Date(timestamp()));
   return (
-    <ResourceDisclosure
-      class="request-item"
-      summaryClass="request-row activity-row"
-      open={props.open}
+    <Disclosure
+      class="resource-disclosure request-item"
+      summaryClass="resource-row request-row activity-row"
       summary={
         <>
           <span class="resource-link">
@@ -257,7 +249,7 @@ function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
                 <ConnectorIcon preset={proposalPreset(record(), m.view()!)} />
               </Show>
             </span>
-            <strong title={owner.requestTitle(record())}>
+            <strong class="truncate" title={owner.requestTitle(record())}>
               <span class="sr-only">Request: </span>
               {owner.requestTitle(record())}
             </strong>
@@ -267,11 +259,14 @@ function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
             {props.stack.length}
           </span>
           <span class="request-origin">
-            <span title={owner.requester(record())}>
+            <span class="truncate" title={owner.requester(record())}>
               <span class="sr-only">Bunker: </span>
               {owner.requester(record())}
             </span>
-            <span title={record().facts.connection || "Policy"}>
+            <span
+              class="truncate"
+              title={record().facts.connection || "Policy"}
+            >
               <span class="sr-only">Connection: </span>
               {record().facts.connection || "Policy"}
             </span>
@@ -293,16 +288,13 @@ function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
             <span class="sr-only">Requested at: </span>
             {requestTime.format(time())}
           </time>
-          <span class="collection-chevron">
-            <Icon name="arrow" />
-          </span>
         </>
       }
     >
       {(active) => (
         <Show
           when={props.stack.length > 1}
-          fallback={<RequestDetail id={props.id} inline active={active()} />}
+          fallback={<RequestDetail id={props.id} active={active()} />}
         >
           <div class="request-stack">
             <For each={props.stack}>
@@ -311,14 +303,10 @@ function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
           </div>
         </Show>
       )}
-    </ResourceDisclosure>
+    </Disclosure>
   );
 }
-export function RequestDetail(props: {
-  id: string;
-  inline?: boolean;
-  active?: boolean;
-}) {
+function RequestDetail(props: { id: string; active: boolean }) {
   const m = useMonitor();
   const listed = createMemo(() => m.recordsById().get(props.id));
   const source = createMemo(() => ({
@@ -347,13 +335,7 @@ export function RequestDetail(props: {
     );
   });
   return (
-    <div
-      id={props.inline ? undefined : "pane"}
-      class={{ "request-inline": props.inline }}
-    >
-      <Show when={!props.inline}>
-        <a href="#activity">Back to activity</a>
-      </Show>
+    <div class="request-inline">
       <Errored
         fallback={(error, retry) => (
           <>
@@ -373,12 +355,6 @@ export function RequestDetail(props: {
             const builtin = () => owner.isBuiltin(r().facts.connection);
             return (
               <section class="request-detail">
-                <Show when={!props.inline}>
-                  <header class="request-detail-heading">
-                    <h2>{owner.requestTitle(r())}</h2>
-                    <Badge state={state()} record={r()} />
-                  </header>
-                </Show>
                 <dl class="request-context">
                   <div>
                     <dt>Bunker</dt>

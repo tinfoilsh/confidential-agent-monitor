@@ -892,7 +892,9 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 2,
+    "popular": true
   },
   "title": "Anthropic",
   "http": {

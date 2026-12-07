@@ -119,6 +119,8 @@ export type PresetAction = { title: string; effects?: string[] };
 export type Preset = {
   title: string;
   group?: string;
+  order?: number;
+  popular?: boolean;
   warning?: string;
   replaced_by?: string;
   defaults: ConnectionAnswers;
@@ -134,7 +136,15 @@ export type Label = {
 export type ConnectionStatus = {
   state: string;
   error?: string;
-  details?: { blocked?: number; changes?: string[]; pin?: Json };
+  details?: { blocked?: number; changes?: PinChange[]; pin?: Json };
+};
+export type PinChange = {
+  kind: "New" | "Changed" | "Removed";
+  name: string;
+  instructions?: boolean;
+  tool?: McpTool;
+  fields?: { [field: string]: string };
+  text?: string;
 };
 // The newer version a followed catalog can move to, by the SHA-256 it is at now.
 export type CatalogUpdate = {
@@ -370,71 +380,12 @@ export const MODES: { [M in Mode]: string } = {
   off: "Deny",
 };
 export const CATALOG_GROUPS: { [group: string]: string } = {
+  common: "Popular",
   api: "API",
   mcp: "MCP",
   protocol: "Protocol",
   generic: "Generic",
 };
-export const COMMON_PRESETS = [
-  "tinfoil",
-  "anthropic",
-  "openai",
-  "github",
-  "gmail",
-  "email",
-];
-// Most important first within each group; presets not listed follow alphabetically.
-export const PRESET_ORDER = [
-  "web",
-  "ssh",
-  "tcp",
-  "custom_api",
-  "mcp",
-  "aws",
-  "google_cloud",
-  "google_drive",
-  "google_calendar",
-  "google_docs",
-  "google_sheets",
-  "slack",
-  "notion",
-  "linear",
-  "jira",
-  "confluence",
-  "gitlab",
-  "outlook",
-  "microsoft_teams",
-  "microsoft_onedrive",
-  "discord",
-  "telegram",
-  "stripe",
-  "hubspot",
-  "salesforce",
-  "airtable",
-  "asana",
-  "dropbox",
-  "zoom_api",
-  "zendesk",
-  "shopify",
-  "twilio",
-  "cloudflare_api",
-  "google_gemini",
-  "tinfoil_websearch",
-  "github_mcp",
-  "slack_mcp",
-  "notion_mcp",
-  "linear_mcp",
-  "atlassian",
-  "asana_mcp",
-  "sentry",
-  "stripe_mcp",
-  "supabase_mcp",
-  "cloudflare",
-  "vercel",
-  "figma",
-  "canva",
-  "context7",
-];
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
 // Human input preserves UTF-8 bytes, including whitespace. Old canonical
@@ -862,7 +813,7 @@ export const onboarded = (view: View) =>
   (view.config.data?.onboarding as { completed?: Json } | undefined)
     ?.completed === true;
 const connections = (view: View) => view.config.connections ?? {};
-export const PERIMETER = "perimeter";
+const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
@@ -902,41 +853,6 @@ export function devicePreset(view: View, preset: DevicePreset): DeviceDraft {
 // so a key added here and one enrolled by attest-ssh agree.
 export const deviceName = (key: string) =>
   "device-" + bytesToHex(sha256(utf8ToBytes(key)).slice(0, 8));
-// A new device's Perimeter access as the server resolves it: the first tier
-// naming the action or a group around it decides.
-export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
-  const tiers: [string, Record<string, Mode>][] = [
-    [`identities.${name}.connections.${PERIMETER}`, draft.actions],
-    [
-      `groups.${GLOBAL}.connections.${PERIMETER}`,
-      view.config.groups?.[GLOBAL]?.connections?.[PERIMETER]?.actions ?? {},
-    ],
-  ];
-  const settle = (nodes: ActionNode[], lineage: string[]): AccessNode[] =>
-    nodes.map(({ children, ...node }) => {
-      const keys = [node.key, ...lineage];
-      const [path, actions] =
-        tiers.find(([, actions]) => keys.some((key) => actions[key])) ?? [];
-      const key = keys.find((key) => actions?.[key]);
-      return {
-        ...node,
-        mode: (key && actions?.[key]) || "off",
-        from: key ? `${path}.actions.${key}` : tiers[0][0],
-        children: settle(children ?? [], keys),
-      };
-    });
-  return {
-    connection: PERIMETER,
-    preset: PERIMETER,
-    level: "off" as Level,
-    reaches: true,
-    levels: [],
-    own: { actions: draft.actions },
-    overrides: Object.keys(draft.actions).length,
-    actions: settle(view.config.action_trees?.[PERIMETER] ?? [], []),
-    effects: [],
-  };
-}
 const flatten = (nodes: ResolvedNode[] = []): ResolvedNode[] =>
   nodes.flatMap((node) => [node, ...flatten(node.children)]);
 // A connection's action tree comes once, with each holder's settings by index, depth first; an older Perimeter sends whole trees.
@@ -987,7 +903,7 @@ const clone = <T>(value: T): T =>
 const atPath = (object: any, path: string[]): any =>
   path.reduce((value, key) => value?.[key], object);
 // JSON values are equal regardless of key order, which differs between server responses and edited copies.
-export const same = (a: any, b: any): boolean =>
+const same = (a: any, b: any): boolean =>
   a === b ||
   (!!a &&
     !!b &&
@@ -1291,12 +1207,8 @@ export function review(view: View, name: string): Review | undefined {
   const c = connections(view)[name];
   if (!c) return;
   const status = view.status[name] ?? {},
-    s = status.details ?? {},
-    pin = setupOf(c)?.pin as { tools?: McpTool[] } | null | undefined;
-  const tools = (s.pin as { tools?: McpTool[] } | undefined)?.tools ?? [];
-  const changes = (s.changes ?? []).map((change) =>
-    toolChange(change, tools, pin?.tools),
-  );
+    s = status.details ?? {};
+  const changes = (s.changes ?? []).map(toolChange);
   const count = (kind: string) =>
     changes.filter((change) => change.kind === kind).length;
   return {
@@ -1308,7 +1220,7 @@ export function review(view: View, name: string): Review | undefined {
     changed: count("Changed"),
     removed: count("Removed"),
     changes,
-    previouslyApproved: pin != null,
+    previouslyApproved: setupOf(c)?.pin != null,
   };
 }
 
@@ -1330,62 +1242,19 @@ export const toolReviewCount = (view: View) =>
     0,
   );
 
-// A pin change is "+ name", "~ name" or "- name" and then the tool's definition,
-// or "~ instructions:" and then the server's instructions.
-const PIN_CHANGES: { [sign: string]: "New" | "Changed" | "Removed" } = {
-  "+": "New",
-  "~": "Changed",
-  "-": "Removed",
-};
-export function toolChange(
-  change: string,
-  tools: McpTool[],
-  previousTools: McpTool[] = [],
-) {
-  const [head, ...rest] = change.split("\n");
-  const name = head.slice(2);
-  const previous = previousTools.find((t) => t.name === name);
-  const tool = head[0] === "-" ? previous : tools.find((t) => t.name === name);
-  // Compare the fetched definition with the saved, owner-approved pin. The
-  // server's change text contains only the new definition, not a before/after.
-  const changedFields: { name: string; kind: string }[] = [];
-  const compare = (before: object = {}, after: object = {}, prefix = "") => {
-    const old = before as Record<string, unknown>,
-      next = after as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      if (same(old[key], next[key])) continue;
-      changedFields.push({
-        name: prefix + key,
-        kind: !Object.hasOwn(old, key)
-          ? "Added"
-          : !Object.hasOwn(next, key)
-            ? "Removed"
-            : "Changed",
-      });
-    }
-  };
-  if (head[0] === "~" && previous && tool) {
-    const { inputSchema: oldSchema, ...old } = previous,
-      { inputSchema: newSchema, ...next } = tool;
-    compare(old, next);
-    const { properties: oldProperties, ...oldRest } = oldSchema ?? {},
-      { properties: newProperties, ...newRest } = newSchema ?? {};
-    compare(oldRest, newRest, "inputSchema.");
-    compare(oldProperties, newProperties, "parameter: ");
-  }
+function toolChange({ fields = {}, ...change }: PinChange) {
   return {
-    kind: PIN_CHANGES[head[0]],
-    name,
-    instructions: head === "~ instructions:",
-    tool,
-    changedFields,
-    text: rest.join("\n"),
-    parameters: Object.entries(tool?.inputSchema?.properties ?? {}).map(
+    ...change,
+    changedFields: Object.entries(fields).map(([name, kind]) => ({
+      name,
+      kind,
+    })),
+    parameters: Object.entries(change.tool?.inputSchema?.properties ?? {}).map(
       ([key, p]) => ({
         name: key,
         type: [p.type ?? []].flat().join(" | "),
         description: p.description,
-        required: !!tool?.inputSchema?.required?.includes(key),
+        required: !!change.tool?.inputSchema?.required?.includes(key),
       }),
     ),
   };
@@ -1585,13 +1454,15 @@ export function catalog(view: View) {
   const groups = new Map(
     Object.keys(CATALOG_GROUPS).map((g) => [g, [] as CatalogEntry[]]),
   );
+  // Presets with an order lead their group, lowest first; the rest follow by title.
+  const rank = (preset: Preset) => preset.order ?? Infinity;
   for (const [name, preset] of Object.entries(view.presets).sort(
-    ([, a], [, b]) => a.title.localeCompare(b.title),
+    ([, a], [, b]) => rank(a) - rank(b) || a.title.localeCompare(b.title),
   )) {
     // Retired definitions still serve stored credentials and permission names.
     if (preset.replaced_by && view.presets[preset.replaced_by]) continue;
     if (name === PERIMETER) continue;
-    const group = preset.group ?? "api";
+    const group = preset.popular ? "common" : (preset.group ?? "api");
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group)!.push({
       name,
@@ -1600,35 +1471,13 @@ export function catalog(view: View) {
       aliases: aliases.get(name) ?? "",
     });
   }
-  const common: CatalogEntry[] = [];
-  for (const entries of groups.values())
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (COMMON_PRESETS.includes(entries[i].name))
-        common.push(...entries.splice(i, 1));
-    }
-  common.sort(
-    (a, b) => COMMON_PRESETS.indexOf(a.name) - COMMON_PRESETS.indexOf(b.name),
-  );
-  const rank = (name: string) => {
-    const index = PRESET_ORDER.indexOf(name);
-    return index < 0 ? PRESET_ORDER.length : index;
-  };
-  for (const entries of groups.values())
-    entries.sort(
-      (a, b) => rank(a.name) - rank(b.name) || a.title.localeCompare(b.title),
-    );
-  return [
-    ...(common.length
-      ? [{ group: "common", title: "Popular", presets: common }]
-      : []),
-    ...[...groups]
-      .filter(([, entries]) => entries.length)
-      .map(([group, presets]) => ({
-        group,
-        title: CATALOG_GROUPS[group] ?? group,
-        presets,
-      })),
-  ];
+  return [...groups]
+    .filter(([, entries]) => entries.length)
+    .map(([group, presets]) => ({
+      group,
+      title: CATALOG_GROUPS[group] ?? group,
+      presets,
+    }));
 }
 
 type CatalogEntry = {
@@ -1896,7 +1745,6 @@ function onboardingChanges(
     );
   }
   const credentials: { [connection: string]: Credentials } = {};
-  const approveTools: string[] = [];
   const add = (
     connection: string,
     preset: string,
@@ -1919,8 +1767,6 @@ function onboardingChanges(
       value: { level },
     });
     credentials[connection] = added.credentials;
-    const kind = Object.keys(view.presets[preset].connection ?? {})[0];
-    if (PINNED_KINDS.includes(kind)) approveTools.push(connection);
   };
   for (const { preset, level, credential } of choices.connections) {
     if (preset !== "tinfoil") {
@@ -1937,40 +1783,7 @@ function onboardingChanges(
       tinfoilKeyChange(`${name}-websearch`, key),
     );
   }
-  if (approveTools.length)
-    changes.push({ path: SETUP_TOOLS, value: approveTools });
   return { changes, credentials };
-}
-
-// MCP connections chosen during setup have their first reported tools approved
-// without a review; later changes to those tools still wait for the owner.
-const SETUP_TOOLS = ["data", "onboarding", "approve_tools"];
-const PINNED_KINDS = ["mcp", "tinfoil-mcp"];
-export function setupToolApprovals(view: View): Change[] {
-  const listed = (view.config.data?.onboarding as { approve_tools?: Json })
-    ?.approve_tools;
-  const names = Array.isArray(listed)
-    ? listed.filter((name): name is string => typeof name === "string")
-    : [];
-  const approved = (name: string) =>
-    setupOf(connections(view)[name])?.pin != null;
-  const ready = names.filter(
-    (name) => view.status[name]?.details?.pin != null && !approved(name),
-  );
-  // A removed or already approved connection needs no first approval.
-  const settled = names.filter(
-    (name) => !connections(view)[name] || approved(name),
-  );
-  if (!ready.length && !settled.length) return [];
-  const waiting = names.filter(
-    (name) => !ready.includes(name) && !settled.includes(name),
-  );
-  return [
-    ...ready.flatMap((name) => edits.approveTools(view, name)),
-    waiting.length
-      ? { path: SETUP_TOOLS, value: waiting }
-      : { path: SETUP_TOOLS, delete: true },
-  ];
 }
 
 const KNOWN_ONLY_RULE =
@@ -2019,21 +1832,6 @@ const groupName = (view: View, name: string) => {
     );
   return name;
 };
-// Identities may not name a missing connection, so every agent's access is included.
-const connectionPaths = (view: View, name: string) => [
-  ["connections", name],
-  ["policies", name],
-  [...TINFOIL_KEYS, name],
-  ...Object.keys(identities(view)).map((agent) => [
-    "identities",
-    agent,
-    "connections",
-    name,
-  ]),
-  ...Object.entries(view.config.groups ?? {})
-    .filter(([, group]) => group.connections?.[name])
-    .map(([group]) => ["groups", group, "connections", name]),
-];
 // Each edit returns the source changes for POST /policy/edits.
 export const edits = {
   setNetworkingOpen: (view: View, open: boolean): Change[] => {
@@ -2098,20 +1896,7 @@ export const edits = {
       throw new Error(
         "A connection with that name already exists. Choose another name.",
       );
-    return [
-      ...connectionPaths(view, from).map((path) => ({
-        path: [...path.slice(0, -1), to],
-        from: path,
-      })),
-      ...Object.entries(identities(view)).flatMap(([name, identity]) =>
-        Object.entries(identity.rules ?? {})
-          .filter(([, rule]) => rule.connection === from)
-          .map(([id]) => ({
-            path: ["identities", name, "rules", id, "connection"],
-            value: to,
-          })),
-      ),
-    ];
+    return [{ path: ["connections", to], from: ["connections", from] }];
   },
   setRoutes: (name: string, routes: boolean): Change[] =>
     edits.setAccess(name, PERIMETER, {
@@ -2225,8 +2010,9 @@ export const edits = {
     changes: [tinfoilKeyChange(connection, key)],
     credentials: { [connection]: { [field]: key } },
   }),
-  removeConnection: (view: View, connection: string): Change[] =>
-    connectionPaths(view, connection).map((path) => ({ path, delete: true })),
+  removeConnection: (connection: string): Change[] => [
+    { path: ["connections", connection], delete: true },
+  ],
   addConnection(
     view: View,
     preset: string,

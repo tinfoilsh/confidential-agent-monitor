@@ -7867,7 +7867,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 26
   },
   "title": "Microsoft OneDrive",
   "http": {

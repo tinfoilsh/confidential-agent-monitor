@@ -2,6 +2,7 @@
   "title": "Google Cloud",
   "catalog": {
     "group": "api",
+    "order": 13,
     "fields": [
       {"key": "credentials", "label": "Service account key or authorized user credentials (JSON)", "paths": [], "secret": true, "multiline": true},
       {"key": "token", "label": "Google Cloud credentials", "credential": true, "secret": true, "compose": {"google": "{credentials}"}}

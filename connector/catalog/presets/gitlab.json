@@ -7956,7 +7956,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 23
   },
   "title": "GitLab",
   "http": {
