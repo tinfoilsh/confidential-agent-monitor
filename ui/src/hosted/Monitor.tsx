@@ -270,9 +270,7 @@ export default function Monitor(props: { session: Session }) {
   const shell = (opened: OpenedMonitor) => (name: string, view: View) => {
     const rows = props.session.inventory().value ?? [];
     const opener =
-      opened.resource.owner_public_key === ownerKey(opened.row)
-        ? shellOpener(opened, rows, name)
-        : memberShell(opened, view, name);
+      shellOpener(opened, rows, name) ?? memberShell(opened, view, name);
     if (!opener) return undefined;
     return (async (size, handlers, signal) => {
       try {
