@@ -444,7 +444,7 @@ describe("first setup", () => {
   const access = (body: any, connection: string) =>
     body.changes.find(
       (change: owner.Change) =>
-        change.path.join("/") === `default_access/${connection}`,
+        change.path.join("/") === `groups/global/connections/${connection}`,
     )?.value;
 
   test("adds the picked connections with their keys and the chosen network access", async () => {

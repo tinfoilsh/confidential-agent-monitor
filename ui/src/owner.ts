@@ -152,7 +152,6 @@ export type View = {
   host_id: string;
   ca: string;
   config: {
-    default_access?: Record<string, Access>;
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
     identities?: Record<string, Identity> | null;
@@ -868,8 +867,10 @@ export const isBuiltin = (name: string) => name === PERIMETER;
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
-// The built-in group granting config.deviceActions on the Perimeter.
-const DEVICE = "device";
+// The Perimeter actions enrollment grants a device, as config.deviceActions lists them.
+const DEVICE_ACTIONS = [ROUTES_PUBLISH, "policy.read", "proposals.others"];
+// Every identity is in it, beneath its own access and its other groups.
+export const GLOBAL = "global";
 export const DEVICE_PRESETS = {
   none: "No access",
   ssh: "SSH only",
@@ -877,8 +878,8 @@ export const DEVICE_PRESETS = {
   admin: "Full control",
 };
 export type DevicePreset = keyof typeof DEVICE_PRESETS;
-// A trusted device's own Perimeter actions, and whether the device group adds its own.
-export type DeviceDraft = { group: boolean; actions: Record<string, Mode> };
+// A trusted device's own Perimeter actions.
+export type DeviceDraft = { actions: Record<string, Mode> };
 export function devicePreset(view: View, preset: DevicePreset): DeviceDraft {
   const actions =
     preset === "basic"
@@ -886,13 +887,14 @@ export function devicePreset(view: View, preset: DevicePreset): DeviceDraft {
       : preset === "admin"
         ? (view.config.action_trees?.[PERIMETER] ?? [])
             .map((node) => node.key)
-            // The Bunker access switch keeps deciding routes through the device group.
+            // The Bunker access switch keeps deciding routes.
             .filter((action) => !ROUTES_PUBLISH.startsWith(action))
         : [];
   return {
-    group: preset !== "none",
     actions: Object.fromEntries(
-      actions.map((action): [string, Mode] => [action, "allow"]),
+      [...(preset === "none" ? [] : DEVICE_ACTIONS), ...actions].map(
+        (action): [string, Mode] => [action, "allow"],
+      ),
     ),
   };
 }
@@ -906,14 +908,8 @@ export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
   const tiers: [string, Record<string, Mode>][] = [
     [`identities.${name}.connections.${PERIMETER}`, draft.actions],
     [
-      `groups.${DEVICE}.connections.${PERIMETER}`,
-      (draft.group &&
-        view.config.groups?.[DEVICE]?.connections?.[PERIMETER]?.actions) ||
-        {},
-    ],
-    [
-      `default_access.${PERIMETER}`,
-      view.config.default_access?.[PERIMETER]?.actions ?? {},
+      `groups.${GLOBAL}.connections.${PERIMETER}`,
+      view.config.groups?.[GLOBAL]?.connections?.[PERIMETER]?.actions ?? {},
     ],
   ];
   const settle = (nodes: ActionNode[], lineage: string[]): AccessNode[] =>
@@ -960,10 +956,12 @@ export const publishesRoutes = (view: View, name: string) =>
   flatten(
     resolvedTree(view, PERIMETER, view.config.resolved[name]?.[PERIMETER]),
   ).some((node) => node.key === ROUTES_PUBLISH && node.mode === "allow");
-export const groupNames = (view: View) =>
-  Object.keys(view.config.groups ?? {})
-    .filter((group) => group !== DEVICE)
-    .sort();
+export const groupNames = (view: View) => [
+  GLOBAL,
+  ...Object.keys(view.config.groups ?? {})
+    .filter((group) => group !== GLOBAL)
+    .sort(),
+];
 export const groupMembers = (view: View, group: string) =>
   Object.keys(identities(view)).filter((name) =>
     identities(view)[name].groups?.includes(group),
@@ -1871,7 +1869,7 @@ function onboardingChanges(
     policies: { [policy]: KNOWN_ONLY_RULE },
   });
   changes.push({
-    path: ["default_access", network],
+    path: ["groups", GLOBAL, "connections", network],
     value: { level: choices.network },
   });
   if (choices.registries) {
@@ -1891,7 +1889,10 @@ function onboardingChanges(
           },
         },
       }),
-      { path: ["default_access", registries], value: { level: "allow" } },
+      {
+        path: ["groups", GLOBAL, "connections", registries],
+        value: { level: "allow" },
+      },
     );
   }
   const credentials: { [connection: string]: Credentials } = {};
@@ -1914,7 +1915,7 @@ function onboardingChanges(
       answers: view.presets[preset].defaults,
     });
     changes.push(...added.changes, {
-      path: ["default_access", connection],
+      path: ["groups", GLOBAL, "connections", connection],
       value: { level },
     });
     credentials[connection] = added.credentials;
@@ -2022,7 +2023,6 @@ const groupName = (view: View, name: string) => {
 const connectionPaths = (view: View, name: string) => [
   ["connections", name],
   ["policies", name],
-  ["default_access", name],
   [...TINFOIL_KEYS, name],
   ...Object.keys(identities(view)).map((agent) => [
     "identities",
@@ -2047,7 +2047,7 @@ export const edits = {
         value: open ? OPEN_RULE : KNOWN_ONLY_RULE,
       },
       ...tcp.map((name) => ({
-        path: ["default_access", name],
+        path: ["groups", GLOBAL, "connections", name],
         value: { level: open ? "allow" : "off" },
       })),
     ];
@@ -2063,7 +2063,6 @@ export const edits = {
       identities: {
         [name]: {
           key: key.trim(),
-          ...(device?.group && { groups: [DEVICE] }),
           connections:
             device && Object.keys(device.actions).length
               ? { [PERIMETER]: { actions: device.actions } }
@@ -2114,8 +2113,10 @@ export const edits = {
       ),
     ];
   },
-  setRoutes: (view: View, name: string, routes: boolean): Change[] =>
-    edits.setGroup(view, name, DEVICE, routes),
+  setRoutes: (name: string, routes: boolean): Change[] =>
+    edits.setAccess(name, PERIMETER, {
+      actions: { [ROUTES_PUBLISH]: routes ? "allow" : null },
+    }),
   setGroup: (
     view: View,
     name: string,
@@ -2191,9 +2192,6 @@ export const edits = {
       rules: Object.entries(identity.rules ?? {}).filter(
         ([, rule]) => (rule.connection === PERIMETER) === perimeter,
       ),
-      groups: (identity.groups ?? []).filter(
-        (group) => (group === DEVICE) === perimeter,
-      ),
     });
     const copied = access(source, false),
       kept = access(target, true);
@@ -2203,7 +2201,7 @@ export const edits = {
         ...kept.connections,
       ]),
       rules: Object.fromEntries([...copied.rules, ...kept.rules]),
-      groups: [...copied.groups, ...kept.groups],
+      groups: source.groups ?? [],
     }).map(([key, value]) => ({
       path: ["identities", name, key],
       value: clone(value),

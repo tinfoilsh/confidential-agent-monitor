@@ -96,7 +96,6 @@ type Lattices struct {
 }
 
 type Config struct {
-	DefaultAccess     map[string]Access     `json:"default_access,omitempty"`
 	Groups            map[string]Group      `json:"groups,omitempty"`
 	Lattices          Lattices              `json:"lattices"`
 	AllowNetworks     []netip.Prefix        `json:"allow_networks"`
@@ -208,13 +207,7 @@ func (c *Config) validate(operations OperationLister) error {
 			}
 		}
 	}
-	if err := c.validateAccess("default_access", c.DefaultAccess); err != nil {
-		return err
-	}
 	for name, group := range c.Groups {
-		if name == DeviceGroup {
-			return fmt.Errorf("%s: the %s group is built in", tomlPath("groups", name), name)
-		}
 		if err := c.validateAccess(tomlPath("groups", name, "connections"), group.Connections); err != nil {
 			return err
 		}
@@ -409,8 +402,6 @@ func (c *Config) OwnerView() (map[string]any, error) {
 		connection.Setup = map[string]json.RawMessage{spec.Protocol: spec.Config}
 		v.Connections[name] = connection
 	}
-	v.Groups = map[string]Group{DeviceGroup: builtinGroup}
-	maps.Copy(v.Groups, c.Groups)
 	trees := map[string][]ActionNode{}
 	for _, connection := range c.connectionNames() {
 		trees[connection] = c.actionTree(connection)
@@ -492,9 +483,9 @@ func (c *Config) AgentView(p facts.Principal) (map[string]any, error) {
 
 func proposalTarget(path []string) (string, bool) {
 	switch {
-	case len(path) >= 2 && (path[0] == "connections" || path[0] == "default_access") && path[1] != "":
+	case len(path) >= 2 && path[0] == "connections" && path[1] != "":
 		return path[1], true
-	case len(path) >= 4 && path[0] == "identities" && path[1] != "" && path[2] == "connections" && path[3] != "":
+	case len(path) >= 4 && (path[0] == "identities" || path[0] == "groups") && path[1] != "" && path[2] == "connections" && path[3] != "":
 		return path[3], true
 	}
 	return "", false
@@ -511,7 +502,7 @@ func ProposalChanges(p facts.Principal, changes []tomledit.Change, others bool) 
 		if target == PerimeterConnection {
 			return nil, fmt.Errorf("proposals cannot change the %s connection", PerimeterConnection)
 		}
-		if !others && (change.Path[0] == "default_access" || change.Path[0] == "identities" && change.Path[1] != p.Name) {
+		if !others && (change.Path[0] == "groups" || change.Path[0] == "identities" && change.Path[1] != p.Name) {
 			return nil, errors.New("this identity may propose only connection setup and its own access")
 		}
 		groups[target] = append(groups[target], change)
@@ -582,9 +573,7 @@ func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, f
 				if !id.Restore {
 					return nil, errors.New("device route access was revoked")
 				}
-				if !slices.Contains(existing.Groups, DeviceGroup) {
-					changes = append(changes, tomledit.Change{Path: []string{"identities", principal.Name, "groups"}, Value: append(slices.Clone(existing.Groups), DeviceGroup)})
-				}
+				changes = append(changes, tomledit.Change{Path: []string{"identities", principal.Name, "connections", PerimeterConnection, "actions", RoutesPublish}, Value: ModeAllow})
 			}
 			for key, value := range attributes {
 				if before, _ := facts.JSON[any](existing.Attributes[key]); !reflect.DeepEqual(value, before) {
@@ -601,7 +590,7 @@ func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, f
 		}
 		value := map[string]any{"key": id.Key}
 		if id.Routes {
-			value["groups"] = []string{DeviceGroup}
+			value["connections"] = map[string]Access{PerimeterConnection: {Actions: deviceActions}}
 		}
 		maps.Copy(value, attributes)
 		changes = append(changes, tomledit.Change{Path: []string{"identities", name}, Value: value})

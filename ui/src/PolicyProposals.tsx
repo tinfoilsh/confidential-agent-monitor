@@ -54,7 +54,6 @@ const leaves = (change: owner.Change): Leaf[] => {
       )
     : [{ path: change.path, value, removed: change.delete }];
 };
-const ALL_BUNKERS = "All bunkers";
 const AUDIENCES: { [A in owner.Audience]: string } = {
   me: "Only me",
   team: "My team",
@@ -107,10 +106,15 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
         }),
         leaf,
       });
-    } else if (root === "default_access" && a === name)
-      grant(ALL_BUNKERS, accessItem(leaf.path.slice(2), leaf, preset?.actions));
-    else if (root === "identities" && b === "connections" && c === name)
-      grant(a, accessItem(rest, leaf, preset?.actions));
+    } else if (
+      (root === "identities" || root === "groups") &&
+      b === "connections" &&
+      c === name
+    )
+      grant(
+        root === "groups" ? `${a} group` : a,
+        accessItem(rest, leaf, preset?.actions),
+      );
     else other.push({ label: leaf.path.join(" › "), leaf });
   }
   return { setup, access: [...access], other };
@@ -331,10 +335,10 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
               <div class="proposal-access">
                 <Icon
                   name={
-                    who === ALL_BUNKERS
-                      ? "agents"
-                      : owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
+                    m.view()!.config.identities?.[who]
+                      ? owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
                           .icon
+                      : "tag"
                   }
                 />
                 <strong title={who}>{who}</strong>

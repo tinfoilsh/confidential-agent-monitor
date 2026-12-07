@@ -78,7 +78,7 @@ func (c *Config) accessPath(identity, connection string) string {
 	if _, declared := c.Identities[identity]; declared {
 		return tomlPath("identities", identity, "connections", connection)
 	}
-	return tomlPath("default_access", connection)
+	return tomlPath("groups", GlobalGroup, "connections", connection)
 }
 
 type block struct {
@@ -87,7 +87,7 @@ type block struct {
 }
 
 // The most specific key decides: an action before an effect, and pay.metered before pay.
-func (b block) cover(lineage []string, effect string) (Setting, bool) {
+func (b block) cover(lineage []string, effect string, actions map[string]Setting) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
@@ -98,9 +98,12 @@ func (b block) cover(lineage []string, effect string) (Setting, bool) {
 			return Setting{m, tomlPath(b.path, "effects", e)}, true
 		}
 	}
+	// An admission has no action, so any action the block names that resolves to anything but off admits it.
+	if len(lineage) == 0 && effect == "session" && slices.ContainsFunc(slices.Collect(maps.Keys(b.access.Actions)), func(a string) bool { return actions[a].Mode != ModeOff }) {
+		return Setting{ModeAllow, tomlPath(b.path, "actions")}, true
+	}
 	m, ok := levelMode(b.access.Level, effect)
-	// Only an operation has a lineage; a level never opens a session, which follows reach.
-	return Setting{m, tomlPath(b.path, "level")}, ok && (len(lineage) != 0 || effect != "session")
+	return Setting{m, tomlPath(b.path, "level")}, ok
 }
 
 type tiers struct {
@@ -118,14 +121,10 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	modes := map[string]Setting{}
 	for _, e := range effects {
 		s, covered := Setting{ModeOff, t.unset}, false
-		// Only the bare session effect follows reach; an operation no tier covers is off.
-		if e == "session" && len(lineage) == 0 && t.reaches {
-			s.Mode = ModeAllow
-		}
 		for _, tier := range t.blocks {
 			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e); ok && (!covered || compareSettings(m, s) > 0) {
+				if m, ok := b.cover(lineage, e, t.actions); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -158,7 +157,6 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 	return preset.Catalog.Resolve("", action, effects)
 }
 
-// Reachability looks at every effect but session, so session can follow it.
 func (c *Config) tiersFor(identity string, groups []string, connection string) tiers {
 	t := tiers{unset: c.accessPath(identity, connection)}
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
@@ -166,19 +164,18 @@ func (c *Config) tiersFor(identity string, groups []string, connection string) t
 	}
 	var bundles []block
 	for _, g := range groups {
-		// A device is one by its declared groups, never by a certificate principal.
-		if a, ok := c.group(g).Connections[connection]; ok && (g != DeviceGroup || slices.Contains(c.Identities[identity].Groups, g)) {
+		if a, ok := c.Groups[g].Connections[connection]; ok {
 			bundles = append(bundles, block{tomlPath("groups", g, "connections", connection), a})
 		}
 	}
 	t.blocks = append(t.blocks, bundles)
-	if a, ok := c.DefaultAccess[connection]; ok {
-		t.blocks = append(t.blocks, []block{{tomlPath("default_access", connection), a}})
-	}
-	for e := range Vocabulary {
-		t.reaches = t.reaches || e != "session" && t.modes(nil, []string{e})[e].Mode != ModeOff
+	if a, ok := c.Groups[GlobalGroup].Connections[connection]; ok {
+		t.blocks = append(t.blocks, []block{{tomlPath("groups", GlobalGroup, "connections", connection), a}})
 	}
 	t.actions = c.actionSettings(t, connection)
+	for e := range Vocabulary {
+		t.reaches = t.reaches || t.modes(nil, []string{e})[e].Mode != ModeOff
+	}
 	for _, s := range t.actions {
 		t.reaches = t.reaches || s.Mode != ModeOff
 	}
@@ -235,10 +232,6 @@ func (c *Config) Reaches(identity string, groups []string, connection string) bo
 func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string) map[string]Setting {
 	t := c.tiersFor(identity, groups, connection)
 	if kind == KindAdmission {
-		// Only an explicit session entry or reach decides an admission, which never opens a connection the identity does not reach.
-		if !t.reaches {
-			return map[string]Setting{"session": {ModeOff, t.unset}}
-		}
 		return t.modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)

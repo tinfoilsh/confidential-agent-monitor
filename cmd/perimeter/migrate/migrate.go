@@ -10,5 +10,9 @@ func Document[F any](plain []byte) ([]byte, *Migration, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return upgradeV4[F](plain)
+	plain, migration, err := upgradeV4[F](plain)
+	if err != nil {
+		return nil, nil, err
+	}
+	return upgradeV5(plain, migration)
 }

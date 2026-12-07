@@ -89,16 +89,16 @@ endpoint or propose a connection that covers it, such as `custom_api`.
    ```
 
    Levels are `off`, `read`, `ask` and `allow`. Access resolves through
-   `default_access` and your groups to your own block, the most specific setting
+   the `global` group and your other groups to your own block, the most specific setting
    winning. Effects nest like actions: a model call carries `pay.metered`, which
-   a `pay.metered` key decides ahead of a `pay` key. Groups and group membership belong to the owner. Setup for a new connection
+   a `pay.metered` key decides ahead of a `pay` key. Group membership belongs to the owner. Setup for a new connection
    goes under `["connections", NAME]` with the fields its catalog entry lists.
    A deletion uses `"delete": true` instead of `value`.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or
    `outdated`. Propose again if the ID is gone after a Perimeter restart.
 
 A bunker may change only its own access and shared connection setup; a trusted
-device may also change `default_access`. Credentials, MCP tool approvals, keys,
+device may also change other identities' and groups' access. Credentials, MCP tool approvals, keys,
 global policy and access to the Perimeter's own API belong to the owner.
 
 The owner may grant you parts of the Perimeter's own API, as actions on the
