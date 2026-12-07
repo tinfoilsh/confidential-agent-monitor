@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router";
 import type { PasskeyKeyManager } from "@tinfoilsh/passkey-kit";
 import {
   For,
@@ -606,6 +607,7 @@ export default function Console(props: { session: Session }) {
   document.title = `Get started · ${PRODUCT.title}`;
   const manager = keys.passkeys();
   const start = startRequest();
+  const location = useLocation();
   return (
     <div class="start-page">
       <Header session={props.session} />
