@@ -537,6 +537,7 @@ function ConfigBunkerKey(props: { session: Session }) {
         >
           {(key) => (
             <>
+              <p>Copy both values now; they are not shown again.</p>
               <CopyField
                 label="SANDBOX_OWNER_PUBLIC_KEY"
                 value={key().owner}
