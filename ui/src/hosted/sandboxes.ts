@@ -528,7 +528,10 @@ export function bunkerMembers(
   identity: string,
 ): BunkerMembers | undefined {
   const row = rows.find((r) => r.name === name && isSandbox(r));
-  if (!row || !routed(monitor, row)) return undefined;
+  // Members check endorsements against the Perimeter owner's key, so only that owner can add them.
+  const perimeterOwner =
+    monitor.resource.owner_public_key === ownerKey(monitor.row);
+  if (!row || !routed(monitor, row) || !perimeterOwner) return undefined;
   return {
     id: row.id,
     add: async (key) => {
