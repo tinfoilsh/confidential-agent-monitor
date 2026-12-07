@@ -1,11 +1,9 @@
 import {
   For,
   Show,
-  createEffect,
   createMemo,
   createSignal,
   createUniqueId,
-  on,
   type JSX,
 } from "solid-js";
 import * as owner from "./owner.js";
@@ -70,9 +68,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
           <h2>
             Identities{" "}
             <span class="count">
-              {loading()
-                ? "…"
-                : names().length + m.waiting().length + m.joins().length}
+              {loading() ? "…" : names().length + m.waiting().length}
             </span>
           </h2>
           <a class="button" href="#pair">
@@ -81,12 +77,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
           </a>
         </div>
         <Show
-          when={
-            !m.sandboxesLoading() &&
-            !names().length &&
-            !m.waiting().length &&
-            !m.joins().length
-          }
+          when={!m.sandboxesLoading() && !names().length && !m.waiting().length}
         >
           <Empty
             icon="sandboxes"
@@ -139,33 +130,6 @@ export function Agents(props: { expanded?: string; group?: string }) {
               </div>
             );
           }}
-        </For>
-        <For each={m.joins()}>
-          {(key) => (
-            <div class="resource-row waiting-row">
-              <Icon name={owner.IDENTITY_TYPES.member.icon} />
-              <strong class="collection-name" title={key}>
-                {owner.deviceName(key)}
-              </strong>
-              <span class="collection-description">
-                Asked to join with your invite link
-              </span>
-              <a
-                class="button primary"
-                href="#pair"
-                onClick={() => m.setJoining(key)}
-              >
-                Accept
-              </a>
-              <button
-                type="button"
-                disabled={m.busy()}
-                onClick={() => void m.declineJoin(key)}
-              >
-                Decline
-              </button>
-            </div>
-          )}
         </For>
         <For each={names()}>
           {(name) => (
@@ -497,13 +461,6 @@ export function AddAgent() {
         else delete actions[action];
       return { ...current, actions };
     });
-  createEffect(
-    on(m.joining, (proposed) => {
-      if (!proposed) return;
-      setKind("member");
-      setKey(proposed);
-    }),
-  );
   const memberBunkers = () =>
     owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
   const submit = async (event: SubmitEvent) => {
@@ -582,7 +539,7 @@ export function AddAgent() {
         <Show when={kind() === "member" && m.options.invite}>
           {(link) => (
             <CopyField
-              label="Send them this invite link. Once they join, accept them from Identities."
+              label="Send them this invite link, then paste the key they send back."
               value={link()}
               copyLabel="Copy invite link"
             />

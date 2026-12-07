@@ -222,10 +222,6 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		_, err := s.enroll(r.Context(), input)
 		return s.viewAfter(r, err)
 	}))
-	if owner {
-		mux.Handle("GET /joins", s.requireUnlocked(jsonHandler(0, s.joins.list)))
-		mux.Handle("POST /joins/remove", s.requireUnlocked(jsonHandler(maxJoinBytes, s.joins.remove)))
-	}
 	mux.Handle("POST /labels/{identity}", authorizedLockedHandler(m, bodyCall(config.LabelsWrite, "identity"), held.setLabel))
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))

@@ -2,15 +2,7 @@ import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
-import {
-  inviteKey,
-  openJoin,
-  sealJoin,
-  sshPublicKey,
-  toBase64,
-  unb64u,
-  type MKBinding,
-} from "./contract";
+import { sshPublicKey, toBase64, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
@@ -150,22 +142,6 @@ export async function joinMonitor(scope: Scope, id: string, owner: string) {
   );
 }
 
-// A join request is sealed under the invite link's key, so it needs no attested channel.
-export async function requestJoin(
-  row: Container,
-  member: string,
-  invite: Uint8Array,
-) {
-  const response = await fetch(`https://${row.domain}/join`, {
-    method: "POST",
-    body: await sealJoin(invite, row.id, member),
-  });
-  if (!response.ok)
-    throw new Error(
-      (await response.text()) || "Your request to join was not delivered.",
-    );
-}
-
 export type OpenedMonitor = Awaited<ReturnType<typeof openMonitor>>;
 
 // Verifies the complete Monitor configuration, owner and image
@@ -259,22 +235,6 @@ export async function openMonitor({
     scope,
     registry: target.registry,
   };
-}
-
-// Keys sealed under the invite link's key, each once; every other request, and any drop names, is removed.
-export async function joinRequests(
-  opened: OpenedMonitor,
-  drop: (key: string) => boolean,
-) {
-  const { client, resource, row } = opened;
-  const key = inviteKey(unb64u(resource.owner_seed), row.id);
-  const kept = new Set<string>();
-  for (const sealed of (await client.call("GET", "/joins")) as string[]) {
-    const member = await openJoin(key, row.id, sealed).catch(() => undefined);
-    if (member && !drop(member) && !kept.has(member)) kept.add(member);
-    else await client.call("POST", "/joins/remove", sealed);
-  }
-  return [...kept];
 }
 
 // The Monitor's own view must name the host key its attestation verified.

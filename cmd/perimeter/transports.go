@@ -142,7 +142,6 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 				c.Conn.Close(websocket.StatusPolicyViolation, noisetransport.ErrMalformed.Error())
 			}
 		})
-		handler.HandleFunc("POST /join", s.joins.add)
 	}
 
 	server := &http.Server{Handler: allowOrigins(ownerOrigins, handler), ReadHeaderTimeout: readHeaderTimeout}
