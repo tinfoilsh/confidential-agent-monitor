@@ -4,7 +4,6 @@ import {
   createEffect,
   createSignal,
   createUniqueId,
-  on,
 } from "solid-js";
 import { Icon, Modal } from "../components";
 import * as keys from "./keys";
@@ -29,11 +28,9 @@ export function Header(props: { session: Session }) {
     createSignal<Awaited<ReturnType<Session["prepareLogout"]>>>();
   const [busy, setBusy] = createSignal(false);
   createEffect(
-    on(
-      [() => props.session.user()?.id, props.session.account],
-      () => setLeaving(undefined),
-      { defer: true },
-    ),
+    () => [props.session.user()?.id, props.session.account()],
+    () => setLeaving(undefined),
+    { defer: true },
   );
   const stay = () => {
     setLeaving(undefined);

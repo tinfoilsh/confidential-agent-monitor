@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import "./dashboard.css";
 import "./shell.css";
 import { applyTheme, savedTheme } from "./theme";

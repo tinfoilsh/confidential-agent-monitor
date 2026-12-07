@@ -1,13 +1,5 @@
 import type { PasskeyKeyManager } from "@tinfoilsh/passkey-kit";
-import {
-  For,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createSignal,
-  on,
-} from "solid-js";
+import { For, Match, Show, Switch, createEffect, createSignal } from "solid-js";
 import {
   AuthCard,
   AuthCardSkeleton,
@@ -194,18 +186,16 @@ function Start(props: {
     !!state()?.recovery.some((r) => r.type === "passkey");
   // Opening keys that a passkey protects is the go-ahead; the button remains for retries.
   createEffect(
-    on(
-      () =>
-        r.mode === "tmk" &&
-        !file() &&
-        !offer() &&
-        props.session.user()?.id === r.user &&
-        !!props.session.unlocked() &&
-        hasPasskey(),
-      (ready) => {
-        if (ready && !finished) void addTMK();
-      },
-    ),
+    () =>
+      r.mode === "tmk" &&
+      !file() &&
+      !offer() &&
+      props.session.user()?.id === r.user &&
+      !!props.session.unlocked() &&
+      hasPasskey(),
+    (ready) => {
+      if (ready && !finished) void addTMK();
+    },
   );
   return (
     <AuthScreen
@@ -331,7 +321,7 @@ function Start(props: {
               <button
                 class="primary"
                 disabled={busy()}
-                aria-busy={busy()}
+                aria-busy={busy() ? "true" : "false"}
                 onClick={() => void addTMK()}
               >
                 {busy() ? "Saving keys…" : "Create keys and continue"}

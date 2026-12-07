@@ -1,11 +1,5 @@
-import {
-  For,
-  Show,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  type JSX,
-} from "solid-js";
+import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   Copy,
@@ -367,14 +361,14 @@ function GroupMenu(props: { group: string }) {
 }
 function AgentMenu(props: { name: string }) {
   const m = useMonitor();
-  const type = owner.identityType(m.view()!, props.name),
-    kind = owner.IDENTITY_TYPES[type].label.toLowerCase();
+  const type = () => owner.identityType(m.view()!, props.name),
+    kind = () => owner.IDENTITY_TYPES[type()].label.toLowerCase();
   return (
     <RowMenu name={props.name}>
       <RenameItem
         name={props.name}
         description={
-          type !== "bunker"
+          type() !== "bunker"
             ? "Its key and access are kept."
             : "Other bunkers reach this one by its name, so its address changes too. Its access and rules are kept."
         }
@@ -389,10 +383,10 @@ function AgentMenu(props: { name: string }) {
             (await askConfirm({
               title: `Remove ${props.name}?`,
               description:
-                type !== "bunker"
-                  ? `This ${kind} can no longer reach your bunkers through the Perimeter.`
+                type() !== "bunker"
+                  ? `This ${kind()} can no longer reach your bunkers through the Perimeter.`
                   : "The Perimeter forgets this bunker, along with its access and rules.",
-              confirmLabel: `Remove ${kind}`,
+              confirmLabel: `Remove ${kind()}`,
               destructive: true,
             })) &&
             (await m.edit(owner.edits.removeAgent(m.view()!, props.name)))
@@ -400,7 +394,7 @@ function AgentMenu(props: { name: string }) {
             location.hash = "#agents";
         }}
       >
-        Remove {kind}
+        Remove {kind()}
       </button>
     </RowMenu>
   );
@@ -745,8 +739,10 @@ function Actions(props: {
         const controls = () => (
           <>
             <span
-              class="access-action-title"
-              classList={{ "access-group-title": !!node().children.length }}
+              class={[
+                "access-action-title",
+                { "access-group-title": !!node().children.length },
+              ]}
             >
               <Show when={node().children.length}>
                 <Icon name="arrow" />
@@ -891,9 +887,8 @@ export function AgentConnectionAccess(props: {
         {props.title ?? props.connection}
       </b>
       <span
-        class="access-caret"
+        class={["access-caret", { hidden: !expandable(), expanded: open() }]}
         aria-hidden="true"
-        classList={{ hidden: !expandable(), expanded: open() }}
       >
         <Icon name="arrow" />
       </span>
@@ -914,11 +909,10 @@ export function AgentConnectionAccess(props: {
     <div class="acct">
       <div class="row">
         <button
-          class="access-toggle"
-          classList={{ off: !entry().reaches }}
+          class={["access-toggle", { off: !entry().reaches }]}
           type="button"
           aria-label={`Actions for ${props.title ?? props.connection}`}
-          aria-expanded={open()}
+          aria-expanded={open() ? "true" : "false"}
           aria-controls={id}
           disabled={!expandable()}
           onClick={() => setExpanded(!expanded())}
@@ -965,10 +959,9 @@ export function AgentConnectionAccess(props: {
       </div>
       <div
         id={id}
-        class="access-disclosure"
-        classList={{ expanded: open() }}
+        class={["access-disclosure", { expanded: open() }]}
         inert={!open()}
-        aria-hidden={!open()}
+        aria-hidden={open() ? undefined : "true"}
       >
         <div>
           <Show when={open()}>
@@ -1202,15 +1195,24 @@ function IdentityPolicy(props: { name: string }) {
 }
 function AgentSettings(props: { name: string }) {
   const m = useMonitor();
-  if (owner.identityType(m.view()!, props.name) !== "bunker")
-    return (
-      <div class="agent-settings">
-        <section>
-          <SandboxAccess name={props.name} />
-          <IdentityPolicy name={props.name} />
-        </section>
-      </div>
-    );
+  return (
+    <Show
+      when={owner.identityType(m.view()!, props.name) === "bunker"}
+      fallback={
+        <div class="agent-settings">
+          <section>
+            <SandboxAccess name={props.name} />
+            <IdentityPolicy name={props.name} />
+          </section>
+        </div>
+      }
+    >
+      <BunkerSettings name={props.name} />
+    </Show>
+  );
+}
+function BunkerSettings(props: { name: string }) {
+  const m = useMonitor();
   const [copyFrom, setCopyFrom] = createSignal("");
   const identity = () => m.view()!.config.identities?.[props.name];
   const copySources = () =>

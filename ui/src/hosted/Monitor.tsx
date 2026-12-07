@@ -6,7 +6,6 @@ import {
   Switch,
   createEffect,
   createSignal,
-  on,
   onCleanup,
 } from "solid-js";
 import App from "../App";
@@ -75,7 +74,7 @@ function usableApiKeys(value: unknown): TinfoilApiKey[] {
 export default function Monitor(props: { session: Session }) {
   document.title = PRODUCT.title;
   const manager = keys.passkeys();
-  const id = decodeURIComponent(useParams().id ?? "");
+  const id = useParams().id ?? "";
   // An OAuth sign-in returns without the marker, then restores it in the URL.
   const [fromHome, setFromHome] = createSignal(openedFromHome());
   const restored = () => setFromHome(openedFromHome());
@@ -106,7 +105,8 @@ export default function Monitor(props: { session: Session }) {
   // Keys opened for one user and account never outlive a switch.
   let opening = true;
   createEffect(
-    on([() => props.session.user()?.id, props.session.account], () => {
+    () => [props.session.user()?.id, props.session.account()],
+    () => {
       cancel();
       opening = true;
       setError("");
@@ -115,29 +115,27 @@ export default function Monitor(props: { session: Session }) {
       setLinking(false);
       setDetail(undefined);
       if (session() && !session()!.scope.live()) setSession(undefined);
-    }),
+    },
   );
   const inventory = () => props.session.inventory();
   const listed = () =>
     inventory().value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
   createEffect(
-    on(
-      () => inventory().loading,
-      (loading) => {
-        if (loading || !inventory().value || listed() || !UUID.test(id)) return;
-        const scope = props.session.bind();
-        scope.api(`/api/containers/${id}`).then(
-          (value) => {
-            const found = value as Container;
-            if (scope.live())
-              setDetail(
-                found.id === id && found.repo === MONITOR_REPO ? found : null,
-              );
-          },
-          () => scope.live() && setDetail(null),
-        );
-      },
-    ),
+    () => inventory().loading,
+    (loading) => {
+      if (loading || !inventory().value || listed() || !UUID.test(id)) return;
+      const scope = props.session.bind();
+      scope.api(`/api/containers/${id}`).then(
+        (value) => {
+          const found = value as Container;
+          if (scope.live())
+            setDetail(
+              found.id === id && found.repo === MONITOR_REPO ? found : null,
+            );
+        },
+        () => scope.live() && setDetail(null),
+      );
+    },
   );
   const row = () => listed() ?? detail() ?? undefined;
   const missing = () =>
@@ -175,27 +173,26 @@ export default function Monitor(props: { session: Session }) {
     return "Connecting to bunker…";
   };
   createEffect(
-    on(
+    () =>
       [
-        props.session.unlocked,
-        () => row()?.status,
-        () => inventory().error,
-        invite,
-      ],
-      ([unlocked, status, readError, pending]) => {
-        if (
-          opening &&
-          unlocked &&
-          status === "running" &&
-          !readError &&
-          !pending &&
-          !session()
-        ) {
-          opening = false;
-          void open();
-        }
-      },
-    ),
+        props.session.unlocked(),
+        row()?.status,
+        inventory().error,
+        invite(),
+      ] as const,
+    ([unlocked, status, readError, pending]) => {
+      if (
+        opening &&
+        unlocked &&
+        status === "running" &&
+        !readError &&
+        !pending &&
+        !session()
+      ) {
+        opening = false;
+        void open();
+      }
+    },
   );
 
   const join = async () => {

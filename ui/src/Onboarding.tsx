@@ -1,14 +1,14 @@
 import {
   For,
   Match,
-  batch,
   Show,
   Switch,
-  createResource,
+  createDeferred,
   createSignal,
-  type JSX,
+  createStore,
+  refresh,
 } from "solid-js";
-import { createStore } from "solid-js/store";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import { AuthCard, AuthScreen, Field, Icon, Loading } from "./components";
 import { useMonitor } from "./monitor";
@@ -101,11 +101,10 @@ export function Onboarding(props: {
   );
   // Steps slide in from the side they are reached from.
   const [back, setBack] = createSignal(false);
-  const go = (next: ReturnType<typeof step>, backward = false) =>
-    batch(() => {
-      setBack(backward);
-      setStep(next);
-    });
+  const go = (next: ReturnType<typeof step>, backward = false) => {
+    setBack(backward);
+    setStep(next);
+  };
   const stepClass = () => `onboarding-step${back() ? " back" : ""}`;
   const [picked, setPicked] = createSignal<string[]>([]);
   const [keys, setKeys] = createStore<Record<string, string>>({});
@@ -122,14 +121,17 @@ export function Onboarding(props: {
         : [...list, preset],
     );
   const listKeys = m.options.tinfoilApiKeys;
-  const [apiKeys, { refetch }] = createResource(
-    () => listKeys && picked().includes("tinfoil"),
-    () => listKeys!(),
+  // Undefined while loading and null when the keys could not be loaded.
+  const apiKeys = createDeferred(
+    () =>
+      listKeys && picked().includes("tinfoil")
+        ? listKeys().catch(() => null)
+        : undefined,
+    { loadingValue: undefined },
   );
   // A single key needs no choosing.
-  const loaded = () => (apiKeys.error ? undefined : apiKeys());
   const tinfoilKey = () =>
-    keys.tinfoil || (loaded()?.length === 1 ? loaded()![0].key : "");
+    keys.tinfoil || (apiKeys()?.length === 1 ? apiKeys()![0].key : "");
   const keyOf = (s: Connection) =>
     s.preset === "tinfoil" ? tinfoilKey() : (keys[s.preset] ?? "");
   const credentialField = (preset: string) =>
@@ -174,7 +176,9 @@ export function Onboarding(props: {
                   <button
                     type="button"
                     class="connection-tile"
-                    aria-pressed={picked().includes(s.preset)}
+                    aria-pressed={
+                      picked().includes(s.preset) ? "true" : "false"
+                    }
                     onClick={() => toggle(s.preset)}
                   >
                     <ServiceMark preset={s.preset} />
@@ -240,7 +244,11 @@ export function Onboarding(props: {
                           secret: true,
                         }}
                         value={keys[s.preset] ?? ""}
-                        onInput={(value) => setKeys(s.preset, value)}
+                        onInput={(value) =>
+                          setKeys((keys) => {
+                            keys[s.preset] = value;
+                          })
+                        }
                       />
                     }
                   >
@@ -251,22 +259,22 @@ export function Onboarding(props: {
                     </Match>
                     <Match when={s.preset === "tinfoil" && listKeys}>
                       <Switch>
-                        <Match when={apiKeys.loading}>
+                        <Match when={apiKeys() === undefined}>
                           <Loading label="Loading your API keys…" />
                         </Match>
-                        <Match when={apiKeys.error}>
+                        <Match when={apiKeys() === null}>
                           <p role="alert">
                             Your API keys could not be loaded.{" "}
                             <button
                               type="button"
                               class="link"
-                              onClick={() => void refetch()}
+                              onClick={() => void refresh(apiKeys)}
                             >
                               Try again
                             </button>
                           </p>
                         </Match>
-                        <Match when={!loaded()?.length}>
+                        <Match when={!apiKeys()!.length}>
                           <p>
                             You have no Tinfoil API keys yet.{" "}
                             <a
@@ -280,20 +288,22 @@ export function Onboarding(props: {
                             <button
                               type="button"
                               class="link"
-                              onClick={() => void refetch()}
+                              onClick={() => void refresh(apiKeys)}
                             >
                               check again
                             </button>
                             .
                           </p>
                         </Match>
-                        <Match when={loaded()}>
+                        <Match when={apiKeys()}>
                           {(list) => (
                             <select
                               aria-label="Tinfoil API key"
                               value={tinfoilKey()}
                               onChange={(event) =>
-                                setKeys("tinfoil", event.currentTarget.value)
+                                setKeys((keys) => {
+                                  keys.tinfoil = event.currentTarget.value;
+                                })
                               }
                             >
                               <option value="" disabled>

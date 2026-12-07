@@ -1,4 +1,5 @@
-import { For, type JSX } from "solid-js";
+import { For } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Icon } from "../components";
 
 const PLACEHOLDER_PERIMETERS = 2;

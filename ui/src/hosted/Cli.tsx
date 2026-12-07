@@ -1,5 +1,5 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import { For, Match, Show, Switch, createSignal, onMount } from "solid-js";
+import { For, Match, Show, Switch, createSignal, onSettled } from "solid-js";
 import { AuthCard, AuthScreen, Icon, Loading } from "../components";
 import {
   b64u,
@@ -63,19 +63,18 @@ function stored(): KeySyncRequest | undefined {
 export default function Cli(props: { session: Session }) {
   document.title = `CLI key sync · ${PRODUCT.title}`;
   const manager = keys.passkeys();
-  const [error, setError] = createSignal(launchError);
+  let profile: KeySyncProfile | undefined,
+    problem = launchError;
+  try {
+    profile = keys.keySyncProfile();
+  } catch (cause) {
+    problem ||= cause instanceof Error ? cause.message : String(cause);
+  }
+  const [error, setError] = createSignal(problem);
   const [typed, setTyped] = createSignal("");
   const [confirmed, setConfirmed] = createSignal("");
   const [done, setDone] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  let profile: KeySyncProfile | undefined;
-  try {
-    profile = keys.keySyncProfile();
-  } catch (cause) {
-    setError(
-      launchError || (cause instanceof Error ? cause.message : String(cause)),
-    );
-  }
   const launch = stored();
   const live = () => !!launch && launch.expires > now();
   const sameUser = () => !!launch && launch.user === props.session.user()?.id;
@@ -183,9 +182,11 @@ export default function Cli(props: { session: Session }) {
       setBusy(false);
     }
   };
-  if (route() === "/cli/complete" && completion) void complete();
+  onSettled(() => {
+    if (route() === "/cli/complete" && completion) void complete();
+  });
   const Send = () => {
-    onMount(() => void finish());
+    onSettled(() => void finish());
     return null;
   };
 
@@ -264,7 +265,7 @@ export default function Cli(props: { session: Session }) {
                   {(_, i) => (
                     <span
                       aria-hidden="true"
-                      classList={{
+                      class={{
                         active:
                           i() ===
                           Math.min(

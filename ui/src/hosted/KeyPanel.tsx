@@ -4,11 +4,12 @@ import {
   Match,
   Show,
   Switch,
-  createResource,
+  createDeferred,
   createSignal,
   onCleanup,
-  type JSX,
+  onSettled,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   AuthCard,
   AuthCardSkeleton,
@@ -71,7 +72,7 @@ export function RecoveryDownload(props: {
         browser keeps a copy only until you sign out.
       </p>
       <button
-        classList={{ primary: !saved() }}
+        class={{ primary: !saved() }}
         onClick={() => {
           download(props.file.text, props.file.filename, "text/plain");
           setSaved(true);
@@ -154,7 +155,7 @@ function PasskeyChoice(props: {
       <button
         class="primary"
         disabled={props.action.busy()}
-        aria-busy={props.action.busy()}
+        aria-busy={props.action.busy() ? "true" : "false"}
         onClick={() => props.onPasskey()}
       >
         <Icon name="fingerprint" />
@@ -283,20 +284,22 @@ export function UnlockKeys(props: {
   // A recovery key saved in this browser opens without a prompt, so the
   // choices wait until it has been tried.
   const [checking, setChecking] = createSignal(true);
-  void action
-    .run(async (scope, signal) => {
-      const current = scope.keyState();
-      const unlocked =
-        current &&
-        (await keys.unlockSaved(
-          current,
-          scope.user,
-          await scope.fence,
-          signal,
-        ));
-      if (unlocked) await scope.setUnlocked(unlocked);
-    })
-    .finally(() => setChecking(false));
+  onSettled(() => {
+    void action
+      .run(async (scope, signal) => {
+        const current = scope.keyState();
+        const unlocked =
+          current &&
+          (await keys.unlockSaved(
+            current,
+            scope.user,
+            await scope.fence,
+            signal,
+          ));
+        if (unlocked) await scope.setUnlocked(unlocked);
+      })
+      .finally(() => setChecking(false));
+  });
   const error = () => (
     <Show when={action.error()}>
       <p role="alert">{action.error()}</p>
@@ -324,7 +327,7 @@ export function UnlockKeys(props: {
               <button
                 class="danger"
                 disabled={action.busy()}
-                aria-busy={action.busy()}
+                aria-busy={action.busy() ? "true" : "false"}
                 onClick={() => void startOver()}
               >
                 Yes, start over
@@ -373,7 +376,7 @@ export function UnlockKeys(props: {
                   <button
                     class="primary"
                     disabled={action.busy()}
-                    aria-busy={action.busy()}
+                    aria-busy={action.busy() ? "true" : "false"}
                     onClick={() => picker.click()}
                   >
                     {action.busy() ? "Unlocking…" : "Choose recovery key file"}
@@ -407,7 +410,7 @@ export function UnlockKeys(props: {
               <button
                 class="primary unlock"
                 disabled={action.busy()}
-                aria-busy={action.busy()}
+                aria-busy={action.busy() ? "true" : "false"}
                 onClick={() =>
                   void unlock(async (current, scope, signal) =>
                     keys.unlockPasskey(props.manager, current, scope.user, {
@@ -483,9 +486,9 @@ export function OfferRecovery(props: {
         <p role="alert">{action.error()}</p>
       </Show>
       <button
-        classList={{ primary: !file() }}
+        class={{ primary: !file() }}
         disabled={action.busy()}
-        aria-busy={action.busy()}
+        aria-busy={action.busy() ? "true" : "false"}
         onClick={() => void save()}
       >
         <Icon name="download" />
@@ -518,15 +521,24 @@ export function RecoveryMethods(props: {
   const action = useAction(props.session, props.manager);
   const state = () => props.session.keyState().value;
   const user = () => props.session.user()!.id;
-  const [saved] = createResource(state, (s) =>
-    keys.savedRecoveryFile(s, user()),
+  const saved = createDeferred<{ file?: keys.RecoveryFile; error?: unknown }>(
+    async () => {
+      const s = state();
+      if (!s) return {};
+      try {
+        return { file: await keys.savedRecoveryFile(s, user()) };
+      } catch (error) {
+        return { error };
+      }
+    },
+    { loadingValue: {} },
   );
   const replaces = () =>
-    !saved() && !!state()?.recovery.some((r) => r.type === "manual");
+    !saved().file && !!state()?.recovery.some((r) => r.type === "manual");
   // Saves this browser's recovery key, or makes one that replaces any other.
   const save = () =>
     action.run(async (scope, signal) => {
-      let file = saved.error ? undefined : saved();
+      let file = saved().file;
       if (!file) {
         const result = await keys.addRecovery({
           api: scope.api,
@@ -576,9 +588,9 @@ export function RecoveryMethods(props: {
           </div>
         )}
       </For>
-      <Show when={action.error() || saved.error}>
+      <Show when={action.error() || saved().error}>
         <p class="start-notice" role="alert">
-          {action.error() || message(saved.error)}
+          {action.error() || message(saved().error)}
         </p>
       </Show>
       <div class="monitor-actions">

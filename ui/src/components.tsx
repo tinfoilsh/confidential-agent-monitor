@@ -1,19 +1,18 @@
 import {
   For,
   Show,
+  createDeferred,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   createUniqueId,
-  on,
-  onMount,
+  omit,
   onCleanup,
-  splitProps,
+  onSettled,
   useContext,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { normalizeProps, useMachine } from "@zag-js/solid";
 import * as tagsInput from "@zag-js/tags-input";
 import piSpinner from "@phosphor-icons/core/regular/spinner.svg?raw";
@@ -36,8 +35,7 @@ export function PiSpinner() {
 export function Loading(props: { label: string; stacked?: boolean }) {
   return (
     <p
-      class="loading-status"
-      classList={{ "loading-stacked": props.stacked }}
+      class={["loading-status", { "loading-stacked": props.stacked }]}
       role="status"
     >
       <PiSpinner />
@@ -113,8 +111,7 @@ export function AuthCardSkeleton(props: { label: string }) {
 export function SkeletonRows(props: { label: string; cards?: boolean }) {
   return (
     <div
-      class="loading-skeletons"
-      classList={{ "loading-skeleton-cards": props.cards }}
+      class={["loading-skeletons", { "loading-skeleton-cards": props.cards }]}
       role="status"
       aria-label={props.label}
     >
@@ -194,7 +191,7 @@ export function DisclosureHeading(props: {
 }) {
   return (
     <>
-      <span class="heading-text" classList={{ "heading-small": props.small }}>
+      <span class={["heading-text", { "heading-small": props.small }]}>
         <span class="heading-row">
           <strong class="section-title">{props.title}</strong>
         </span>
@@ -215,9 +212,8 @@ export function createDialogMotion(
   open: Accessor<boolean>,
 ) {
   let motion: Animation | undefined;
-  createEffect(() => {
-    const dialog = element(),
-      opening = open();
+  createEffect(open, (opening) => {
+    const dialog = element();
     if (opening && dialog.open && !dialog.hasAttribute("data-closing")) return;
     if (!opening && !dialog.open) return;
     const style = dialog.open ? getComputedStyle(dialog) : undefined;
@@ -269,11 +265,11 @@ export function Modal(
     onClose?(): void;
   },
 ) {
-  const [own, rest] = splitProps(props, ["open", "onClose"]);
+  const rest = omit(props, "open", "onClose");
   let dialog!: HTMLDialogElement;
   createDialogMotion(
     () => dialog,
-    () => own.open,
+    () => props.open,
   );
   return (
     <dialog
@@ -281,7 +277,7 @@ export function Modal(
       ref={dialog}
       onCancel={(event) => {
         event.preventDefault();
-        own.onClose?.();
+        props.onClose?.();
       }}
       onClick={(event) => {
         const r = dialog.getBoundingClientRect();
@@ -292,7 +288,7 @@ export function Modal(
             event.clientY < r.top ||
             event.clientY > r.bottom)
         )
-          own.onClose?.();
+          props.onClose?.();
       }}
     />
   );
@@ -370,7 +366,7 @@ export function ConfirmDialog() {
                 Cancel
               </button>
               <button
-                classList={{
+                class={{
                   primary: !request().destructive,
                   danger: request().destructive,
                 }}
@@ -394,20 +390,18 @@ export function ResourceDisclosure(props: {
   summary: JSX.Element;
   children: (active: Accessor<boolean>) => JSX.Element;
 }) {
-  const [expanded, setExpanded] = createSignal(!!props.open);
-  const [visited, setVisited] = createSignal(!!props.open);
+  const [expanded, setExpanded] = createSignal(false);
+  const [visited, setVisited] = createSignal(false);
   let element!: HTMLDetailsElement, summary!: HTMLElement;
   let animation: Animation | undefined;
   createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (!open) return;
-        setExpanded(true);
-        setVisited(true);
-        element.open = true;
-      },
-    ),
+    () => props.open,
+    (open) => {
+      if (!open) return;
+      setExpanded(true);
+      setVisited(true);
+      element.open = true;
+    },
   );
   const toggle = (event: MouseEvent) => {
     if (
@@ -463,12 +457,12 @@ export function ResourceDisclosure(props: {
       <summary
         ref={summary}
         class={`resource-row ${props.summaryClass ?? "collection-row"}`}
-        aria-expanded={expanded()}
+        aria-expanded={expanded() ? "true" : "false"}
         onClick={toggle}
       >
         {props.summary}
       </summary>
-      <div inert={!expanded()} aria-hidden={!expanded()}>
+      <div inert={!expanded()} aria-hidden={expanded() ? undefined : "true"}>
         <Show when={visited()}>{props.children(expanded)}</Show>
       </div>
     </details>
@@ -527,7 +521,9 @@ export function Search(props: {
   autofocus?: boolean;
 }) {
   let input!: HTMLInputElement;
-  onMount(() => props.autofocus && input.focus({ preventScroll: true }));
+  onSettled(() => {
+    if (props.autofocus) input.focus({ preventScroll: true });
+  });
   return (
     <div class="search-field">
       <Icon name="search" />
@@ -581,7 +577,7 @@ export function Field(props: {
               id={id}
               aria-describedby={help() ? `${id}-help` : undefined}
               type="text"
-              classList={{ "secret-value": !!props.field.secret }}
+              class={{ "secret-value": !!props.field.secret }}
               data-concealed={props.field.secret && !shown()}
               data-1p-ignore={props.field.secret ? true : undefined}
               data-lpignore={props.field.secret ? "true" : undefined}
@@ -600,7 +596,7 @@ export function Field(props: {
                 type="button"
                 aria-controls={id}
                 aria-label={`${shown() ? "Hide" : "Show"} ${props.field.label}`}
-                aria-pressed={shown()}
+                aria-pressed={shown() ? "true" : "false"}
                 onClick={() => setShown(!shown())}
               >
                 {shown() ? "Hide" : "Show"}
@@ -666,7 +662,7 @@ function ListInput(props: {
   }));
   const api = createMemo(() => tagsInput.connect(service, normalizeProps));
   let input!: HTMLInputElement;
-  createEffect(() => input.setCustomValidity(error() ?? ""));
+  createEffect(error, (message) => input.setCustomValidity(message ?? ""));
   return (
     <div class="list-input" {...api().getRootProps()}>
       <div class="list-input-control" {...api().getControlProps()}>
@@ -727,7 +723,7 @@ export function Copy(props: {
   return (
     <button
       type="button"
-      classList={{ "icon-button": props.icon }}
+      class={{ "icon-button": props.icon }}
       aria-label={label()}
       title={props.icon ? label() : undefined}
       onClick={async () => {
@@ -928,18 +924,24 @@ export function RemoveRule(props: { agent: string; id: string }) {
 export function createRecord<
   S extends { api: owner.OwnerApi; id: string; segment?: string },
 >(source: Accessor<S | undefined>) {
-  const lifetime = new AbortController();
-  onCleanup(() => lifetime.abort());
-  const key = createMemo(source, undefined, {
+  const key = createMemo(source, {
     equals: (a, b) =>
       !!a &&
       !!b &&
       (Object.keys(b) as (keyof S)[]).every((field) => a[field] === b[field]),
   });
-  return createResource(key, (s) =>
-    s.segment
-      ? s.api.archived(s.segment, s.id, lifetime.signal)
-      : s.api.request(s.id, lifetime.signal),
+  // Deferred, so a refetch never holds the monitor's own updates.
+  return createDeferred<owner.RequestRecord | undefined>(
+    () => {
+      const s = key();
+      if (!s) return;
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      return s.segment
+        ? s.api.archived(s.segment, s.id, controller.signal)
+        : s.api.request(s.id, controller.signal);
+    },
+    { loadingValue: undefined },
   );
 }
 export function download(text: string, name: string, type: string) {

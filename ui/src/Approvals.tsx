@@ -1,14 +1,16 @@
 import {
+  Errored,
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createRoot,
   getOwner,
   onCleanup,
-  type JSX,
+  refresh,
+  runWithOwner,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Toaster, toast } from "solid-sonner";
 import * as owner from "./owner.js";
 import {
@@ -119,13 +121,13 @@ function RequestApproval(props: {
   onClose?: () => void;
 }) {
   const m = useMonitor();
-  const [full, { refetch }] = createRecord(() => ({
+  const full = createRecord(() => ({
     api: m.api()!,
     id: props.record.id,
     segment: props.record.segment,
   }));
-  const loaded = () => (full.error ? undefined : full());
-  return (
+  // Without the full record, the notice answers from the summary.
+  const notice = (loaded: () => owner.RequestRecord | undefined) => (
     <ApprovalNotice
       icon={props.icon}
       title={owner.requestTitle((props.reasons && loaded()) || props.record)}
@@ -147,10 +149,11 @@ function RequestApproval(props: {
         record={props.record}
         shown={loaded()}
         saveTitle={loaded() && owner.saveText(loaded()!)}
-        onFailed={() => void refetch()}
+        onFailed={() => void refresh(full)}
       />
     </ApprovalNotice>
   );
+  return <Errored fallback={notice(() => undefined)}>{notice(full)}</Errored>;
 }
 
 function ProposalApproval(props: {
@@ -245,31 +248,35 @@ export function ApprovalToasts(props: { hidden: boolean }) {
     const id = queue.shift()!;
     const content = wanted().get(id);
     if (content && !shown.has(id) && !closed.has(id))
-      createRoot((dispose) => {
-        shown.set(id, dispose);
-        toast.custom(content, {
-          id,
-          class: "approval-toast",
-          duration: Infinity,
-          onDismiss: () => {
-            closed.add(id);
-            release(id);
-          },
-        });
-      }, parent);
+      runWithOwner(parent, () =>
+        createRoot((dispose) => {
+          shown.set(id, dispose);
+          toast.custom(content, {
+            id,
+            class: "approval-toast",
+            duration: Infinity,
+            onDismiss: () => {
+              closed.add(id);
+              release(id);
+            },
+          });
+        }),
+      );
     queueMicrotask(next);
   };
-  createEffect(() => {
-    const current = wanted();
-    for (const id of [...shown.keys()]) if (!current.has(id)) remove(id);
-    for (const id of current.keys())
-      if (!shown.has(id) && !closed.has(id) && !queue.includes(id))
-        queue.push(id);
-    if (!props.hidden && queue.length && !draining) {
-      draining = true;
-      queueMicrotask(next);
-    }
-  });
+  createEffect(
+    () => [wanted(), props.hidden] as const,
+    ([current, hidden]) => {
+      for (const id of [...shown.keys()]) if (!current.has(id)) remove(id);
+      for (const id of current.keys())
+        if (!shown.has(id) && !closed.has(id) && !queue.includes(id))
+          queue.push(id);
+      if (!hidden && queue.length && !draining) {
+        draining = true;
+        queueMicrotask(next);
+      }
+    },
+  );
   onCleanup(() => {
     queue.length = 0;
     [...shown.keys()].forEach(remove);
@@ -383,14 +390,14 @@ export function ToolReview(props: { name: string; review: owner.Review }) {
   return (
     <div class="tool-review">
       <ul class="tool-list">
-        <Index each={props.review.changes}>
+        <For each={props.review.changes} keyed={false}>
           {(change) => (
             <ToolItem
               change={change()}
               showKind={props.review.previouslyApproved}
             />
           )}
-        </Index>
+        </For>
       </ul>
       <div class="tool-review-actions">
         <button

@@ -6,7 +6,6 @@ import {
   createEffect,
   createSignal,
   lazy,
-  on,
   onCleanup,
 } from "solid-js";
 import { AuthCard, AuthScreen, Icon, Loading } from "../components";
@@ -25,7 +24,7 @@ const SandboxTerminal = lazy(() => import("../SandboxTerminal"));
 export default function Bunker(props: { session: Session }) {
   document.title = PRODUCT.title;
   const manager = keys.passkeys();
-  const id = decodeURIComponent(useParams().id ?? "");
+  const id = useParams().id ?? "";
   const [error, setError] = createSignal("");
   const [ready, setReady] = createSignal(false);
   // The first shell uses the page's verification; a reconnect verifies again.
@@ -36,13 +35,14 @@ export default function Bunker(props: { session: Session }) {
   // An open bunker never outlives a switch of user or account.
   let opening = true;
   createEffect(
-    on([() => props.session.user()?.id, props.session.account], () => {
+    () => [props.session.user()?.id, props.session.account()],
+    () => {
       cancel();
       opening = true;
       verified = undefined;
       setError("");
       setReady(false);
-    }),
+    },
   );
   const inventory = () => props.session.inventory();
   const row = () => inventory().value?.find((r) => r.id === id && isSandbox(r));
@@ -60,15 +60,13 @@ export default function Bunker(props: { session: Session }) {
     return `Connecting to ${name()}…`;
   };
   createEffect(
-    on(
-      [props.session.unlocked, () => row()?.status, () => inventory().error],
-      ([unlocked, status, readError]) => {
-        if (opening && unlocked && status === "running" && !readError) {
-          opening = false;
-          void open();
-        }
-      },
-    ),
+    () => [props.session.unlocked(), row()?.status, inventory().error] as const,
+    ([unlocked, status, readError]) => {
+      if (opening && unlocked && status === "running" && !readError) {
+        opening = false;
+        void open();
+      }
+    },
   );
 
   const open = async () => {

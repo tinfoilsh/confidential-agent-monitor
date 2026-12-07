@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import App from "../../src/App";
 import * as owner from "../../src/owner";
 import "../../src/dashboard.css";

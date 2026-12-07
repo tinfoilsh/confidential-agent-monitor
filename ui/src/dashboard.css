@@ -3548,7 +3548,7 @@ td {
 }
 
 /* Mask credentials without presenting a login field to password managers. */
-.secret-value[data-concealed="true"] {
+.secret-value[data-concealed] {
   -webkit-text-security: disc;
 }
 

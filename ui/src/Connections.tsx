@@ -2,14 +2,15 @@ import {
   For,
   Show,
   children,
+  createDeferred,
   createMemo,
-  createResource,
   createSignal,
+  createStore,
   createUniqueId,
-  onCleanup,
-  type JSX,
+  flush,
+  onSettled,
 } from "solid-js";
-import { createStore } from "solid-js/store";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   askConfirm,
@@ -185,7 +186,9 @@ export function Connections(props: {
 function MyConnections(props: { expanded?: string }) {
   const m = useMonitor(),
     [query, setQuery] = m.search("connections");
-  if (props.expanded) setQuery("");
+  onSettled(() => {
+    if (props.expanded) setQuery("");
+  });
   const searchable = createMemo(() =>
     owner
       .serviceNames(m.view()!)
@@ -521,7 +524,7 @@ function CatalogSources(props: {
             ]);
             if (!added) return;
             setAdding(false);
-            setDraft({ url: "", pin: "" });
+            setDraft(() => ({ url: "", pin: "" }));
           }}
         >
           <label>
@@ -535,7 +538,7 @@ function CatalogSources(props: {
                 const pinIn = (url: string) => PIN_IN_URL.exec(url)?.[1];
                 const url = e.currentTarget.value;
                 const typed = draft.pin === pinIn(draft.url) ? "" : draft.pin;
-                setDraft({ url, pin: pinIn(url) ?? typed });
+                setDraft(() => ({ url, pin: pinIn(url) ?? typed }));
               }}
             />
           </label>
@@ -547,7 +550,11 @@ function CatalogSources(props: {
               pattern="[0-9a-f]{64}"
               title="64 lowercase hexadecimal characters"
               value={draft.pin}
-              onInput={(e) => setDraft("pin", e.currentTarget.value)}
+              onInput={(e) =>
+                setDraft((draft) => {
+                  draft.pin = e.currentTarget.value;
+                })
+              }
             />
           </label>
           <div class="form-actions">
@@ -680,13 +687,15 @@ function Catalog() {
   const [sources, setSources] = createSignal(false);
   const catalogs = () => m.view()!.config.catalogs ?? {};
   // The view shows an edit before the Perimeter saves it; the revision moves once it has.
-  const [checked] = createResource(
-    () => m.view()!.revision,
-    () =>
-      m
+  const checked = createDeferred(
+    () => {
+      void m.view()!.revision;
+      return m
         .api()!
         .catalogUpdates()
-        .catch((): Record<string, owner.CatalogUpdate> => ({})),
+        .catch((): Record<string, owner.CatalogUpdate> => ({}));
+    },
+    { loadingValue: {} },
   );
   // A check from before the last change can name a version that is listed by now.
   const updates = createMemo(() =>
@@ -732,7 +741,7 @@ function Catalog() {
           class="icon-button"
           aria-label="Catalog sources"
           title="Catalog sources"
-          aria-expanded={sources()}
+          aria-expanded={sources() ? "true" : "false"}
           onClick={() => setSources(!sources())}
         >
           <Icon name="setting" />
@@ -985,7 +994,11 @@ export function AddConnection(props: { preset: string }) {
                             : field
                         }
                         value={values[field.key]}
-                        onInput={(value) => setValues(field.key, value)}
+                        onInput={(value) =>
+                          setValues((values) => {
+                            values[field.key] = value;
+                          })
+                        }
                         help={
                           field.secret && !field.optional
                             ? "Leave blank to configure later."
@@ -998,9 +1011,12 @@ export function AddConnection(props: { preset: string }) {
                         type="button"
                         class="link"
                         aria-controls={id}
-                        aria-expanded={!!tokens[field.key]}
+                        aria-expanded={tokens[field.key] ? "true" : "false"}
                         onClick={() => {
-                          setTokens(field.key, !tokens[field.key]);
+                          setTokens((tokens) => {
+                            tokens[field.key] = !tokens[field.key];
+                          });
+                          flush();
                           if (tokens[field.key])
                             document
                               .getElementById(id)
@@ -1050,10 +1066,7 @@ export function AddConnection(props: { preset: string }) {
           </label>
         </Show>
         <div class="form-actions">
-          <button
-            classList={{ primary: !signIns().length }}
-            disabled={m.busy()}
-          >
+          <button class={{ primary: !signIns().length }} disabled={m.busy()}>
             {signIns().length ? "Add without signing in" : "Add connection"}
           </button>
           <For each={signIns()}>
@@ -1135,7 +1148,10 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
       )
         return;
       for (const [key, text] of Object.entries(entered))
-        if (drafts[key] === text) setDrafts(key, undefined);
+        if (drafts[key] === text)
+          setDrafts((drafts) => {
+            delete drafts[key];
+          });
     } catch (cause) {
       m.report(cause);
     }
@@ -1181,7 +1197,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                   <Field
                     field={field}
                     value={values[field.key]}
-                    onInput={(value) => setValues(field.key, value)}
+                    onInput={(value) =>
+                      setValues((values) => {
+                        values[field.key] = value;
+                      })
+                    }
                   />
                 )}
               </For>
@@ -1235,7 +1255,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                                     : owner.fieldText(c, c.default) || c.hint,
                               }}
                               value={clients[c.key] ?? ""}
-                              onInput={(text) => setClients(c.key, text)}
+                              onInput={(text) =>
+                                setClients((clients) => {
+                                  clients[c.key] = text;
+                                })
+                              }
                             />
                           )}
                         </For>
@@ -1252,7 +1276,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                               {signIn()}
                               <button
                                 type="button"
-                                onClick={() => setDrafts(key, "")}
+                                onClick={() =>
+                                  setDrafts((drafts) => {
+                                    drafts[key] = "";
+                                  })
+                                }
                               >
                                 {field().ready ? "Replace" : "Enter credential"}
                               </button>
@@ -1271,7 +1299,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                                   : field().hint,
                               }}
                               value={drafts[key] ?? ""}
-                              onInput={(text) => setDrafts(key, text)}
+                              onInput={(text) =>
+                                setDrafts((drafts) => {
+                                  drafts[key] = text;
+                                })
+                              }
                             />
                           }
                         >
@@ -1280,7 +1312,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                               <Field
                                 field={c}
                                 value={drafts[c.key] ?? ""}
-                                onInput={(text) => setDrafts(c.key, text)}
+                                onInput={(text) =>
+                                  setDrafts((drafts) => {
+                                    drafts[c.key] = text;
+                                  })
+                                }
                               />
                             )}
                           </For>
@@ -1329,25 +1365,27 @@ function TinfoilKeySelect(props: {
 }) {
   const m = useMonitor();
   const id = createUniqueId();
-  const [keys] = createResource(() => m.options.tinfoilApiKeys!());
+  // Undefined while loading and null when the keys could not be loaded.
+  const keys = createMemo(() => m.options.tinfoilApiKeys!().catch(() => null), {
+    loadingValue: undefined,
+  });
   const current = () => owner.tinfoilKeyOf(m.view()!, props.name);
-  const listed = () => (keys.error ? undefined : keys());
   const known = () =>
-    !!listed()?.some((k) => owner.keyFingerprint(k.key) === current());
+    !!keys()?.some((k) => owner.keyFingerprint(k.key) === current());
   return (
     <Show
-      when={!keys.error && (keys.loading || !!listed()?.length)}
+      when={keys() === undefined || !!keys()?.length}
       fallback={props.fallback()}
     >
       <div class="field">
         <label for={id}>{props.field.label}</label>
         <select
           id={id}
-          disabled={!listed() || m.busy()}
+          disabled={!keys() || m.busy()}
           onChange={(event) => {
             // The form saves on change too; this choice saves itself.
             event.stopPropagation();
-            const chosen = listed()?.find(
+            const chosen = keys()?.find(
               (k) => owner.keyFingerprint(k.key) === event.currentTarget.value,
             );
             if (!chosen) return;
@@ -1363,14 +1401,14 @@ function TinfoilKeySelect(props: {
               after the list loads still show the chosen key. */}
           <Show when={!known()}>
             <option value="" disabled selected>
-              {keys.loading
+              {keys() === undefined
                 ? "Loading keys…"
                 : props.field.stored
                   ? "Current key"
                   : "Choose an API key"}
             </option>
           </Show>
-          <For each={listed()}>
+          <For each={keys()}>
             {(k) => (
               <option
                 value={owner.keyFingerprint(k.key)}

@@ -1,6 +1,6 @@
-import { Route, Router } from "@solidjs/router";
-import { lazy, type JSX } from "solid-js";
-import { render } from "solid-js/web";
+import { createRouter } from "@solidjs/router";
+import { lazy } from "solid-js";
+import { render, type JSX } from "@solidjs/web";
 import { TARGETS, profileError } from "./keys";
 import type { Session } from "./session";
 
@@ -57,17 +57,16 @@ async function start() {
     return () => <Page session={session} />;
   };
   // Only links marked `link` navigate in place; a Monitor's fragment links stay native.
-  render(
-    () => (
-      <Router explicitLinks>
-        <Route path="/perimeter/:id" component={view("monitor")} />
-        <Route path="/bunker/:id" component={view("bunker")} />
-        <Route path="/cli/*" component={view("cli")} />
-        <Route path="*" component={view("console")} />
-      </Router>
-    ),
-    root,
-  );
+  const Router = createRouter({
+    explicitLinks: true,
+    routes: [
+      { path: "/perimeter/:id", component: view("monitor") },
+      { path: "/bunker/:id", component: view("bunker") },
+      { path: "/cli/*", component: view("cli") },
+      { path: "*", component: view("console") },
+    ],
+  });
+  render(() => <Router />, root);
 }
 
 void start().catch((cause) =>

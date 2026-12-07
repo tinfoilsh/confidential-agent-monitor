@@ -1,7 +1,7 @@
 import type { Clerk } from "@clerk/clerk-js/no-rhc";
 import { encodeWrappedKeyRecord, wrapKey } from "@tinfoilsh/passkey-kit";
 import { Show, createSignal } from "solid-js";
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import { AuthScreen } from "../../src/components";
 import { KeyGate } from "../../src/hosted/KeyPanel";
 import Console from "../../src/hosted/Console";

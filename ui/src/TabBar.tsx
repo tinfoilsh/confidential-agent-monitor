@@ -3,12 +3,10 @@ import {
   Show,
   createEffect,
   createSignal,
-  on,
-  onMount,
   onCleanup,
-  type JSX,
+  onSettled,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { dynamic, type JSX } from "@solidjs/web";
 import "./TabBar.css";
 
 export type TabOption<T extends string> = {
@@ -36,8 +34,7 @@ export function TabBar<T extends string>(props: {
   let track!: HTMLElement;
   let resized: ResizeObserver | undefined;
   const shown = () => props.value ?? props.inherited;
-  const place = () => {
-    const value = shown();
+  const place = (value = shown()) => {
     const tab = value == null ? undefined : tabs.get(value);
     setPill(
       tab?.offsetWidth
@@ -58,10 +55,13 @@ export function TabBar<T extends string>(props: {
       }
     }
   };
-  createEffect(on([shown, () => props.options], place));
-  onMount(() => {
+  createEffect(
+    () => [shown(), props.options] as const,
+    ([value]) => place(value),
+  );
+  onSettled(() => {
     let mounted = true;
-    resized = new ResizeObserver(place);
+    resized = new ResizeObserver(() => place());
     resized.observe(track);
     for (const tab of tabs.values()) resized.observe(tab);
     place();
@@ -70,19 +70,24 @@ export function TabBar<T extends string>(props: {
     });
     // The pill appears in place, then slides between options.
     const frame = requestAnimationFrame(() => setReady(true));
-    onCleanup(() => {
+    return () => {
       mounted = false;
       resized?.disconnect();
       cancelAnimationFrame(frame);
-    });
+    };
   });
-  const register = (value: T, element: HTMLElement) => {
-    tabs.set(value, element);
-    resized?.observe(element);
+  // Runs in the tab's row, which owns the cleanup; the ref only records the element.
+  const register = (value: T) => {
+    let element: HTMLElement | undefined;
     onCleanup(() => {
+      if (!element) return;
       resized?.unobserve(element);
       if (tabs.get(value) === element) tabs.delete(value);
     });
+    return (el: HTMLElement) => {
+      tabs.set(value, (element = el));
+      resized?.observe(el);
+    };
   };
   const keyboard = (event: KeyboardEvent, value: T) => {
     const options = props.options;
@@ -111,16 +116,19 @@ export function TabBar<T extends string>(props: {
     if (!option.href) props.onChange?.(option.value);
   };
   const links = () => props.options.some((option) => option.href);
+  const Track = dynamic(() => (links() ? "nav" : "span"));
   return (
-    <Dynamic
-      component={links() ? "nav" : "span"}
+    <Track
       ref={track}
-      class={`tab-bar ${props.class ?? ""}`}
-      classList={{
-        ready: ready(),
-        compact: props.compact,
-        inherited: props.value == null && props.inherited != null,
-      }}
+      class={[
+        "tab-bar",
+        props.class,
+        {
+          ready: ready(),
+          compact: props.compact,
+          inherited: props.value == null && props.inherited != null,
+        },
+      ]}
       role={links() ? undefined : "group"}
       aria-label={props.label}
     >
@@ -140,9 +148,9 @@ export function TabBar<T extends string>(props: {
         {(option) =>
           option.href ? (
             <a
-              ref={(el) => register(option.value, el)}
+              ref={register(option.value)}
               href={option.href}
-              classList={{ shown: shown() === option.value }}
+              class={{ shown: shown() === option.value }}
               aria-current={props.value === option.value ? "page" : undefined}
               aria-label={option.ariaLabel}
               title={option.title}
@@ -152,10 +160,10 @@ export function TabBar<T extends string>(props: {
             </a>
           ) : (
             <button
-              ref={(el) => register(option.value, el)}
+              ref={register(option.value)}
               type="button"
-              classList={{ shown: shown() === option.value }}
-              aria-pressed={props.value === option.value}
+              class={{ shown: shown() === option.value }}
+              aria-pressed={props.value === option.value ? "true" : "false"}
               aria-label={option.ariaLabel}
               title={option.title}
               onKeyDown={(event) => keyboard(event, option.value)}
@@ -170,6 +178,6 @@ export function TabBar<T extends string>(props: {
           )
         }
       </For>
-    </Dynamic>
+    </Track>
   );
 }

@@ -1,4 +1,13 @@
-import { For, Show, createMemo, onCleanup, onMount, type JSX } from "solid-js";
+import {
+  Errored,
+  For,
+  Show,
+  createMemo,
+  isPending,
+  onSettled,
+  refresh,
+} from "solid-js";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   ConnectorIcon,
@@ -74,8 +83,15 @@ function ReviewLink(props: {
 function Requests(props: { expanded?: string }) {
   const m = useMonitor();
   const page = () => m.activity.page,
-    setPage = (value: number) => m.setActivity("page", value),
-    anchor = () => m.activity.anchor;
+    setPage = (value: number) =>
+      m.setActivity((state) => {
+        state.page = value;
+      }),
+    anchor = () => m.activity.anchor,
+    setAnchor = (value: number) =>
+      m.setActivity((state) => {
+        state.anchor = value;
+      });
   const filtered = createMemo(() =>
     owner.ordered([...m.recordsById().values()], m.dismissed()),
   );
@@ -109,23 +125,20 @@ function Requests(props: { expanded?: string }) {
   );
   const newer = () => filtered().length - held().length;
   const latest = () => {
-    m.setActivity({ page: 0, anchor: 0 });
+    m.setActivity(() => ({ page: 0, anchor: 0 }));
     document.getElementById("workspace")!.scrollTop = 0;
   };
   const hold = () =>
     anchor() ||
-    m.setActivity(
-      "anchor",
-      Date.parse(m.requests()[0]?.time ?? "") || Date.now(),
-    );
-  onMount(() => {
+    setAnchor(Date.parse(m.requests()[0]?.time ?? "") || Date.now());
+  onSettled(() => {
     const workspace = document.getElementById("workspace")!;
     const scrolled = () => {
       if (workspace.scrollTop > HOLD_SCROLL_PX) hold();
-      else if (!workspace.scrollTop && !current()) m.setActivity("anchor", 0);
+      else if (!workspace.scrollTop && !current()) setAnchor(0);
     };
     workspace.addEventListener("scroll", scrolled, { passive: true });
-    onCleanup(() => workspace.removeEventListener("scroll", scrolled));
+    return () => workspace.removeEventListener("scroll", scrolled);
   });
   const next = async () => {
     hold();
@@ -276,7 +289,7 @@ function RequestRow(props: { id: string; stack: string[]; open?: boolean }) {
               </ReviewLink>
             </Show>
           </span>
-          <time dateTime={timestamp()} title={requestDate.format(time())}>
+          <time datetime={timestamp()} title={requestDate.format(time())}>
             <span class="sr-only">Requested at: </span>
             {requestTime.format(time())}
           </time>
@@ -320,9 +333,8 @@ export function RequestDetail(props: {
     (previous: ReturnType<typeof source> | undefined) =>
       props.active === false || listed()?.savingDecision ? previous : source(),
   );
-  const [full, { refetch }] = createRecord(selected);
+  const full = createRecord(selected);
   const record = createMemo(() => {
-    if (full.error) return;
     const current = full() ?? listed();
     return (
       current && {
@@ -337,185 +349,191 @@ export function RequestDetail(props: {
   return (
     <div
       id={props.inline ? undefined : "pane"}
-      classList={{ "request-inline": props.inline }}
+      class={{ "request-inline": props.inline }}
     >
       <Show when={!props.inline}>
         <a href="#activity">Back to activity</a>
       </Show>
-      <Show when={full.error}>
-        <p role="alert">{String(full.error)}</p>
-        <button onClick={() => void refetch()}>Retry</button>
-      </Show>
-      <Show
-        when={!full.error && record()}
-        fallback={!full.error && <p>Loading request…</p>}
+      <Errored
+        fallback={(error, retry) => (
+          <>
+            <p role="alert">{String(error())}</p>
+            <button onClick={retry}>Retry</button>
+          </>
+        )}
       >
-        {(r) => {
-          const state = createMemo(() => owner.stateAt(r(), m.now()));
-          const reasons = createMemo(() => owner.reasons(r()));
-          const outcome = createMemo(() =>
-            owner.outcomeText({ ...r(), state: state() }),
-          );
-          const invalid = () => r().refusal?.cause === "invalid";
-          const builtin = () => owner.isBuiltin(r().facts.connection);
-          return (
-            <section class="request-detail">
-              <Show when={!props.inline}>
-                <header class="request-detail-heading">
-                  <h2>{owner.requestTitle(r())}</h2>
-                  <Badge state={state()} record={r()} />
-                </header>
-              </Show>
-              <dl class="request-context">
-                <div>
-                  <dt>Bunker</dt>
-                  <dd>
-                    <Show
-                      when={!owner.isOwnerCall(r())}
-                      fallback={owner.requester(r())}
-                    >
-                      <a
-                        class="request-context-link"
-                        href={href("agents", r().facts.principal.name)}
+        <Show when={record()} fallback={<p>Loading request…</p>}>
+          {(r) => {
+            const state = createMemo(() => owner.stateAt(r(), m.now()));
+            const reasons = createMemo(() => owner.reasons(r()));
+            const outcome = createMemo(() =>
+              owner.outcomeText({ ...r(), state: state() }),
+            );
+            const invalid = () => r().refusal?.cause === "invalid";
+            const builtin = () => owner.isBuiltin(r().facts.connection);
+            return (
+              <section class="request-detail">
+                <Show when={!props.inline}>
+                  <header class="request-detail-heading">
+                    <h2>{owner.requestTitle(r())}</h2>
+                    <Badge state={state()} record={r()} />
+                  </header>
+                </Show>
+                <dl class="request-context">
+                  <div>
+                    <dt>Bunker</dt>
+                    <dd>
+                      <Show
+                        when={!owner.isOwnerCall(r())}
+                        fallback={owner.requester(r())}
                       >
-                        {r().facts.principal.name}
-                        <Icon name="arrow" />
-                      </a>
-                    </Show>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Connection</dt>
-                  <dd>
-                    <Show
-                      when={
-                        !builtin() &&
-                        m.view()!.config.connections?.[r().facts.connection]
-                      }
-                      fallback={r().facts.connection || "Policy"}
-                    >
-                      {(connection) => (
                         <a
                           class="request-context-link"
-                          href={href("connection", r().facts.connection)}
+                          href={href("agents", r().facts.principal.name)}
                         >
-                          <ConnectorIcon preset={connection().preset} />
-                          {r().facts.connection}
+                          {r().facts.principal.name}
                           <Icon name="arrow" />
                         </a>
-                      )}
-                    </Show>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Requested</dt>
-                  <dd>
-                    <time dateTime={r().time}>
-                      {requestDate.format(new Date(r().time))}
-                    </time>
-                    <Show when={state() === "pending"}>
-                      <span class="muted">
-                        {" "}
-                        · {owner.timeLeft(r(), m.now())} left to respond
-                      </span>
-                    </Show>
-                  </dd>
-                </div>
-                <div class="request-context-wide">
-                  <dt>Review</dt>
-                  <dd>
-                    <For each={r().reviews}>
-                      {(answer) => (
-                        <p>
-                          {owner.isOwner(answer.by) ? "You" : answer.by}
-                          {answer.decision === "once"
-                            ? " approved it once"
-                            : answer.decision === "deny"
-                              ? owner.isProposal(r())
-                                ? " rejected it"
-                                : " denied it"
-                              : " approved it and saved a rule"}
-                          <Show when={answer.reason}>: {answer.reason}</Show>
-                        </p>
-                      )}
-                    </For>
-                    <Show when={outcome()}>
-                      <p>
-                        {outcome()}
-                        <Show when={state() === "pending"}>
-                          {" "}
-                          <ReviewLink record={r()}>Answer it</ReviewLink>
-                        </Show>
-                      </p>
-                    </Show>
-                  </dd>
-                </div>
-                <Show when={reasons().length}>
-                  <div class="request-context-wide">
-                    <dt>Reason</dt>
-                    <dd>
-                      <For each={reasons()}>{(reason) => <p>{reason}</p>}</For>
+                      </Show>
                     </dd>
                   </div>
+                  <div>
+                    <dt>Connection</dt>
+                    <dd>
+                      <Show
+                        when={
+                          !builtin() &&
+                          m.view()!.config.connections?.[r().facts.connection]
+                        }
+                        fallback={r().facts.connection || "Policy"}
+                      >
+                        {(connection) => (
+                          <a
+                            class="request-context-link"
+                            href={href("connection", r().facts.connection)}
+                          >
+                            <ConnectorIcon preset={connection().preset} />
+                            {r().facts.connection}
+                            <Icon name="arrow" />
+                          </a>
+                        )}
+                      </Show>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Requested</dt>
+                    <dd>
+                      <time datetime={r().time}>
+                        {requestDate.format(new Date(r().time))}
+                      </time>
+                      <Show when={state() === "pending"}>
+                        <span class="muted">
+                          {" "}
+                          · {owner.timeLeft(r(), m.now())} left to respond
+                        </span>
+                      </Show>
+                    </dd>
+                  </div>
+                  <div class="request-context-wide">
+                    <dt>Review</dt>
+                    <dd>
+                      <For each={r().reviews}>
+                        {(answer) => (
+                          <p>
+                            {owner.isOwner(answer.by) ? "You" : answer.by}
+                            {answer.decision === "once"
+                              ? " approved it once"
+                              : answer.decision === "deny"
+                                ? owner.isProposal(r())
+                                  ? " rejected it"
+                                  : " denied it"
+                                : " approved it and saved a rule"}
+                            <Show when={answer.reason}>: {answer.reason}</Show>
+                          </p>
+                        )}
+                      </For>
+                      <Show when={outcome()}>
+                        <p>
+                          {outcome()}
+                          <Show when={state() === "pending"}>
+                            {" "}
+                            <ReviewLink record={r()}>Answer it</ReviewLink>
+                          </Show>
+                        </p>
+                      </Show>
+                    </dd>
+                  </div>
+                  <Show when={reasons().length}>
+                    <div class="request-context-wide">
+                      <dt>Reason</dt>
+                      <dd>
+                        <For each={reasons()}>
+                          {(reason) => <p>{reason}</p>}
+                        </For>
+                      </dd>
+                    </div>
+                  </Show>
+                </dl>
+                <Show when={(selected() && !full()) || isPending(full)}>
+                  <p class="muted">Loading request details…</p>
                 </Show>
-              </dl>
-              <Show when={full.loading}>
-                <p class="muted">Loading request details…</p>
-              </Show>
-              <Show when={owner.isProposal(r())}>
-                <ProposalChanges record={r()} />
-              </Show>
-              <Show
-                when={
-                  (state() === "refused" ||
-                    state() === "denied" ||
-                    state() === "revoked") &&
-                  r().refusal?.cause !== "precondition" &&
-                  m.view()!.config.connections?.[r().facts.connection] &&
-                  (invalid() ||
-                    ((builtin() ||
-                      owner.identityType(
-                        m.view()!,
-                        r().facts.principal.name,
-                      ) === "bunker") &&
-                      m.view()!.config.identities?.[r().facts.principal.name]))
-                }
-              >
-                <div class="request-access">
-                  <p class="muted">
-                    {invalid()
-                      ? "Fix the request or client configuration using the error above, then retry."
-                      : `Update this ${owner.IDENTITY_TYPES[owner.identityType(m.view()!, r().facts.principal.name)].label.toLowerCase()}’s access, then retry the request from it.`}
-                  </p>
-                  <a
-                    class="button"
-                    href={
-                      builtin()
-                        ? href("agents", r().facts.principal.name)
-                        : href("connection", r().facts.connection)
-                    }
-                  >
-                    {invalid() ? "View connection setup" : "Change access"}
-                    <Icon name="arrow" />
-                  </a>
-                </div>
-              </Show>
-              <Show when={state() === "expired"}>
-                <ApprovalActions
-                  record={r()}
-                  shown={full()}
-                  saveTitle={owner.saveText(r())}
-                  onFailed={() => void refetch()}
-                  onDismiss={() => {
-                    m.dismiss(r().id);
-                    location.hash = "#activity";
-                  }}
-                />
-              </Show>
-            </section>
-          );
-        }}
-      </Show>
+                <Show when={owner.isProposal(r())}>
+                  <ProposalChanges record={r()} />
+                </Show>
+                <Show
+                  when={
+                    (state() === "refused" ||
+                      state() === "denied" ||
+                      state() === "revoked") &&
+                    r().refusal?.cause !== "precondition" &&
+                    m.view()!.config.connections?.[r().facts.connection] &&
+                    (invalid() ||
+                      ((builtin() ||
+                        owner.identityType(
+                          m.view()!,
+                          r().facts.principal.name,
+                        ) === "bunker") &&
+                        m.view()!.config.identities?.[
+                          r().facts.principal.name
+                        ]))
+                  }
+                >
+                  <div class="request-access">
+                    <p class="muted">
+                      {invalid()
+                        ? "Fix the request or client configuration using the error above, then retry."
+                        : `Update this ${owner.IDENTITY_TYPES[owner.identityType(m.view()!, r().facts.principal.name)].label.toLowerCase()}’s access, then retry the request from it.`}
+                    </p>
+                    <a
+                      class="button"
+                      href={
+                        builtin()
+                          ? href("agents", r().facts.principal.name)
+                          : href("connection", r().facts.connection)
+                      }
+                    >
+                      {invalid() ? "View connection setup" : "Change access"}
+                      <Icon name="arrow" />
+                    </a>
+                  </div>
+                </Show>
+                <Show when={state() === "expired"}>
+                  <ApprovalActions
+                    record={r()}
+                    shown={full()}
+                    saveTitle={owner.saveText(r())}
+                    onFailed={() => void refresh(full)}
+                    onDismiss={() => {
+                      m.dismiss(r().id);
+                      location.hash = "#activity";
+                    }}
+                  />
+                </Show>
+              </section>
+            );
+          }}
+        </Show>
+      </Errored>
     </div>
   );
 }
