@@ -3,29 +3,21 @@ import {
   For,
   Match,
   Show,
-  Switch,
   createEffect,
   createSignal,
   onCleanup,
 } from "solid-js";
 import App from "../App";
-import {
-  AuthCard,
-  AuthScreen,
-  CopyField,
-  Icon,
-  Loading,
-  askConfirm,
-  href,
-} from "../components";
+import { CopyField, Loading, askConfirm, href } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
 import { UUID, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
-import { KeyGate } from "./KeyPanel";
+import { useAction } from "./KeyPanel";
 import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
 import { PRODUCT } from "./product";
+import { ResourceGate, useResource } from "./ResourcePage";
 import {
   RestoreRequired,
   acceptSandbox,
@@ -38,7 +30,6 @@ import {
 } from "./sandboxes";
 import {
   MONITOR_REPO,
-  STARTING,
   ownerKey,
   type Container,
   type Session,
@@ -72,8 +63,6 @@ function usableApiKeys(value: unknown): TinfoilApiKey[] {
 }
 
 export default function Monitor(props: { session: Session }) {
-  document.title = PRODUCT.title;
-  const manager = keys.passkeys();
   const id = useParams().id ?? "";
   // An OAuth sign-in returns without the marker, then restores it in the URL.
   const [fromHome, setFromHome] = createSignal(openedFromHome());
@@ -86,37 +75,13 @@ export default function Monitor(props: { session: Session }) {
   const [invite, setInvite] = createSignal(
     /^#join\/(.+)$/.exec(location.hash)?.slice(1).map(decodeURIComponent)[0],
   );
-  const [error, setError] = createSignal("");
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
-  const [busy, setBusy] = createSignal(false);
   const [cancelled, setCancelled] = createSignal(false);
   const [linking, setLinking] = createSignal(false);
   const [session, setSession] = createSignal<OpenedMonitor>();
   // A member's list leaves out a Perimeter it did not create, so it is read by ID.
   const [detail, setDetail] = createSignal<Container | null>();
-  let attempt: AbortController | undefined;
-  const cancel = () => {
-    attempt?.abort();
-    attempt = undefined;
-    setBusy(false);
-  };
-  onCleanup(cancel);
-  // Keys opened for one user and account never outlive a switch.
-  let opening = true;
-  createEffect(
-    () => [props.session.user()?.id, props.session.account()],
-    () => {
-      cancel();
-      opening = true;
-      setError("");
-      setCancelled(false);
-      setNotice("");
-      setLinking(false);
-      setDetail(undefined);
-      if (session() && !session()!.scope.live()) setSession(undefined);
-    },
-  );
   const inventory = () => props.session.inventory();
   const listed = () =>
     inventory().value?.find((r) => r.id === id && r.repo === MONITOR_REPO);
@@ -138,93 +103,29 @@ export default function Monitor(props: { session: Session }) {
     },
   );
   const row = () => listed() ?? detail() ?? undefined;
-  const missing = () =>
-    inventory().value && !inventory().loading && !row() && detail() === null;
-  const addedKey = () => {
-    const owner = ownerKey(row());
-    const resource = props.session
-      .unlocked()
-      ?.payload.resources.find(
-        (r) =>
-          r.kind === "monitor" &&
-          r.binding?.container_id === id &&
-          !!owner &&
-          r.binding.owner === owner,
-      );
-    return resource && ownerSSHKey(unb64u(resource.owner_seed));
-  };
-  const booting = () => STARTING.includes(row()?.status ?? "");
-  const title = () => {
-    if (!UUID.test(id)) return "Choose a Perimeter";
-    if (!props.session.user()) return "Sign in to open your Perimeter";
-    const name = row()?.name ?? "your Perimeter";
-    if (props.session.keyState().error) return "Could not load your keys";
-    if (inventory().error) return "Could not load your Perimeter";
-    if (error())
-      return addedKey()
-        ? `You don't have access to ${name}`
-        : `Could not open ${name}`;
-    if (cancelled()) return `Open ${name}`;
-    if (booting()) return `Waiting for ${name} to start…`;
-    if (row() && row()!.status !== "running")
-      return `${name} is ${row()!.status}`;
-    if (missing()) return "Perimeter not found";
-    if (invite()) return `Join ${name}?`;
-    return "Connecting to bunker…";
-  };
-  createEffect(
-    () =>
-      [
-        props.session.unlocked(),
-        row()?.status,
-        inventory().error,
-        invite(),
-      ] as const,
-    ([unlocked, status, readError, pending]) => {
-      if (
-        opening &&
-        unlocked &&
-        status === "running" &&
-        !readError &&
-        !pending &&
-        !session()
-      ) {
-        opening = false;
-        void open();
-      }
+  const page = useResource({
+    session: props.session,
+    noun: "Perimeter",
+    row,
+    pending: () => detail() === undefined,
+    wait: () => invite() || session(),
+    // Keys opened for one user and account never outlive a switch.
+    reset: () => {
+      setCancelled(false);
+      setNotice("");
+      setLinking(false);
+      setDetail(undefined);
+      if (session() && !session()!.scope.live()) setSession(undefined);
     },
-  );
-
-  const join = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await joinMonitor(props.session.bind(), id, invite()!);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-      return;
-    } finally {
-      setBusy(false);
-    }
-    history.replaceState(null, "", location.pathname + location.search);
-    setInvite();
-  };
-
-  const open = async () => {
-    if (busy() || row()?.status !== "running" || inventory().error) return;
-    cancel();
-    const current = (attempt = new AbortController());
-    setBusy(true);
-    setError("");
-    setCancelled(false);
-    try {
+    open: async (scope, signal) => {
+      setCancelled(false);
       const opened = await openMonitor({
-        scope: props.session.bind(),
+        scope,
         id,
-        signal: current.signal,
+        signal,
         onCheckpoint: (problem) => setNotice(problem ?? ""),
       });
-      if (!current.signal.aborted && opened.scope.live()) {
+      if (!signal.aborted && opened.scope.live()) {
         setSession(opened);
         setLinking(true);
         void relinkSandboxes(opened)
@@ -246,22 +147,51 @@ export default function Monitor(props: { session: Session }) {
             if (opened.scope.live()) setLinking(false);
           });
       }
-    } catch (cause) {
-      if (!current.signal.aborted) {
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "Could not open the Perimeter.",
-        );
-        setOutdated(
-          cause instanceof OwnerError && cause.status === UPGRADE_REQUIRED,
-        );
-      }
-      current.abort();
-    } finally {
-      if (attempt === current) setBusy(false);
-    }
+    },
+    onError: (cause) =>
+      setOutdated(
+        cause instanceof OwnerError && cause.status === UPGRADE_REQUIRED,
+      ),
+  });
+  const addedKey = () => {
+    const owner = ownerKey(row());
+    const resource = props.session
+      .unlocked()
+      ?.payload.resources.find(
+        (r) =>
+          r.kind === "monitor" &&
+          r.binding?.container_id === id &&
+          !!owner &&
+          r.binding.owner === owner,
+      );
+    return resource && ownerSSHKey(unb64u(resource.owner_seed));
   };
+  const title = () => {
+    if (!UUID.test(id)) return "Choose a Perimeter";
+    if (!props.session.user()) return "Sign in to open your Perimeter";
+    const name = page.name();
+    if (props.session.keyState().error) return "Could not load your keys";
+    if (inventory().error) return "Could not load your Perimeter";
+    if (page.error())
+      return addedKey()
+        ? `You don't have access to ${name}`
+        : `Could not open ${name}`;
+    if (cancelled()) return `Open ${name}`;
+    if (page.booting()) return `Waiting for ${name} to start…`;
+    if (row() && row()!.status !== "running")
+      return `${name} is ${row()!.status}`;
+    if (page.missing()) return "Perimeter not found";
+    if (invite()) return `Join ${name}?`;
+    return "Connecting to bunker…";
+  };
+
+  const joining = useAction(props.session);
+  const join = () =>
+    joining.run(async (scope) => {
+      await joinMonitor(scope, id, invite()!);
+      history.replaceState(null, "", location.pathname + location.search);
+      setInvite();
+    });
 
   // Restoring a removed sandbox identity is an explicit owner choice.
   const shell = (opened: OpenedMonitor) => (name: string, view: View) => {
@@ -293,180 +223,114 @@ export default function Monitor(props: { session: Session }) {
         when={session()}
         keyed
         fallback={
-          <div class="start-page">
-            <Header session={props.session} />
-            <Show
-              when={UUID.test(id) && props.session.user()}
-              fallback={
-                <AuthScreen title={title()}>
-                  <AuthCard icon={<Icon name="rules" />}>
-                    <Show
-                      when={UUID.test(id)}
-                      fallback={
-                        <a class="button primary" href="/" link>
-                          Choose a Perimeter
-                        </a>
-                      }
+          <ResourceGate
+            resource={page}
+            icon="rules"
+            title={title()}
+            valid={UUID.test(id)}
+            purpose={`connect to ${bunker ?? "your bunkers"}`}
+            alert={
+              <Show when={page.error() && !addedKey()}>
+                <p role="alert">
+                  {page.error()}
+                  <Show when={outdated()}>
+                    {" "}
+                    <a href={UPDATE_PERIMETER}>Update it</a> to manage it here,
+                    or view it without updating with{" "}
+                    <code>tinfoil perimeter open {row()?.name}</code>.
+                  </Show>
+                </p>
+              </Show>
+            }
+            footer={
+              <>
+                <Show when={props.session.keyState().error}>
+                  <button
+                    class="link auth-link"
+                    onClick={() => void props.session.refresh()}
+                  >
+                    Try again
+                  </button>
+                </Show>
+                <a class="auth-link" href={back()} link>
+                  {fromHome() ? "Back to your Perimeters" : "Back to dashboard"}
+                </a>
+              </>
+            }
+          >
+            <Match when={invite()}>
+              {(owner) => (
+                <>
+                  <p>
+                    Join if you know who sent this link. The Perimeter was
+                    created using the key below.
+                  </p>
+                  <p class="auth-key mono">
+                    <span>{owner().split(KEY_TYPE_END)[0]}</span>
+                    <For
+                      each={owner().split(KEY_TYPE_END)[1]?.match(KEY_GROUP)}
                     >
-                      <p>Use the account that owns this Perimeter.</p>
-                      <button
-                        class="primary"
-                        onClick={() => void props.session.signIn()}
-                      >
-                        Sign in
-                      </button>
-                    </Show>
-                  </AuthCard>
-                </AuthScreen>
+                      {(group) => <span>{group}</span>}
+                    </For>
+                  </p>
+                  <Show when={joining.error()}>
+                    <p role="alert">{joining.error()}</p>
+                  </Show>
+                  <button
+                    class="primary"
+                    disabled={joining.busy()}
+                    onClick={() => void join()}
+                  >
+                    {joining.busy() ? "Joining…" : "Join"}
+                  </button>
+                </>
+              )}
+            </Match>
+            <Match
+              when={
+                page.busy() ||
+                (!page.error() && !cancelled() && row()?.status === "running")
               }
             >
-              <KeyGate
-                session={props.session}
-                manager={manager}
-                purpose={`connect to ${bunker ?? "your bunkers"}`}
-              >
-                <AuthScreen title={title()}>
-                  <AuthCard>
-                    <Show when={error() && !addedKey()}>
-                      <p role="alert">
-                        {error()}
-                        <Show when={outdated()}>
-                          {" "}
-                          <a href={UPDATE_PERIMETER}>Update it</a> to manage it
-                          here, or view it without updating with{" "}
-                          <code>tinfoil perimeter open {row()?.name}</code>.
-                        </Show>
-                      </p>
-                    </Show>
-                    <Switch>
-                      <Match when={inventory().loading && !inventory().value}>
-                        <Loading stacked label="Loading your Perimeter…" />
-                      </Match>
-                      <Match when={inventory().error}>
-                        <p role="alert">
-                          Could not load your Perimeter: {inventory().error}
-                        </p>
-                        <button
-                          class="primary"
-                          onClick={() => void props.session.refresh()}
-                        >
-                          Try again
-                        </button>
-                      </Match>
-                      <Match when={missing()}>
-                        <p role="alert">
-                          This Perimeter is not in the selected account. Switch
-                          accounts or choose another Perimeter.
-                        </p>
-                      </Match>
-                      <Match when={booting()}>
-                        <Loading
-                          stacked
-                          label="Your Perimeter will open automatically when it is ready."
-                        />
-                      </Match>
-                      <Match when={row() && row()!.status !== "running"}>
-                        <p>
-                          Open the dashboard to start this Perimeter or check
-                          its status.
-                        </p>
-                        <a class="button primary" href={keys.TARGETS.dashboard}>
-                          Open dashboard
-                        </a>
-                      </Match>
-                      <Match when={invite()}>
-                        {(owner) => (
-                          <>
-                            <p>
-                              Join if you know who sent this link. The Perimeter
-                              was created using the key below.
-                            </p>
-                            <p class="auth-key mono">
-                              <span>{owner().split(KEY_TYPE_END)[0]}</span>
-                              <For
-                                each={owner()
-                                  .split(KEY_TYPE_END)[1]
-                                  ?.match(KEY_GROUP)}
-                              >
-                                {(group) => <span>{group}</span>}
-                              </For>
-                            </p>
-                            <button
-                              class="primary"
-                              disabled={busy()}
-                              onClick={() => void join()}
-                            >
-                              {busy() ? "Joining…" : "Join"}
-                            </button>
-                          </>
-                        )}
-                      </Match>
-                      <Match
-                        when={
-                          busy() ||
-                          (!error() &&
-                            !cancelled() &&
-                            row()?.status === "running")
-                        }
-                      >
-                        <Loading
-                          stacked
-                          label="Verifying and connecting to your bunker…"
-                        />
-                        <Show when={busy()}>
-                          <button
-                            class="link"
-                            onClick={() => {
-                              cancel();
-                              setCancelled(true);
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </Show>
-                      </Match>
-                      <Match
-                        when={
-                          (error() || cancelled()) &&
-                          row()?.status === "running"
-                        }
-                      >
-                        <Show when={error() && addedKey()}>
-                          {(key) => (
-                            <CopyField
-                              label="If the owner hasn't added you, send them your key, then try again."
-                              value={key()}
-                              copyLabel="Copy key"
-                            />
-                          )}
-                        </Show>
-                        <button class="primary" onClick={() => void open()}>
-                          {!error()
-                            ? "Open Perimeter"
-                            : addedKey()
-                              ? "Check again"
-                              : "Try again"}
-                        </button>
-                      </Match>
-                    </Switch>
-                  </AuthCard>
-                  <Show when={props.session.keyState().error}>
-                    <button
-                      class="link auth-link"
-                      onClick={() => void props.session.refresh()}
-                    >
-                      Try again
-                    </button>
-                  </Show>
-                  <a class="auth-link" href={back()} link>
-                    {fromHome()
-                      ? "Back to your Perimeters"
-                      : "Back to dashboard"}
-                  </a>
-                </AuthScreen>
-              </KeyGate>
-            </Show>
-          </div>
+              <Loading
+                stacked
+                label="Verifying and connecting to your bunker…"
+              />
+              <Show when={page.busy()}>
+                <button
+                  class="link"
+                  onClick={() => {
+                    page.cancel();
+                    setCancelled(true);
+                  }}
+                >
+                  Cancel
+                </button>
+              </Show>
+            </Match>
+            <Match
+              when={
+                (page.error() || cancelled()) && row()?.status === "running"
+              }
+            >
+              <Show when={page.error() && addedKey()}>
+                {(key) => (
+                  <CopyField
+                    label="If the owner hasn't added you, send them your key, then try again."
+                    value={key()}
+                    copyLabel="Copy key"
+                  />
+                )}
+              </Show>
+              <button class="primary" onClick={() => void page.open()}>
+                {!page.error()
+                  ? "Open Perimeter"
+                  : addedKey()
+                    ? "Check again"
+                    : "Try again"}
+              </button>
+            </Match>
+          </ResourceGate>
         }
       >
         {(opened) => (

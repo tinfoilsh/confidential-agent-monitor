@@ -1,7 +1,7 @@
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Handshake, type Transport } from "@tinfoilsh/noise";
 import { OwnerError, type Shell, type ShellHandlers } from "../owner";
-import { fromBase64, ownerSign, toBase64 } from "./contract";
+import { ownerSign } from "./contract";
 
 const PROTOCOL = "Noise_NK_25519_ChaChaPoly_BLAKE2s";
 const SESSION_CONTEXT = "tinfoil owner session v1\0";
@@ -16,7 +16,7 @@ const SHELL_TICK_MS = 20,
   CHAFF_MIN_MS = 1024,
   CHAFF_RANGE_MS = 2048;
 // The size of one keystroke and of its echo: "chaff" is as long as "input", "ignore" as "output".
-const CHAFF = JSON.stringify({ chaff: toBase64(new Uint8Array(1)) });
+const CHAFF = JSON.stringify({ chaff: new Uint8Array(1).toBase64() });
 const uniform = (below: number) =>
   (crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * below;
 const decoder = new TextDecoder();
@@ -99,7 +99,7 @@ export async function openChannel(
       utf8ToBytes(SESSION_CONTEXT),
       transport.handshakeHash,
     );
-    const signature = toBase64(ownerSign(signed, seed));
+    const signature = ownerSign(signed, seed).toBase64();
     send(utf8ToBytes(JSON.stringify({ signature, ...hello })));
   }
   return {
@@ -177,13 +177,13 @@ export function rpcChannel(
         method,
         path,
         generation,
-        body: toBase64(utf8ToBytes(encoded)),
+        body: utf8ToBytes(encoded).toBase64(),
         ...(known && { etag: known.etag }),
       },
       signal,
     );
     if (reply.status === 304 && known) return known.value;
-    const text = decoder.decode(fromBase64(reply.body ?? ""));
+    const text = decoder.decode(Uint8Array.fromBase64(reply.body ?? ""));
     if (reply.status >= 400)
       throw new OwnerError(
         text.trim() || `Request failed (${reply.status})`,
@@ -249,14 +249,14 @@ export function openShell(
     for (;;) {
       const message = JSON.parse(decoder.decode(await channel.receive()));
       if ("exit" in message) return exit(message.exit ?? undefined);
-      if ("output" in message) output(fromBase64(message.output));
+      if ("output" in message) output(Uint8Array.fromBase64(message.output));
     }
   })().catch((cause) => signal.aborted || error(cause));
   return {
     input(bytes) {
       for (let at = 0; at < bytes.length; at += SHELL_INPUT_BYTES) {
         const chunk = bytes.subarray(at, at + SHELL_INPUT_BYTES);
-        send({ input: toBase64(chunk) }, chunk.length);
+        send({ input: chunk.toBase64() }, chunk.length);
       }
     },
     resize: (cols, rows) => send({ resize: { cols, rows } }),

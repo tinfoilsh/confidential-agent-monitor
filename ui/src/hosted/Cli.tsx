@@ -239,7 +239,7 @@ export default function Cli(props: { session: Session }) {
           <Match when={profile && live()}>
             <p>Type the code shown in your terminal.</p>
             <form
-              class="start-code"
+              class="start-code stack gap-12"
               onSubmit={(event) => {
                 event.preventDefault();
                 void confirm();

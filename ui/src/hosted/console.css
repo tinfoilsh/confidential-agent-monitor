@@ -51,9 +51,6 @@
   font-weight: 500;
 }
 .start-welcome h1 {
-  margin: 0;
-  color: var(--text);
-  font-weight: 600;
   line-height: 1.2;
 }
 .start-welcome > p:not(.start-eyebrow, .start-help) {
@@ -87,21 +84,11 @@ dialog.start-dialog {
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
 }
-.start-dialog::backdrop {
-  background: var(--backdrop);
-}
-.start-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-}
 .start-dialog-body {
   padding: 32px;
 }
 .start-dialog h1 {
   margin: 0 0 24px;
-  color: var(--text);
-  font-weight: 600;
   line-height: 1.3;
 }
 .start-dialog .auth-card {
@@ -119,6 +106,7 @@ dialog.start-dialog {
   border: 1px solid var(--edge);
   border-radius: var(--card-radius);
   background: var(--subtle);
+  --status: var(--dim);
 }
 .start-key-choice > .icon {
   flex-shrink: 0;
@@ -128,7 +116,6 @@ dialog.start-dialog {
 .start-key-choice h2 {
   margin: 0 0 6px;
   font-size: var(--font-body);
-  font-weight: 500;
   line-height: 1.5;
 }
 .start-key-choice p {
@@ -138,9 +125,6 @@ dialog.start-dialog {
   line-height: 1.65;
 }
 /* A Perimeter's row leads with its status: a dot, or a spinner while it changes. */
-.start-key-choice {
-  --status: var(--dim);
-}
 .start-key-choice[data-status="running"] {
   --status: var(--ok);
 }
@@ -198,10 +182,6 @@ dialog.start-dialog {
 .start-notice {
   margin: 0 0 16px;
   line-height: 1.6;
-}
-.start-code {
-  display: grid;
-  gap: 12px;
 }
 .start-code-boxes {
   position: relative;
@@ -276,8 +256,7 @@ dialog.start-dialog {
 .start-home .monitor-actions {
   margin-inline: var(--section-inset);
 }
-.start-home .home-skeleton-name,
-.start-home .home-skeleton-meta {
+.start-home :is(.home-skeleton-name, .home-skeleton-meta) {
   display: inline-block;
   vertical-align: middle;
   width: 65%;
@@ -330,7 +309,7 @@ dialog.start-dialog {
   font-weight: 400;
 }
 .account-trigger:hover:not(:disabled),
-.start-header:has(.account-menu:popover-open) .account-trigger {
+.start-header:has(.popover-menu:popover-open) .account-trigger {
   background: var(--hover);
 }
 .account-trigger > .icon {
@@ -338,26 +317,4 @@ dialog.start-dialog {
   height: 12px;
   color: var(--muted);
   transform: rotate(90deg);
-}
-.account-menu {
-  inset: auto;
-  min-width: 160px;
-  margin: 0;
-  padding: 4px;
-  border: 1px solid var(--edge);
-  border-radius: var(--card-radius);
-  background: var(--card);
-  color: var(--text);
-  box-shadow: var(--shadow-lg);
-}
-.account-menu > button {
-  width: 100%;
-  justify-content: flex-start;
-  border: 0;
-  background: none;
-  box-shadow: none;
-  font-weight: 400;
-}
-.account-menu > button:hover:not(:disabled) {
-  background: var(--hover);
 }

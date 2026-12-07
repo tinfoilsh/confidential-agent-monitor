@@ -24,16 +24,15 @@ import type { Scope, Session } from "./session";
 const MAX_RECOVERY_FILE_BYTES = 16_000;
 const message = (cause: unknown) => keys.passkeyMessage(cause);
 
-// One key action at a time, bound to the user and account it started in;
-// closing the page or switching accounts cancels it and its passkey prompt.
-function useAction(session: Session, manager: PasskeyKeyManager) {
+// One action at a time, bound to the user and account it started in;
+// closing the page or switching accounts cancels it and any passkey prompt.
+export function useAction(session: Session, manager?: PasskeyKeyManager) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   let current: AbortController | undefined;
   onCleanup(() => {
     current?.abort();
-    manager.cancelActiveCeremony();
-    manager.clearLocalState();
+    manager?.cancelActiveCeremony();
   });
   const run = async (
     task: (scope: Scope, signal: AbortSignal) => Promise<void>,
@@ -42,7 +41,7 @@ function useAction(session: Session, manager: PasskeyKeyManager) {
     const scope = session.bind();
     const attempt = (current = new AbortController());
     const signal = AbortSignal.any([attempt.signal, scope.signal]);
-    signal.addEventListener("abort", () => manager.cancelActiveCeremony(), {
+    signal.addEventListener("abort", () => manager?.cancelActiveCeremony(), {
       once: true,
     });
     setBusy(true);
@@ -198,6 +197,31 @@ const addPasskey = (
     await scope.setUnlocked(unlocked);
     await session.refresh();
     onAdded?.();
+  });
+
+// Saves this browser's recovery key, or makes one that replaces any other.
+const saveRecovery = (
+  manager: PasskeyKeyManager,
+  action: ReturnType<typeof useAction>,
+  saved: keys.RecoveryFile | undefined,
+  onMade: (file: keys.RecoveryFile) => unknown,
+) =>
+  action.run(async (scope, signal) => {
+    let file = saved;
+    if (!file) {
+      const result = await keys.addRecovery({
+        api: scope.api,
+        manager,
+        unlocked: scope.unlocked()!,
+        method: "manual",
+        signal,
+        fence: await scope.fence,
+      });
+      await scope.setUnlocked(result.unlocked);
+      file = result.file!;
+      await onMade(file);
+    }
+    download(file.text, file.filename, "text/plain");
   });
 
 export function AddPasskey(props: {
@@ -458,23 +482,9 @@ export function OfferRecovery(props: {
   const action = useAction(props.session, props.manager);
   const [file, setFile] = createSignal<keys.RecoveryFile>();
   const save = () =>
-    action.run(async (scope, signal) => {
-      let saved = file();
-      if (!saved) {
-        const result = await keys.addRecovery({
-          api: scope.api,
-          manager: props.manager,
-          unlocked: scope.unlocked()!,
-          method: "manual",
-          signal,
-          fence: await scope.fence,
-        });
-        await scope.setUnlocked(result.unlocked);
-        saved = result.file!;
-        setFile(saved);
-        void props.session.refresh();
-      }
-      download(saved.text, saved.filename, "text/plain");
+    saveRecovery(props.manager, action, file(), (made) => {
+      setFile(made);
+      void props.session.refresh();
     });
   return (
     <AuthCard icon={<Icon name="key" />} title="Recovery key">
@@ -535,25 +545,10 @@ export function RecoveryMethods(props: {
   );
   const replaces = () =>
     !saved().file && !!state()?.recovery.some((r) => r.type === "manual");
-  // Saves this browser's recovery key, or makes one that replaces any other.
   const save = () =>
-    action.run(async (scope, signal) => {
-      let file = saved().file;
-      if (!file) {
-        const result = await keys.addRecovery({
-          api: scope.api,
-          manager: props.manager,
-          unlocked: scope.unlocked()!,
-          method: "manual",
-          signal,
-          fence: await scope.fence,
-        });
-        await scope.setUnlocked(result.unlocked);
-        file = result.file!;
-        await props.session.refresh();
-      }
-      download(file.text, file.filename, "text/plain");
-    });
+    saveRecovery(props.manager, action, saved().file, () =>
+      props.session.refresh(),
+    );
   return (
     <>
       <For each={state()?.recovery ?? []}>

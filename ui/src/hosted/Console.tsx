@@ -9,7 +9,6 @@ import {
 } from "../components";
 import {
   SSH_ED25519,
-  fromBase64,
   parseStartRequest,
   sshPublicKey,
   startErrorURL,
@@ -29,6 +28,7 @@ import {
   RecoveryMethods,
   SetupKeys,
   UnlockKeys,
+  useAction,
 } from "./KeyPanel";
 import { PRODUCT } from "./product";
 import {
@@ -37,7 +37,6 @@ import {
   isSandbox,
   monitorOf,
   type Container,
-  type Scope,
   type Session,
 } from "./session";
 import "./console.css";
@@ -82,7 +81,7 @@ function startRequest(): StartRequest | "invalid" | undefined {
 function ownerKeyFromSSH(line: string): string {
   const [type, blob] = line.trim().split(/\s+/);
   try {
-    const wire = fromBase64(blob);
+    const wire = Uint8Array.fromBase64(blob);
     if (
       type === "ssh-ed25519" &&
       wire.length === SSH_ED25519.length + 32 &&
@@ -118,8 +117,7 @@ function Start(props: {
   const [file, setFile] = createSignal<keys.RecoveryFile>();
   // After a first passkey, the recovery key offer comes before the return.
   const [offer, setOffer] = createSignal(false);
-  const [error, setError] = createSignal("");
-  const [busy, setBusy] = createSignal(false);
+  const { busy, error, run } = useAction(props.session);
   const [entries, setEntries] = createSignal<Record<string, string>>({});
   let created: MKResource[] | undefined;
   let finished = false;
@@ -149,30 +147,15 @@ function Start(props: {
     sessionStorage.removeItem(START);
     location.assign(startErrorURL(dashboard, r.state, reason));
   };
-  // Bound to the user and account it started in; a switch discards the result.
-  const act = async (task: (scope: Scope) => Promise<void>) => {
-    if (busy()) return;
-    const scope = props.session.bind();
-    setBusy(true);
-    setError("");
-    try {
-      await task(scope);
-    } catch (cause) {
-      if (scope.live())
-        setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
   const addTMK = () =>
-    act(async (scope) => {
+    run(async (scope) => {
       await props.session.refresh();
       const resources = created ?? generate();
       await scope.update(keys.addResources(resources));
       if (scope.live()) finishTMK(resources);
     });
   const finishUMK = () =>
-    act(async () =>
+    run(async () =>
       finish(
         r.roles.map((kind) => ({
           kind,
@@ -464,7 +447,7 @@ function Bunkers(props: { session: Session }) {
 
 // Removes saved keys only for resources confirmed deleted in their own account.
 function Cleanup(props: { session: Session }) {
-  const [error, setError] = createSignal("");
+  const { error, run } = useAction(props.session);
   const candidates = () => {
     const rows = props.session.inventory();
     if (!rows.value || rows.error) return [];
@@ -475,10 +458,8 @@ function Cleanup(props: { session: Session }) {
     );
   };
   // Absence must be confirmed per resource in its own account, not inferred.
-  const clean = async () => {
-    setError("");
-    const scope = props.session.bind();
-    try {
+  const clean = () =>
+    run(async (scope) => {
       const gone: string[] = [];
       for (const r of candidates())
         try {
@@ -489,10 +470,7 @@ function Cleanup(props: { session: Session }) {
           else throw cause;
         }
       if (gone.length) await scope.update(keys.removeResources(gone));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
-    }
-  };
+    });
   return (
     <Show when={candidates().length}>
       <p class="start-help">
