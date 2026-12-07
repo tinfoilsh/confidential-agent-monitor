@@ -553,8 +553,9 @@ export function memberShell(
   name: string,
 ): ShellOpener | undefined {
   const seed = unb64u(monitor.resource.owner_seed);
+  const own = ownerSSHKey(seed);
   const self = Object.entries(view.config.identities ?? {}).find(
-    ([, identity]) => identity.key === monitor.resource.owner_public_key,
+    ([, identity]) => identity.key === own,
   )?.[0];
   const id =
     self &&
