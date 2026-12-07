@@ -46,6 +46,8 @@ export const OWNER_SOCKET = "/owner/ws";
 // Sizes a sandbox chooses for itself; its host bounds them.
 const SANDBOX_RESOURCES = ["cpus", "memory", "gpus"];
 const GPU_CONTAINER = { runtime: "nvidia", gpus: "all" };
+// cvmimage releases each CVM version as a CPU build and a GPU build with this suffix.
+const GPU_CVM_BUILD = /\+gpu$/;
 // A sandbox image by digest, from a Tinfoil release or its owner's own build.
 const SANDBOX_IMAGE = /^([a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64})$/;
 // Toolchain packs a sandbox release may measure, newest first.
@@ -172,7 +174,8 @@ const attested = (config: Uint8Array) =>
 // The compiled-in template for the attested CVM's version; attestation checks its CPU or GPU build.
 function pinned(templates: string[], config: Uint8Array): Record<string, any> {
   const version = attested(config)?.["cvm-version"];
-  const release = (pin: unknown) => String(pin).split(/[+@]/)[0];
+  const release = (pin: unknown) =>
+    String(pin).split("@")[0].replace(GPU_CVM_BUILD, "");
   const template =
     templates
       .map((template) => readConfig(template, false) as Record<string, any>)
