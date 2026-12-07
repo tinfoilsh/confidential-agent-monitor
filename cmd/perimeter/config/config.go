@@ -386,7 +386,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	return edited, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
 }
 
-// Access, policies, rules and Tinfoil key records that name a connection move or go with it.
+// Access, rules and Tinfoil key records that name a connection move or go with it.
 func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 	cascaded := slices.Clone(changes)
 	for _, change := range changes {
@@ -400,7 +400,7 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 		case !change.Delete:
 			continue
 		}
-		paths := [][]string{{"policies", from}, {"data", tinfoilKeys, from}}
+		paths := [][]string{{"data", tinfoilKeys, from}}
 		for _, name := range slices.Sorted(maps.Keys(c.Identities)) {
 			paths = append(paths, []string{"identities", name, "connections", from})
 			rules := c.Identities[name].Rules
