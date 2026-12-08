@@ -449,40 +449,41 @@ func serverNames(servers []*Server) map[string]*Server {
 
 // Claim takes a stream to a listed server's own name or address, so SSH to it never falls to a general connection.
 func (t *SSH) Claim(target connector.Target) int {
-	if s := t.serverAt(target); s != nil {
-		return serverClaim + len(s.Name)
+	if at := t.serversAt(target); len(at) != 0 {
+		return serverClaim + len(at[0].Name)
 	}
 	return -1
 }
 
-func (t *SSH) serverAt(target connector.Target) *Server {
+// serversAt lists the server of that name, or else every server at that address.
+func (t *SSH) serversAt(target connector.Target) []*Server {
 	host := strings.ToLower(strings.TrimSuffix(target.Host, "."))
 	if host == "" {
 		return nil
 	}
 	if s := t.names[host]; s != nil && uint32(s.Port) == target.Port {
-		return s
+		return []*Server{s}
 	}
+	var at []*Server
 	for _, s := range t.servers {
 		if strings.ToLower(s.Host) == host && uint32(s.Port) == target.Port {
-			return s
+			at = append(at, s)
 		}
 	}
-	return nil
+	return at
 }
 
-// A stream addressed to a server finds it by that address; one addressed to the connection names the server as its SSH user.
+// A stream addressed to a server finds it by that address; one addressed to the connection, or to an address servers share, names the server as its SSH user.
 func (t *SSH) selectServer(target connector.Target, user string) (*Server, error) {
-	if s := t.serverAt(target); s != nil {
-		return s, nil
-	}
+	at := t.serversAt(target)
 	if target.Host == "" {
-		if s := t.names[strings.ToLower(user)]; s != nil {
-			return s, nil
-		}
-		if len(t.servers) == 1 {
-			return t.servers[0], nil
-		}
+		at = t.servers
+	}
+	if len(at) == 1 {
+		return at[0], nil
+	}
+	if s := t.names[strings.ToLower(user)]; s != nil && slices.Contains(at, s) {
+		return s, nil
 	}
 	return nil, fmt.Errorf("name one of this connection's servers as the SSH user, such as %s@<connection>.perimeter", t.servers[0].Name)
 }
