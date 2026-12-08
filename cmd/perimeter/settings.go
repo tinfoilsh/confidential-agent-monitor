@@ -106,11 +106,11 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 		source = *w.source
 	}
 	lib := s.presetLoader(ctx, s.sealer)
-	source, rebuild, renamed, err := current.Edit(source, w.changes, lib, connections.Operations)
+	source, cfg, rebuild, renamed, err := current.Edit(source, w.changes, lib, connections.Operations)
 	if err != nil {
 		return err
 	}
-	plan, err := s.prepareSettings(ctx, lib, source, rebuild, w.credentials, current.authority, current.hostKey)
+	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
 	if err != nil {
 		return err
 	}
@@ -127,11 +127,7 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	return err
 }
 
-func (s *state) prepareSettings(ctx context.Context, lib config.PresetLoader, source string, rebuild func(connection string) bool, credentials format.Secrets, authority *certificates.Authority, hostKey ssh.Signer) (*settingsPlan, error) {
-	cfg, err := config.Load(source, lib, connections.Operations)
-	if err != nil {
-		return nil, err
-	}
+func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source string, rebuild func(connection string) bool, credentials format.Secrets, authority *certificates.Authority, hostKey ssh.Signer) (*settingsPlan, error) {
 	for name, id := range cfg.Identities {
 		for key, value := range id.Attributes {
 			validate := identityAttributes[key]
@@ -286,7 +282,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			continue
 		}
 		f := r.summaryFacts()
-		if _, raw, err := s.draftProposal(plan.next, plan.source, f.Principal, f.Connection, f.Title, r.Changes, s.mayProposeOthers(plan.next, f.Principal)); err == nil {
+		if _, _, raw, err := s.draftProposal(plan.next, plan.source, f.Principal, f.Connection, f.Title, r.Changes, s.mayProposeOthers(plan.next, f.Principal)); err == nil {
 			r.Facts = raw
 		} else {
 			s.outdateRecord(r)
@@ -349,11 +345,11 @@ func checkFetchesUnchanged(before, after string) error {
 
 func (s *state) previewPolicy(ctx context.Context, base format.Document, before *settings, source string) (*policyDiff, error) {
 	lib := s.presetLoader(ctx, s.sealer)
-	source, _, _, err := before.Edit(source, nil, lib, connections.Operations)
+	source, cfg, _, _, err := before.Edit(source, nil, lib, connections.Operations)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := s.prepareSettings(ctx, lib, source, rebuildAll, nil, before.authority, before.hostKey)
+	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, before.authority, before.hostKey)
 	if err != nil {
 		return nil, err
 	}

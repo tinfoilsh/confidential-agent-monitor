@@ -110,6 +110,7 @@ type Config struct {
 
 	Presets    map[string]*catalog.Preset `json:"-"`
 	operations map[string]map[string]facts.Observation
+	specs      map[string]ConnectionSpec
 }
 
 type PresetLoader func(*Config) (map[string]*catalog.Preset, error)
@@ -186,6 +187,7 @@ func (c *Config) validate(operations OperationLister) error {
 		return fmt.Errorf("preset %s is the Perimeter's own; a catalog cannot list one of that name", PerimeterConnection)
 	}
 	c.operations = map[string]map[string]facts.Observation{}
+	c.specs = map[string]ConnectionSpec{}
 	for name, conn := range c.Connections {
 		if name == AgentConnection || name == PerimeterConnection {
 			return fmt.Errorf("connection name %s is reserved", name)
@@ -200,6 +202,7 @@ func (c *Config) validate(operations OperationLister) error {
 		if err != nil {
 			return err
 		}
+		c.specs[name] = spec
 		if c.operations[name], err = operations(spec); err != nil {
 			return fmt.Errorf("connection %s: %w", name, err)
 		}
@@ -269,6 +272,9 @@ func (c *Config) Principal(fingerprint string) (facts.Principal, bool) {
 }
 
 func (c *Config) Spec(name string) (ConnectionSpec, error) {
+	if spec, ok := c.specs[name]; ok {
+		return spec, nil
+	}
 	connection := c.Connections[name]
 	preset := c.Presets[connection.Preset]
 	if preset == nil {
@@ -338,17 +344,17 @@ func mergePatch(target, patch any) any {
 	return t
 }
 
-func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLoader, operations OperationLister) (edited string, rebuild func(connection string) bool, renamed map[string]string, err error) {
+func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLoader, operations OperationLister) (edited string, next *Config, rebuild func(connection string) bool, renamed map[string]string, err error) {
 	edited, err = tomledit.Edit(source, changes)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
-	next, err := Load(edited, presets, operations)
+	next, err = Load(edited, presets, operations)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
 	if reflect.DeepEqual(next, c) {
-		return source, func(string) bool { return false }, nil, nil
+		return source, next, func(string) bool { return false }, nil, nil
 	}
 	networks := !slices.Equal(c.AllowNetworks, next.AllowNetworks)
 	renamed = map[string]string{}
@@ -381,9 +387,11 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 		}
 	}
 	if stale != nil {
-		edited, err = tomledit.Edit(edited, stale)
+		if edited, err = tomledit.Edit(edited, stale); err == nil {
+			next, err = Load(edited, presets, operations)
+		}
 	}
-	return edited, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
+	return edited, next, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
 }
 
 // Access, rules and Tinfoil key records that name a connection move or go with it.

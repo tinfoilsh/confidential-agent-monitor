@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/migrate"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/sandbox"
@@ -171,7 +173,11 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		}
 		source = string(file)
 	}
-	plan, err := s.prepareSettings(ctx, s.presetLoader(ctx, sealer), source, rebuildAll, nil, authority, signer)
+	cfg, err := config.Load(source, s.presetLoader(ctx, sealer), connections.Operations)
+	if err != nil {
+		return false, err
+	}
+	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, authority, signer)
 	if err != nil {
 		return false, err
 	}

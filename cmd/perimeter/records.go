@@ -453,24 +453,24 @@ func receipt(r *record) proposalReceipt {
 	return proposalReceipt{ID: r.ID, State: r.State, Connection: r.summaryFacts().Connection}
 }
 
-func (s *state) draftProposal(st *settings, source string, p facts.Principal, target, reason string, changes []tomledit.Change, others bool) (string, json.RawMessage, error) {
+func (s *state) draftProposal(st *settings, source string, p facts.Principal, target, reason string, changes []tomledit.Change, others bool) (string, *config.Config, json.RawMessage, error) {
 	if current, ok := s.identities.Lookup(p.Key); !ok || !current.Same(p) {
-		return "", nil, errNoAgent
+		return "", nil, nil, errNoAgent
 	}
 	if _, err := config.ProposalChanges(p, changes, others); err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
-	candidate, _, _, err := st.Edit(source, changes, s.presetLoader(s.life, s.sealer), connections.Operations)
+	candidate, cfg, _, _, err := st.Edit(source, changes, s.presetLoader(s.life, s.sealer), connections.Operations)
 	if err == nil && candidate == source {
 		err = errors.New("proposal does not change policy")
 	}
 	if err != nil {
-		return "", nil, err
+		return "", nil, nil, err
 	}
 	raw, err := json.Marshal(requestFacts{Version: config.FactsVersion, Principal: p, Connection: target,
 		Service: "policy-proposal", Title: reason, Parameters: map[string]any{},
 		Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(source, candidate)}}})
-	return candidate, raw, err
+	return candidate, cfg, raw, err
 }
 
 func (s held) mayProposeOthers(st *settings, p facts.Principal) bool {
@@ -502,9 +502,9 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		}
 		var proposals []*record
 		for _, target := range slices.Sorted(maps.Keys(groups)) {
-			candidate, raw, err := s.draftProposal(before, base.Policy, p, target, reason, groups[target], others)
+			candidate, cfg, raw, err := s.draftProposal(before, base.Policy, p, target, reason, groups[target], others)
 			if err == nil {
-				_, err = s.prepareSettings(ctx, s.presetLoader(ctx, s.sealer), candidate, rebuildAll, nil, before.authority, before.hostKey)
+				_, err = s.prepareSettings(ctx, cfg, candidate, rebuildAll, nil, before.authority, before.hostKey)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("connection %s: %w", target, err)
