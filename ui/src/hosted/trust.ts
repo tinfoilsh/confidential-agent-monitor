@@ -318,6 +318,7 @@ export const sandboxImage = (
     : []) {
     const name = volume?.name;
     if (
+      typeof name !== "string" ||
       !EXTRA_VOLUME.test(name) ||
       expected.volumes.some((v: { name: string }) => v.name === name)
     )
