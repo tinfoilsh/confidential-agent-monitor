@@ -135,7 +135,7 @@ func (t *SSH) dial(s *stream, u upstream, server *Server) (*ssh.Client, error) {
 	hops := []*Server{server}
 	if len(server.Jump) != 0 {
 		var err error
-		if hops, err = route(t.names, server, nil); err != nil {
+		if hops, err = route(t.names, server); err != nil {
 			return nil, err
 		}
 	}

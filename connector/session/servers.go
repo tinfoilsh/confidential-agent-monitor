@@ -332,7 +332,7 @@ func ParseServers(source, knownHosts string) ([]*Server, error) {
 		}
 	}
 	for _, s := range servers {
-		if _, err := route(byName, s, nil); err != nil {
+		if _, err := route(byName, s); err != nil {
 			return nil, err
 		}
 	}
@@ -340,28 +340,28 @@ func ParseServers(source, knownHosts string) ([]*Server, error) {
 }
 
 // route lists the servers to connect through to reach s, first hop first, ending with s itself.
-func route(byName map[string]*Server, s *Server, seen []string) ([]*Server, error) {
-	if slices.Contains(seen, s.Name) || len(seen) > maxJumps {
-		return nil, fmt.Errorf("ssh config: host %s jumps through itself or more than %d hosts", seen[0], maxJumps)
-	}
-	seen = append(seen, s.Name)
-	var hops []*Server
-	for i, name := range s.Jump {
-		via, err := route(byName, byName[name], seen)
-		if err != nil {
-			return nil, err
+// As in OpenSSH, only the first host of a ProxyJump list is reached through its own ProxyJump.
+func route(byName map[string]*Server, s *Server) ([]*Server, error) {
+	hops := []*Server{s}
+	for at := s; len(at.Jump) != 0; at = byName[at.Jump[0]] {
+		if len(hops)+len(at.Jump) > maxJumps+1 {
+			return nil, fmt.Errorf("ssh config: host %s jumps through itself or more than %d hosts", s.Name, maxJumps)
 		}
-		if o := s.jumps[i]; o.user != "" || o.keys != nil {
-			at := *via[len(via)-1]
-			at.User = cmp.Or(o.user, at.User)
-			if o.keys != nil {
-				at.Port, at.Keys = o.port, o.keys
+		via := make([]*Server, len(at.Jump))
+		for i, name := range at.Jump {
+			via[i] = byName[name]
+			if o := at.jumps[i]; o.user != "" || o.keys != nil {
+				hop := *via[i]
+				hop.User = cmp.Or(o.user, hop.User)
+				if o.keys != nil {
+					hop.Port, hop.Keys = o.port, o.keys
+				}
+				via[i] = &hop
 			}
-			via[len(via)-1] = &at
 		}
-		hops = append(hops, via...)
+		hops = append(via, hops...)
 	}
-	return append(hops, s), nil
+	return hops, nil
 }
 
 type knownHost struct {
