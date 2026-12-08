@@ -913,7 +913,9 @@ export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
     connection: PERIMETER,
     preset: PERIMETER,
     level: "off" as Level,
-    reaches: true,
+    reaches: tiers.some(([, actions]) =>
+      Object.values(actions).some((mode) => mode !== "off"),
+    ),
     levels: [],
     own: { actions: draft.actions },
     overrides: Object.keys(draft.actions).length,
