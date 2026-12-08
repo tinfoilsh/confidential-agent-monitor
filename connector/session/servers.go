@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"slices"
 	"strconv"
@@ -114,28 +115,43 @@ func matchPatterns(patterns []string, host string) bool {
 }
 
 // OpenSSH patterns have only * and ?, so a bracketed [host]:port is literal.
+// Each part between two * is found once, leftmost, so a match takes time in proportion to the name.
 func glob(pattern, name string) bool {
-	for pattern != "" {
-		switch pattern[0] {
-		case '*':
-			for i := 0; i <= len(name); i++ {
-				if glob(pattern[1:], name[i:]) {
-					return true
-				}
-			}
-			return false
-		case '?':
-			if name == "" {
-				return false
-			}
-		default:
-			if name == "" || name[0] != pattern[0] {
-				return false
-			}
-		}
-		pattern, name = pattern[1:], name[1:]
+	parts := strings.Split(pattern, "*")
+	first, last := parts[0], parts[len(parts)-1]
+	if len(parts) == 1 {
+		return len(name) == len(first) && startsWith(name, first)
 	}
-	return name == ""
+	if len(name) < len(first)+len(last) || !startsWith(name, first) || !startsWith(name[len(name)-len(last):], last) {
+		return false
+	}
+	name = name[len(first) : len(name)-len(last)]
+	for _, part := range parts[1 : len(parts)-1] {
+		i := strings.Index(name, part)
+		if i < 0 {
+			return false
+		}
+		name = name[i+len(part):]
+	}
+	return true
+}
+
+func startsWith(name, part string) bool {
+	if len(name) < len(part) {
+		return false
+	}
+	for i := range len(part) {
+		if part[i] != '?' && part[i] != name[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// A ? between two * would have to be searched for at every position, so a pattern with one is refused.
+func searched(pattern string) bool {
+	first, last := strings.Index(pattern, "*"), strings.LastIndex(pattern, "*")
+	return first >= 0 && strings.Contains(pattern[first:last], "?")
 }
 
 func configLine(line string) (keyword string, args []string) {
@@ -188,6 +204,8 @@ func parseBlocks(source string) ([]configBlock, error) {
 			return nil, fmt.Errorf("ssh config line %d: %s is not supported", n, keyword)
 		case len(args) == 0:
 			return nil, fmt.Errorf("ssh config line %d: %s needs a value", n, keyword)
+		case keyword == "host" && (len(args) > maxServers || slices.ContainsFunc(args, searched)):
+			return nil, fmt.Errorf("ssh config line %d: Host takes up to %d patterns, none with a ? between two *", n, maxServers)
 		case keyword == "host":
 			blocks = append(blocks, configBlock{patterns: args, options: map[string]string{}})
 		default:
@@ -237,8 +255,8 @@ func ParseServers(source, knownHosts string) ([]*Server, error) {
 	switch {
 	case len(servers) == 0:
 		return nil, errors.New("ssh config names no host")
-	case len(servers) > maxServers:
-		return nil, fmt.Errorf("ssh config names %d hosts; the limit is %d", len(servers), maxServers)
+	case len(byName) > maxServers:
+		return nil, fmt.Errorf("ssh config names %d hosts; the limit is %d", len(byName), maxServers)
 	}
 	var unknown []string
 	for _, s := range servers {
@@ -266,6 +284,9 @@ func ParseServers(source, knownHosts string) ([]*Server, error) {
 			}
 		}
 		if jump := options["proxyjump"]; jump != "" && jump != "none" {
+			if strings.Count(jump, ",") >= maxJumps {
+				return nil, fmt.Errorf("ssh config: host %s lists more than %d ProxyJump hosts", s.Name, maxJumps)
+			}
 			for _, hop := range strings.Split(jump, ",") {
 				user, host, port, err := parseJump(hop)
 				if err != nil {
@@ -287,12 +308,24 @@ func ParseServers(source, knownHosts string) ([]*Server, error) {
 		return nil, fmt.Errorf("known hosts lists no key for %s", strings.Join(unknown, ", "))
 	}
 	// A hop on another port is vouched for only by a key listed for that port.
+	ports := map[string]map[int][]ssh.PublicKey{}
 	for _, s := range servers {
 		for i, name := range s.Jump {
 			if o := &s.jumps[i]; o.port != 0 && o.port != byName[name].Port {
-				at := *byName[name]
-				at.Port = o.port
-				if o.keys = known.keys(&at); len(o.keys) == 0 {
+				keys, looked := ports[name][o.port]
+				if !looked {
+					if len(ports[name]) == maxJumps {
+						return nil, fmt.Errorf("ssh config: host %s is jumped through on more than %d ports", name, maxJumps)
+					}
+					at := *byName[name]
+					at.Port = o.port
+					keys = known.keys(&at)
+					if ports[name] == nil {
+						ports[name] = map[int][]ssh.PublicKey{}
+					}
+					ports[name][o.port] = keys
+				}
+				if o.keys = keys; len(o.keys) == 0 {
 					return nil, fmt.Errorf("known hosts lists no key for %s on port %d, which %s jumps through", name, o.port, s.Name)
 				}
 			}
@@ -332,8 +365,21 @@ func route(byName map[string]*Server, s *Server, seen []string) ([]*Server, erro
 }
 
 type knownHost struct {
-	hosts []string
-	key   ssh.PublicKey
+	hosts  []string
+	hashed []hashedHost
+	key    ssh.PublicKey
+}
+
+// A hashed entry is |1|salt|HMAC-SHA1(salt, host), each in base64.
+type hashedHost struct {
+	mac hash.Hash
+	sum []byte
+}
+
+func (h hashedHost) matches(host string) bool {
+	h.mac.Reset()
+	h.mac.Write([]byte(host))
+	return hmac.Equal(h.mac.Sum(nil), h.sum)
 }
 
 type knownHosts []knownHost
@@ -351,38 +397,35 @@ func parseKnownHosts(source string) (knownHosts, error) {
 		if marker != "" {
 			return nil, fmt.Errorf("known hosts: @%s lines are not supported", marker)
 		}
-		known, rest = append(known, knownHost{hosts, key}), next
+		line := knownHost{key: key}
+		for _, entry := range hosts {
+			parts := strings.Split(entry, "|")
+			switch {
+			case searched(entry):
+				return nil, fmt.Errorf("known hosts: pattern %s has a ? between two *, which is not supported", entry)
+			case len(parts) != 4 || parts[0] != "" || parts[1] != "1":
+				line.hosts = append(line.hosts, entry)
+			default:
+				salt, err := base64.StdEncoding.DecodeString(parts[2])
+				sum, err2 := base64.StdEncoding.DecodeString(parts[3])
+				if err == nil && err2 == nil {
+					line.hashed = append(line.hashed, hashedHost{hmac.New(sha1.New, salt), sum})
+				}
+			}
+		}
+		known, rest = append(known, line), next
 	}
-}
-
-// A hashed entry is |1|salt|HMAC-SHA1(salt, host), each in base64.
-func matchHashed(entry, host string) bool {
-	parts := strings.Split(entry, "|")
-	if len(parts) != 4 || parts[1] != "1" {
-		return false
-	}
-	salt, err := base64.StdEncoding.DecodeString(parts[2])
-	sum, err2 := base64.StdEncoding.DecodeString(parts[3])
-	if err != nil || err2 != nil {
-		return false
-	}
-	mac := hmac.New(sha1.New, salt)
-	mac.Write([]byte(host))
-	return hmac.Equal(mac.Sum(nil), sum)
 }
 
 // A server on another port is listed as [host]:port only, so a key for port 22 never vouches for it.
 func (k knownHosts) keys(s *Server) []ssh.PublicKey {
 	var keys []ssh.PublicKey
-	for _, name := range append([]string{strings.ToLower(s.Host)}, s.Names...) {
+	for _, name := range slices.Compact(append([]string{strings.ToLower(s.Host)}, s.Names...)) {
 		if s.Port != sshPort {
 			name = "[" + name + "]:" + strconv.Itoa(s.Port)
 		}
 		for _, line := range k {
-			matched := matchPatterns(line.hosts, name)
-			for _, entry := range line.hosts {
-				matched = matched || strings.HasPrefix(entry, "|") && matchHashed(entry, name)
-			}
+			matched := matchPatterns(line.hosts, name) || slices.ContainsFunc(line.hashed, func(h hashedHost) bool { return h.matches(name) })
 			if matched && !slices.ContainsFunc(keys, func(have ssh.PublicKey) bool { return bytes.Equal(have.Marshal(), line.key.Marshal()) }) {
 				keys = append(keys, line.key)
 			}
