@@ -1731,7 +1731,8 @@ details[open] > summary > .collection-chevron {
   margin: 0;
 }
 .form-fields > button,
-.form-fields > .button {
+.form-fields > .button,
+.settings-group > .button {
   justify-self: start;
 }
 .credential {

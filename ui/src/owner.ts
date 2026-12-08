@@ -330,6 +330,7 @@ export type Review = {
   name: string;
   state?: string;
   error?: string;
+  signIn: boolean;
   blocked: number;
   added: number;
   changed: number;
@@ -1288,6 +1289,7 @@ export function review(view: View, name: string): Review | undefined {
     name,
     state: status.state,
     error: status.error,
+    signIn: !!view.fields[name]?.some((f) => f.kind === "oauth-required"),
     blocked: s.blocked ?? 0,
     added: count("New"),
     changed: count("Changed"),
@@ -1336,6 +1338,7 @@ function toolChange({ fields = {}, ...change }: PinChange) {
 export function connectionStatus(
   r?: Review,
 ): { state: "error" | "connecting" | "review"; text: string } | undefined {
+  if (r?.signIn) return { state: "error", text: "Sign-in required" };
   if (r?.error) return { state: "error", text: "Can't connect" };
   if (r?.state === "connecting")
     return { state: "connecting", text: "Connecting…" };
