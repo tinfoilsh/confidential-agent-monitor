@@ -1476,6 +1476,7 @@ export function readField(f: PresetField, raw: string): Json {
   if (f.json) return v ? JSON.parse(v) : {};
   const read = (s: string) => {
     if (f.number && s === "") s = fieldText(f, f.default);
+    if (f.optional && s === "") return s;
     const error = fieldError(f, s);
     if (error) throw new Error(error);
     return f.number ? Number(s) : s;
@@ -2306,9 +2307,10 @@ export const edits = {
                 ? { generate: f.generate[0] }
                 : null
               : values[f.key];
-      if (!f.credential)
+      if (f.credential) {
+        if (value !== null) credentials[f.key] = value;
+      } else if (!f.optional || value !== "")
         for (const path of paths(f)) putPath(connection, path, value, setup);
-      else if (value !== null) credentials[f.key] = value;
     }
     return {
       changes: sourceChanges({ connections: { [name]: connection } }),
@@ -2425,7 +2427,8 @@ export const edits = {
       );
     for (const f of plainFields(view, name))
       if (Object.hasOwn(values, f.key) && !same(f.value, values[f.key]))
-        for (const path of paths(f)) set(path, values[f.key]);
+        for (const path of paths(f))
+          set(path, f.optional && values[f.key] === "" ? null : values[f.key]);
     for (const f of credentialFields(view, name)) {
       const { mode, value } = credentials[f.key] ?? {};
       const whole =
@@ -2441,11 +2444,10 @@ export const edits = {
     }
     return {
       changes: [...changed].map((key) => {
-        const path = JSON.parse(key);
-        return {
-          path: ["connections", name, ...path],
-          value: atPath(updated, path),
-        };
+        const at = JSON.parse(key),
+          path = ["connections", name, ...at],
+          value = atPath(updated, at);
+        return value === null ? { path, delete: true } : { path, value };
       }),
       credentials: stored,
     };

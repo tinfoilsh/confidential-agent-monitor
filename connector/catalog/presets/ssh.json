@@ -47,6 +47,7 @@
         "key": "jump_host",
         "label": "Jump host",
         "help": "Leave empty to connect directly. Otherwise the Perimeter logs in here first, with the same key, and reaches Host from it.",
+        "optional": true,
         "path": ["ssh", "jump", "host"]
       },
       {
@@ -55,19 +56,21 @@
         "number": true,
         "min": 1,
         "max": 65535,
-        "default": 22,
         "hint": "22",
+        "optional": true,
         "path": ["ssh", "jump", "port"]
       },
       {
         "key": "jump_user",
         "label": "Jump user",
+        "optional": true,
         "path": ["ssh", "jump", "user"]
       },
       {
         "hint": "a line of ssh-keyscan <jump host>",
         "key": "jump_host_key",
         "label": "Jump host key",
+        "optional": true,
         "path": ["ssh", "jump", "host_key"]
       },
       {
