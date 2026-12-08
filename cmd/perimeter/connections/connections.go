@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -426,7 +427,15 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 	return nil
 }
 
-func keyComment(connection string) string { return clientName + "-" + connection }
+// A comment ends up in an authorized_keys file, so only a name that cannot break its line is part of it.
+var commentName = regexp.MustCompile(`\A[A-Za-z0-9-]+\z`)
+
+func keyComment(connection string) string {
+	if !commentName.MatchString(connection) {
+		return clientName
+	}
+	return clientName + "-" + connection
+}
 
 // GenerateCredential makes a credential of the kind a preset's field offers to generate, stored as the owner would have entered it.
 func GenerateCredential(kind, connection string) (json.RawMessage, error) {
