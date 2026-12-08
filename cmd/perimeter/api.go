@@ -405,7 +405,7 @@ type fieldMetadata struct {
 type ownerView struct {
 	Generation  uint64                         `json:"generation"`
 	Revision    uint64                         `json:"revision"`
-	Config      map[string]any                 `json:"config"`
+	Config      json.RawMessage                `json:"config"`
 	HostKey     string                         `json:"host_key"`
 	HostID      string                         `json:"host_id"`
 	CA          string                         `json:"ca"`
@@ -427,7 +427,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 		v.Presets = nil
 	}
 	var err error
-	if v.Config, err = st.Config.OwnerView(); err != nil {
+	if v.Config, err = st.ownerConfig(); err != nil {
 		return ownerView{}, err
 	}
 	for name, status := range s.table.Connections() {

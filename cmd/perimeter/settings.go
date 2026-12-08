@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pmezard/go-difflib/difflib"
@@ -34,6 +35,7 @@ import (
 
 type settings struct {
 	*config.Config
+	ownerConfig func() (json.RawMessage, error)
 	policy      *config.Program
 	catalog     map[string]config.CatalogEntry
 	catalogID   string
@@ -145,6 +147,13 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 	}
 
 	next := &settings{Config: cfg, policy: program, authority: authority, hostKey: hostKey, connections: map[string]*installed{}}
+	next.ownerConfig = sync.OnceValues(func() (json.RawMessage, error) {
+		view, err := cfg.OwnerView()
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(view)
+	})
 	plan := &settingsPlan{next: next, source: source, credentials: credentials}
 	var current map[string]*installed
 	if st := s.settings.Load(); st != nil {

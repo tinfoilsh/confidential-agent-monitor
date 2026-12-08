@@ -439,13 +439,21 @@ type ownerResolved struct {
 	Nodes    []int     `json:"nodes,omitempty"`
 }
 
-func (c *Config) OwnerView() (map[string]any, error) {
+type OwnerConfig struct {
+	Config
+	Resolved       map[string]map[string]ownerResolved `json:"resolved"`
+	ResolvedGroups map[string]map[string]ownerResolved `json:"resolved_groups"`
+	ActionTrees    map[string][]ActionNode             `json:"action_trees"`
+	Stale          map[string]map[string]string        `json:"stale,omitempty"`
+}
+
+func (c *Config) OwnerView() (OwnerConfig, error) {
 	v := *c
 	v.Connections = map[string]Connection{PerimeterConnection: builtinConnection}
 	for name, connection := range c.Connections {
 		spec, err := c.Spec(name)
 		if err != nil {
-			return nil, err
+			return OwnerConfig{}, err
 		}
 		connection.Setup = map[string]json.RawMessage{spec.Protocol: spec.Config}
 		v.Connections[name] = connection
@@ -475,21 +483,15 @@ func (c *Config) OwnerView() (map[string]any, error) {
 			resolvedGroups[name][connection] = owned("", []string{name}, connection)
 		}
 	}
-	view := map[string]any{"resolved": resolved, "resolved_groups": resolvedGroups, "action_trees": trees}
-	if stale := c.staleRules(); len(stale) != 0 {
-		view["stale"] = stale
-	}
-	out, err := facts.JSON[map[string]any](v)
-	if err != nil {
-		return nil, err
-	}
-	extra, err := facts.JSON[map[string]any](view)
-	maps.Copy(out, extra)
-	return out, err
+	return OwnerConfig{Config: v, Resolved: resolved, ResolvedGroups: resolvedGroups, ActionTrees: trees, Stale: c.staleRules()}, nil
 }
 
 func (c *Config) Effective() (string, error) {
-	v, err := c.OwnerView()
+	view, err := c.OwnerView()
+	if err != nil {
+		return "", err
+	}
+	v, err := facts.JSON[map[string]any](view)
 	if err != nil {
 		return "", err
 	}
