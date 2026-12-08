@@ -206,7 +206,12 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 			h.auditOwnerCall(facts.Observation{Title: "Migrated policy", Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(migration.Policy, plan.source)},
 				"notices": migration.Notices}}, nil)
 		}
-		for _, raw := range interrupted {
+		for id, raw := range interrupted {
+			// Settled only once its stored copy is gone, so a later unlock cannot settle it again.
+			if err := format.DeletePending(context.WithoutCancel(ctx), s.bucket, id); err != nil {
+				log.Printf("interrupted record %s: %v", id, err)
+				continue
+			}
 			r, err := decodeRecord(raw)
 			if err != nil {
 				log.Printf("interrupted record: %v", err)
@@ -219,11 +224,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	s.mu.Unlock()
 	if err != nil {
 		return false, err
-	}
-	for id := range interrupted {
-		if err := format.DeletePending(ctx, s.bucket, id); err != nil {
-			log.Printf("interrupted record %s: %v", id, err)
-		}
 	}
 	s.table.Start()
 	return initialized, nil

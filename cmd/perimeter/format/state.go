@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"strings"
 
@@ -113,12 +114,13 @@ func LoadPending(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Seal
 	records := map[string][]byte{}
 	keys, err := Storage(bucket).List(ctx, pendingPrefix, "")
 	for _, key := range keys {
-		var raw []byte
-		if raw, err = bucket.ReadAll(ctx, key); err == nil {
+		raw, err := bucket.ReadAll(ctx, key)
+		if err == nil {
 			raw, err = sealer.Open(key, raw)
 		}
 		if err != nil {
-			return nil, err
+			log.Printf("pending record %s: %v", key, err)
+			continue
 		}
 		records[strings.TrimPrefix(key, pendingPrefix)] = raw
 	}

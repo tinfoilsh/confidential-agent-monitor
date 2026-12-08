@@ -275,7 +275,12 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		case live == nil:
 			return nil, errRecordGone
 		case live.segment != "":
-			return s.readAuditRecord(r.Context(), live.segment, live.ID)
+			// A review can follow the audit, as when an expired request is saved as a rule.
+			audited, err := s.readAuditRecord(r.Context(), live.segment, live.ID)
+			if err == nil {
+				audited.State, audited.Reviews = live.State, live.Reviews
+			}
+			return audited, err
 		}
 		return live, nil
 	}))

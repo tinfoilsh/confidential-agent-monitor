@@ -180,11 +180,19 @@ func (l *Log) Page(ctx context.Context, before string, visit func(segment string
 	return "", nil
 }
 
-func (l *Log) Read(ctx context.Context, segment string) ([][]byte, error) {
-	if lines, unsaved := l.unsavedLines()[l.prefix+segment]; unsaved {
-		return lines, nil
+func (l *Log) Read(ctx context.Context, name string) ([][]byte, error) {
+	key := l.prefix + name
+	l.mu.Lock()
+	i := slices.IndexFunc(l.unsaved, func(s *segment) bool { return s.key == key })
+	var data []byte
+	if i >= 0 {
+		data = l.unsaved[i].data
 	}
-	return l.readObject(ctx, l.prefix+segment)
+	l.mu.Unlock()
+	if i >= 0 {
+		return splitLines(data), nil
+	}
+	return l.readObject(ctx, key)
 }
 
 func (l *Log) readObject(ctx context.Context, key string) ([][]byte, error) {
