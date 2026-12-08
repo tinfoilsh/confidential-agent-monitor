@@ -114,8 +114,8 @@ export type PresetField = {
   oauth?: Json;
   compose?: Json;
   optional?: boolean;
-  // The kind of key the Perimeter can make for this credential, so nobody ever holds its private half.
-  generate?: string;
+  // The kinds of key the Perimeter can make for this credential, the default first, so nobody ever holds its private half.
+  generate?: string[];
 };
 export type PresetAction = { title: string; effects?: string[] };
 export type Preset = {
@@ -2304,7 +2304,7 @@ export const edits = {
               )
             : f.secret && values[f.key] === ""
               ? f.generate
-                ? { generate: f.generate }
+                ? { generate: f.generate[0] }
                 : null
               : values[f.key];
       if (!f.credential)
@@ -2341,7 +2341,7 @@ export const edits = {
           }),
         );
         credentials[name] = {
-          [key.key]: { generate: key.generate!, share: SHARED_SSH_KEY },
+          [key.key]: { generate: key.generate![0], share: SHARED_SSH_KEY },
         };
       } else if (existing.preset === SSH_PRESET)
         changes.push({ path: ["connections", name, "ssh"], value: ssh });

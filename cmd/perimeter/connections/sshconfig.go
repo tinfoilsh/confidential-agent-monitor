@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"regexp"
 	"strconv"
@@ -133,18 +132,17 @@ func parseHop(hop string) (user, host string, port int, err error) {
 
 func parseKnownHosts(source string) ([]knownHost, error) {
 	var known []knownHost
-	for rest := []byte(source); ; {
-		marker, patterns, key, _, next, err := gossh.ParseKnownHosts(rest)
-		switch {
-		case errors.Is(err, io.EOF):
-			return known, nil
-		case err != nil:
-			return nil, fmt.Errorf("known hosts: %w", err)
-		case marker != "":
+	// A line the Perimeter cannot read, such as an ssh-mldsa44-ed25519 host key, is skipped for the host's other keys.
+	for line := range strings.Lines(source) {
+		marker, patterns, key, _, _, err := gossh.ParseKnownHosts([]byte(line))
+		if marker != "" {
 			return nil, fmt.Errorf("known hosts: @%s lines are not supported", marker)
 		}
-		known, rest = append(known, knownHost{patterns, key}), next
+		if err == nil {
+			known = append(known, knownHost{patterns, key})
+		}
 	}
+	return known, nil
 }
 
 // hostKey is the first key known_hosts lists for name, as an authorized_keys line.

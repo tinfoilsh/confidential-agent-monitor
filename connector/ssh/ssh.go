@@ -91,7 +91,7 @@ func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	signer, err := ssh.ParsePrivateKey([]byte(secret))
+	signer, err := parsePrivateKey([]byte(secret))
 	if err != nil {
 		return nil, err
 	}

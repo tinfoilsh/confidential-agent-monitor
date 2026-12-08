@@ -1264,8 +1264,18 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                       </button>
                     </Show>
                   );
+                  const [keyType, setKeyType] = createSignal("");
                   const generate = () => (
                     <Show when={field().generate}>
+                      <select
+                        aria-label="Key type"
+                        value={keyType() || field().generate![0]}
+                        onChange={(e) => setKeyType(e.currentTarget.value)}
+                      >
+                        <For each={field().generate}>
+                          {(type) => <option>{type}</option>}
+                        </For>
+                      </select>
                       <button
                         type="button"
                         disabled={m.busy()}
@@ -1284,7 +1294,9 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                           if (
                             await m.edit([], undefined, {
                               [props.name]: {
-                                [key]: { generate: field().generate! },
+                                [key]: {
+                                  generate: keyType() || field().generate![0],
+                                },
                               },
                             })
                           )

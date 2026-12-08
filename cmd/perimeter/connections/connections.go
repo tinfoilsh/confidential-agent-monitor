@@ -429,10 +429,7 @@ func keyComment(connection string) string {
 
 // GenerateCredential makes a credential of the kind a preset's field offers to generate, stored as the owner would have entered it.
 func GenerateCredential(kind, connection string) (json.RawMessage, error) {
-	if kind != ssh.KeyTypeEd25519 {
-		return nil, fmt.Errorf("cannot generate a %s credential; only %s", kind, ssh.KeyTypeEd25519)
-	}
-	key, err := ssh.GenerateKey(keyComment(connection))
+	key, err := ssh.GenerateKey(kind, keyComment(connection))
 	if err != nil {
 		return nil, err
 	}

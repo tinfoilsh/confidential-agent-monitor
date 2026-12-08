@@ -76,7 +76,7 @@
         "multiline": true,
         "credential": true,
         "secret": true,
-        "generate": "ssh-ed25519"
+        "generate": ["ecdsa-sha2-nistp384", "ssh-ed25519", "ssh-mldsa44-ed25519"]
       }
     ]
   }
