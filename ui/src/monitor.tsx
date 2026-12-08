@@ -136,6 +136,16 @@ function createMonitor(options: MonitorOptions) {
           draft[section] = value;
         }),
     ] as const;
+  // Open rows by key, so a row re-created by scrolling or revisiting a page stays open.
+  const [disclosed, setDisclosed] = createStore<Record<string, boolean>>({});
+  const disclosure = (key: string, initial = false) =>
+    [
+      () => disclosed[key] ?? initial,
+      (open: boolean) =>
+        setDisclosed((draft) => {
+          draft[key] = open;
+        }),
+    ] as const;
   const [dismissed, setDismissed] = createSignal<string[]>(
     (() => {
       try {
@@ -590,6 +600,7 @@ function createMonitor(options: MonitorOptions) {
     activity,
     setActivity,
     search,
+    disclosure,
     dismissed,
     dismiss,
     api,

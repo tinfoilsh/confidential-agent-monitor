@@ -131,6 +131,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
               <Disclosure
                 class="resource-disclosure agent-item"
                 open={props.expanded === name}
+                persist={href("agents", name)}
                 summary={
                   <>
                     <Icon name={owner.IDENTITY_TYPES[type(name)].icon} />
@@ -238,6 +239,7 @@ function Groups(props: { expanded?: string }) {
             <Disclosure
               class="resource-disclosure agent-item"
               open={props.expanded === group}
+              persist={href("group", group)}
               summary={
                 <>
                   <Icon name="tag" />
@@ -668,6 +670,7 @@ function Actions(props: {
   own?: Record<string, owner.Mode>;
   nodes: owner.AccessNode[];
   noun?: string;
+  persist?: string;
   onSet: (
     actions: Record<string, owner.Mode | null>,
   ) => Promise<boolean> | void;
@@ -757,6 +760,7 @@ function Actions(props: {
               connection={props.connection}
               own={props.own}
               nodes={node().children}
+              persist={props.persist}
               onSet={props.onSet}
             />
           </div>
@@ -771,6 +775,7 @@ function Actions(props: {
             <Disclosure
               class="access-action-group"
               summaryClass="access-action hstack gap-12"
+              persist={props.persist && `${props.persist}/${key}`}
               label={node().title}
               chevron={false}
               summary={controls()}
@@ -808,7 +813,14 @@ export function AgentConnectionAccess(props: {
         props.holder,
       )[0],
   );
-  const [expanded, setExpanded] = createSignal(
+  const key = href(
+    "access",
+    props.holder ?? "identities",
+    props.name,
+    props.connection,
+  );
+  const [expanded, setExpanded] = m.disclosure(
+    key,
     !!props.defaultOpen && (entry().reaches || entry().overrides > 0),
   );
   // The shared tree has the holder's shape; reading entry().actions would settle every closed row's tree.
@@ -965,6 +977,7 @@ export function AgentConnectionAccess(props: {
                     connection={props.connection}
                     own={entry().own?.actions}
                     nodes={shown()}
+                    persist={key}
                     onSet={(actions) =>
                       props.onActions
                         ? props.onActions(actions)
