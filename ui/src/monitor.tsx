@@ -208,11 +208,9 @@ function createMonitor(options: MonitorOptions) {
       const controller = new AbortController();
       onCleanup(() => controller.abort());
       try {
-        const next =
-          wrote ??
-          (await source.read(
-            AbortSignal.any([controller.signal, lifetime.signal]),
-          ));
+        // Awaiting a written snapshot too keeps the writes below out of this computation's scope.
+        const next = await (wrote ??
+          source.read(AbortSignal.any([controller.signal, lifetime.signal])));
         setLocked(false);
         setError("");
         if (!options.client)
