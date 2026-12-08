@@ -390,6 +390,9 @@ func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
 	if c == nil {
 		return nil, httpError{fmt.Errorf("no connection %s", name), http.StatusNotFound}
 	}
+	if m.table.Connections()[name].State != core.StateError {
+		return m.viewAfter(r, nil)
+	}
 	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(st, c))
 	m.table.Start()
 	return m.viewAfter(r, nil)
