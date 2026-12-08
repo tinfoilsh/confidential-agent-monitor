@@ -34,7 +34,7 @@
         "label": "Refuse SSH",
         "boolean": true,
         "default": true,
-        "help": "Closes a connection that opens as SSH, so bunkers reach servers only through an SSH connection.",
+        "help": "Closes a connection that opens with a plain SSH handshake. Tunneled SSH is not blocked.",
         "path": ["tcp", "refuse_ssh"]
       }
     ],
