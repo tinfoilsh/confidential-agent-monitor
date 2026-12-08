@@ -1,4 +1,20 @@
-import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+import {
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  onSettled,
+  untrack,
+} from "solid-js";
+import {
+  Virtualizer,
+  elementScroll,
+  observeElementOffset,
+  observeElementRect,
+  type VirtualizerOptions,
+} from "@tanstack/virtual-core";
 import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
@@ -801,6 +817,8 @@ export function AgentConnectionAccess(props: {
   access?: ReturnType<typeof owner.agentAccess>[number];
   onActions?: (actions: Record<string, owner.Mode | null>) => void;
   control?: JSX.Element;
+  index?: number;
+  ref?: (row: HTMLDivElement) => void;
 }) {
   const m = useMonitor();
   const entry = createMemo(
@@ -893,7 +911,7 @@ export function AgentConnectionAccess(props: {
     </>
   );
   return (
-    <div class="acct">
+    <div class="acct" ref={props.ref} data-index={props.index}>
       <div class="row">
         <button
           class={["access-toggle", { off: !entry().reaches }]}
@@ -1013,30 +1031,43 @@ export function AgentConnectionAccess(props: {
     </div>
   );
 }
-// Past this many connections, the ones a holder neither reaches nor sets wait behind a button.
-const SHORT_CONNECTION_LIST = 20;
+// Rows are drawn only around the visible part of the list, at this height until measured.
+const ROW_ESTIMATE_PX = 49;
+const OVERSCAN_ROWS = 6;
 // Named for its bunker, so the rows below read as that bunker's settings.
 function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
-  const [all, setAll] = createSignal(false);
-  // A listed row stays, so turning its connection off does not pull it from under the pointer.
-  const kept = new Set<string>();
-  const listed = createMemo(() => {
-    const access = owner
-      .agentAccess(m.view()!, props.name, undefined, props.holder)
-      .filter((entry) => entry.connection !== owner.BUNKERS);
-    for (const entry of access)
-      if (entry.reaches || entry.own) kept.add(entry.connection);
-    const shown = access
-      .map((entry) => entry.connection)
-      .filter(
-        (connection) =>
-          all() ||
-          access.length <= SHORT_CONNECTION_LIST ||
-          kept.has(connection),
-      );
-    return { shown, hidden: access.length - shown.length };
+  const rows = createMemo(() => [
+    ...(owner.sandboxNames(m.view()!).length > 1 ? [owner.BUNKERS] : []),
+    ...Object.keys(m.view()!.config.connections ?? {}).filter(
+      (connection) => connection !== owner.BUNKERS,
+    ),
+  ]);
+  let list!: HTMLDivElement;
+  const [version, setVersion] = createSignal(0);
+  const options = (): VirtualizerOptions<HTMLDivElement, HTMLDivElement> => ({
+    count: rows().length,
+    getScrollElement: () => list,
+    estimateSize: () => ROW_ESTIMATE_PX,
+    getItemKey: (index) => rows()[index],
+    overscan: OVERSCAN_ROWS,
+    scrollToFn: elementScroll,
+    observeElementRect,
+    observeElementOffset,
+    useAnimationFrameWithResizeObserver: true,
+    onChange: () => setVersion((v) => v + 1),
   });
+  const virtualizer = new Virtualizer(untrack(options));
+  createEffect(options, (next) => {
+    virtualizer.setOptions(next);
+    setVersion((v) => v + 1);
+  });
+  onSettled(() => {
+    const cleanup = virtualizer._didMount();
+    virtualizer._willUpdate();
+    return cleanup;
+  });
+  const items = createMemo(() => (version(), virtualizer.getVirtualItems()));
   return (
     <section
       class="stack gap-12"
@@ -1052,37 +1083,32 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
               : `What ${props.name} can reach through the Perimeter, and what asks you first.`
         }
       />
-      <div class="agent-access">
-        <Show when={owner.sandboxNames(m.view()!).length > 1}>
-          <AgentConnectionAccess
-            name={props.name}
-            holder={props.holder}
-            connection={owner.BUNKERS}
-            title={m.view()!.presets[owner.BUNKERS].title}
-          />
-        </Show>
-        <For each={listed().shown}>
-          {(connection) => (
-            <AgentConnectionAccess
-              name={props.name}
-              holder={props.holder}
-              connection={connection}
-              title={
-                owner.isBuiltin(connection)
-                  ? owner.presetOf(m.view()!, connection).title
-                  : undefined
-              }
-            />
-          )}
-        </For>
-        <Show when={listed().hidden}>
-          <p>
-            <button type="button" class="link" onClick={() => setAll(true)}>
-              Show {listed().hidden} more{" "}
-              {listed().hidden === 1 ? "connection" : "connections"}
-            </button>
-          </p>
-        </Show>
+      <div class="agent-access virtual" ref={list}>
+        <div
+          style={{
+            "padding-top": `${items()[0]?.start ?? 0}px`,
+            "padding-bottom": `${virtualizer.getTotalSize() - (items().at(-1)?.end ?? 0)}px`,
+          }}
+        >
+          <For each={items().map((item) => rows()[item.index])}>
+            {(connection, i) => (
+              <AgentConnectionAccess
+                ref={virtualizer.measureElement}
+                index={items()[i()]?.index}
+                name={props.name}
+                holder={props.holder}
+                connection={connection}
+                title={
+                  connection === owner.BUNKERS
+                    ? m.view()!.presets[owner.BUNKERS].title
+                    : owner.isBuiltin(connection)
+                      ? owner.presetOf(m.view()!, connection).title
+                      : undefined
+                }
+              />
+            )}
+          </For>
+        </div>
         <Show
           when={
             !owner
