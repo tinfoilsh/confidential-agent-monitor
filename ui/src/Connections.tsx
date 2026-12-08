@@ -835,9 +835,11 @@ export function AddConnection(props: { preset: string }) {
                           })
                         }
                         help={
-                          field.secret && !field.optional
-                            ? "Leave blank to configure later."
-                            : undefined
+                          field.generate
+                            ? "Leave blank to have the Perimeter generate a key. Its private half never leaves the Perimeter."
+                            : field.secret && !field.optional
+                              ? "Leave blank to configure later."
+                              : undefined
                         }
                       />
                     </div>
@@ -918,7 +920,54 @@ export function AddConnection(props: { preset: string }) {
           </For>
         </div>
       </form>
+      <Show when={props.preset === owner.SSH_PRESET}>
+        <ImportSSHConfig />
+      </Show>
     </Show>
+  );
+}
+function ImportSSHConfig() {
+  const m = useMonitor();
+  const [config, setConfig] = createSignal(""),
+    [knownHosts, setKnownHosts] = createSignal("");
+  return (
+    <form
+      class="form-fields"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (
+          await m.perform((client) =>
+            client.importSSHConfig(m.view()!, config(), knownHosts()),
+          )
+        )
+          location.hash = href("connections");
+      }}
+    >
+      <SectionHeading
+        title="Import from an SSH config"
+        description="Each host the config names becomes an SSH server, reached through its ProxyJump hosts. New servers share one generated key."
+      />
+      <Field
+        field={{ key: "config", label: "SSH config", multiline: true }}
+        value={config()}
+        onInput={setConfig}
+      />
+      <Field
+        field={{
+          key: "known_hosts",
+          label: "Known hosts",
+          multiline: true,
+          hint: "ssh-keyscan output for each host",
+        }}
+        value={knownHosts()}
+        onInput={setKnownHosts}
+      />
+      <div class="form-actions">
+        <button class="primary" disabled={m.busy()}>
+          Import servers
+        </button>
+      </div>
+    </form>
   );
 }
 function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
@@ -1070,6 +1119,51 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                       </button>
                     </Show>
                   );
+                  const [keyType, setKeyType] = createSignal("");
+                  const generate = () => (
+                    <Show when={field().generate}>
+                      <select
+                        aria-label="Key type"
+                        value={keyType() || field().generate![0]}
+                        onChange={(e) => setKeyType(e.currentTarget.value)}
+                      >
+                        <For each={field().generate}>
+                          {(type) => <option>{type}</option>}
+                        </For>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={m.busy()}
+                        onClick={async () => {
+                          if (
+                            field().stored &&
+                            !(await askConfirm({
+                              title: "Generate a new key?",
+                              description:
+                                "It replaces the current key. Servers refuse the new key until you add its public key to them.",
+                              confirmLabel: "Generate new key",
+                              destructive: true,
+                            }))
+                          )
+                            return;
+                          if (
+                            await m.edit([], undefined, {
+                              [props.name]: {
+                                [key]: {
+                                  generate: keyType() || field().generate![0],
+                                },
+                              },
+                            })
+                          )
+                            setDrafts((drafts) => {
+                              delete drafts[key];
+                            });
+                        }}
+                      >
+                        {field().stored ? "Generate new key" : "Generate key"}
+                      </button>
+                    </Show>
+                  );
                   const entry = () => (
                     <div
                       class="credential"
@@ -1109,6 +1203,7 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                             </div>
                             <div class="form-actions">
                               {signIn()}
+                              {generate()}
                               <button
                                 type="button"
                                 onClick={() =>
@@ -1158,8 +1253,22 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                         </Show>
                         <div class="credential-header">
                           <p class="muted field-help">{status()}</p>
-                          <div class="form-actions">{signIn()}</div>
+                          <div class="form-actions">
+                            {signIn()}
+                            {generate()}
+                          </div>
                         </div>
+                      </Show>
+                      <Show when={field().public_key}>
+                        <CopyField
+                          label="Public key"
+                          value={field().public_key!}
+                          copyLabel={`Copy public key for ${props.name}`}
+                        />
+                        <p class="muted field-help">
+                          Add this line to ~/.ssh/authorized_keys on each
+                          server. The private key stays in the Perimeter.
+                        </p>
                       </Show>
                       <Show when={local()}>
                         <LocalSignIn />

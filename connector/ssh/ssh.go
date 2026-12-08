@@ -1,4 +1,4 @@
-package session
+package ssh
 
 import (
 	"cmp"
@@ -33,6 +33,8 @@ type SSH struct {
 	Port    int    `json:"port"`
 	User    string `json:"user"`
 	HostKey string `json:"host_key"`
+	// Jump is a server logged in to first, with the same key, to reach Host from; one with no host is none.
+	Jump *SSH `json:"jump,omitempty"`
 }
 
 func ParseSSH(config json.RawMessage) (*SSH, error) {
@@ -40,7 +42,19 @@ func ParseSSH(config json.RawMessage) (*SSH, error) {
 	return t, facts.DecodeNumbers(config, t)
 }
 
-func (t *SSH) Hosts() []string { return []string{t.Host} }
+func (t *SSH) Hosts() []string {
+	if jump := t.via(); jump != nil {
+		return jump.Hosts()
+	}
+	return []string{t.Host}
+}
+
+func (t *SSH) via() *SSH {
+	if t.Jump == nil || t.Jump.Host == "" {
+		return nil
+	}
+	return t.Jump
+}
 
 type stream struct {
 	ctx    context.Context
@@ -62,6 +76,13 @@ type upstream struct {
 }
 
 func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
+	if jump := t.via(); jump != nil {
+		client, err := jump.dial(s, u)
+		if err != nil {
+			return nil, fmt.Errorf("jump host %s: %w", jump.Host, err)
+		}
+		u.dial = client.DialContext
+	}
 	hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(t.HostKey))
 	if err != nil {
 		return nil, fmt.Errorf("host_key: %w", err)
@@ -70,7 +91,7 @@ func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	signer, err := ssh.ParsePrivateKey([]byte(secret))
+	signer, err := parsePrivateKey([]byte(secret))
 	if err != nil {
 		return nil, err
 	}
@@ -162,28 +183,36 @@ func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) er
 			upCh.CloseWrite()
 		}
 	})
+	var answering sync.Mutex
 	workers.Go(func() {
-		forwardRequests(upCh, reqs, check)
+		forwardRequests(upCh, reqs, check, &answering)
 		upCh.Close()
 	})
 	var replies, output sync.WaitGroup
-	replies.Go(func() { forwardRequests(ch, upReqs, nil) })
+	replies.Go(func() { forwardRequests(ch, upReqs, nil, new(sync.Mutex)) })
 	output.Go(func() { io.Copy(ch, upCh) })
 	io.Copy(ch.Stderr(), upCh.Stderr())
 	output.Wait()
 	ch.CloseWrite()
 	replies.Wait()
+	// A command can end before the reply that started it is passed on, which closing first would drop.
+	answering.Lock()
+	ch.Close()
+	answering.Unlock()
 }
 
-func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) error) {
+func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) error, busy *sync.Mutex) {
 	for r := range reqs {
+		allowed := !slices.Contains(refusedRequests, r.Type) && (check == nil || check(r) == nil)
+		busy.Lock()
 		ok := false
-		if !slices.Contains(refusedRequests, r.Type) && (check == nil || check(r) == nil) {
+		if allowed {
 			ok, _ = dst.SendRequest(r.Type, r.WantReply, r.Payload)
 		}
 		if r.WantReply {
 			r.Reply(ok, nil)
 		}
+		busy.Unlock()
 	}
 }
 

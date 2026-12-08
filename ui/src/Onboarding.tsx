@@ -112,7 +112,17 @@ export function Onboarding(props: {
     createSignal<owner.OnboardingChoices["network"]>("ask");
   const [registries, setRegistries] = createSignal(true);
   const [missing, setMissing] = createSignal("");
-  const offered = () => CONNECTIONS.filter((s) => m.view()!.presets[s.preset]);
+  const offered = () =>
+    CONNECTIONS.filter(
+      (s) =>
+        m.view()!.presets[s.preset] &&
+        !(
+          m.options.product &&
+          owner
+            .setupFields(m.view()!, s.preset)
+            .some((f) => owner.loopbackSignIn(f, {}))
+        ),
+    );
   const chosen = () => offered().filter((s) => picked().includes(s.preset));
   const toggle = (preset: string) =>
     setPicked((list) =>

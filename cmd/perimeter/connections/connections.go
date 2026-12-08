@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,9 +25,9 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/nats"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/postgres"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/redis"
-	"github.com/tinfoilsh/confidential-agent-monitor/connector/session"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/signer"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/slots"
+	"github.com/tinfoilsh/confidential-agent-monitor/connector/ssh"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tcp"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/udp"
@@ -35,7 +36,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
-	"golang.org/x/crypto/ssh"
+	gossh "golang.org/x/crypto/ssh"
 )
 
 const (
@@ -52,8 +53,8 @@ const (
 )
 
 var (
-	sftpLimits = session.SFTPLimits{Packet: 1 << 20, Handles: 1024}
-	cliLimits  = session.Limits{Stdin: 1 << 20, WaitDelay: time.Second}
+	sftpLimits = ssh.SFTPLimits{Packet: 1 << 20, Handles: 1024}
+	cliLimits  = ssh.Limits{Stdin: 1 << 20, WaitDelay: time.Second}
 	natsLimits = nats.Limits{Payload: 1 << 20, Line: 8192, Subscriptions: 1024, PendingMessages: 128, PendingBytes: 4 << 20, Timeout: upstreamTimeout}
 	httpSlots  = slots.Options{Prefix: placeholderPrefix, MaxSignedBody: maxSignedBodyBytes}
 )
@@ -391,20 +392,20 @@ func (t UserAgentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 	var hosts []string
-	var handler func(netx.DialContext, ssh.Signer, func(context.Context) (string, error)) connector.Serve
+	var handler func(netx.DialContext, gossh.Signer, func(context.Context) (string, error)) connector.Serve
 	if spec.Protocol == "ssh" {
-		c, err := session.ParseSSH(spec.Config)
+		c, err := ssh.ParseSSH(spec.Config)
 		if err != nil {
 			return err
 		}
 		hosts, handler = c.Hosts(), c.Handler
 	} else {
-		c, err := session.ParseSFTP(spec.Config)
+		c, err := ssh.ParseSFTP(spec.Config)
 		if err != nil {
 			return err
 		}
 		hosts = c.Hosts()
-		handler = func(dial netx.DialContext, host ssh.Signer, key func(context.Context) (string, error)) connector.Serve {
+		handler = func(dial netx.DialContext, host gossh.Signer, key func(context.Context) (string, error)) connector.Serve {
 			return c.Handler(dial, host, key, sftpLimits)
 		}
 	}
@@ -416,8 +417,35 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 	return nil
 }
 
+// A comment ends up in an authorized_keys file, so only a name that cannot break its line is part of it.
+var commentName = regexp.MustCompile(`\A[A-Za-z0-9-]+\z`)
+
+func keyComment(connection string) string {
+	if !commentName.MatchString(connection) {
+		return clientName
+	}
+	return clientName + "-" + connection
+}
+
+func GenerateCredential(kind string) (json.RawMessage, error) {
+	key, err := ssh.GenerateKey(kind)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(key)
+}
+
+// Only a key stored as text has one to show; a key in a file is not read for a view.
+func PublicKey(protocol, connection string, raw json.RawMessage) string {
+	var private string
+	if protocol != "ssh" && protocol != "sftp" || json.Unmarshal(raw, &private) != nil {
+		return ""
+	}
+	return ssh.AuthorizedKey(private, keyComment(connection))
+}
+
 func parseCLI(spec config.ConnectionSpec, p *Setup) error {
-	c, err := session.ParseCLI(spec.Config)
+	c, err := ssh.ParseCLI(spec.Config)
 	if err != nil {
 		return err
 	}

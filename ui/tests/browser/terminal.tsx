@@ -177,6 +177,7 @@ const client: owner.OwnerApi = {
   archived: unexpected,
   unlock: unexpected,
   onboard: unexpected,
+  importSSHConfig: unexpected,
   decide: unexpected,
   enroll: unexpected,
   signIn: unexpected,

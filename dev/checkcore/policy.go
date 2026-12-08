@@ -44,7 +44,7 @@ var packages = map[string]rule{
 	"connector/nats":                {protocol, []string{"core/connector", "core/facts"}},
 	"connector/postgres":            {protocol, []string{"core/connector", "core/facts"}},
 	"connector/redis":               {protocol, []string{"core/connector", "core/facts"}},
-	"connector/session":             {protocol, []string{"core/connector", "core/facts"}},
+	"connector/ssh":                 {protocol, []string{"core/connector", "core/facts"}},
 	"connector/signer":              {protocol, []string{"core/connector", "core/facts"}},
 	"connector/tcp":                 {protocol, []string{"core/connector", "core/facts", "core/transport/netx"}},
 	"connector/tinfoil":             {product, []string{"connector/tinfoil/messages", "connector/slots", "connector/web", "connector/worker", "core/connector", "core/facts", "core/transport/netx"}},
@@ -64,7 +64,7 @@ var packages = map[string]rule{
 		"cmd/perimeter/config", "cmd/perimeter/format", "cmd/perimeter/sandbox",
 		"core/connector", "core/facts", "core/transport/netx",
 		"connector/email", "connector/mcp", "connector/mqtt", "connector/nats", "connector/postgres",
-		"connector/redis", "connector/session", "connector/signer", "connector/slots", "connector/tcp",
+		"connector/redis", "connector/ssh", "connector/signer", "connector/slots", "connector/tcp",
 		"connector/tinfoil", "connector/udp", "connector/web", "connector/worker",
 	}},
 	"cmd/perimeter": {application, []string{
@@ -94,7 +94,7 @@ var modules = []string{
 	".", "cmd/other", "cmd/perimeter", "cmd/slackreview", "core/tomledit",
 	"connector/browser", "connector/credential", "connector/email", "connector/mcp",
 	"connector/mqtt", "connector/nats", "connector/postgres", "connector/redis",
-	"connector/session", "connector/slots", "connector/tinfoil", "connector/web",
+	"connector/ssh", "connector/slots", "connector/tinfoil", "connector/web",
 	"dev/manual_tests", "dev/presets",
 }
 
