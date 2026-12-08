@@ -23,6 +23,7 @@
     "@phosphor-icons/core": "2.1.1",
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.5",
+    "@tanstack/virtual-core": "3.19.17",
     "@tinfoilsh/noise": "https://github.com/tinfoilsh/noise/releases/download/v0.1.0-rc.1/tinfoilsh-noise-0.1.0-rc.1.tgz",
     "@tinfoilsh/passkey-kit": "0.2.4",
     "@tinfoilsh/verifier": "2.0.0-rc.1",

@@ -395,16 +395,20 @@ export function Disclosure(props: {
   summaryClass?: string;
   label?: string;
   open?: boolean;
+  // Keeps the open state in the monitor under this key, so it outlives the row.
+  persist?: string;
   chevron?: boolean;
   summary: JSX.Element;
   children: (open: Accessor<boolean>) => JSX.Element;
 }) {
-  const [open, setOpen] = createSignal(() => !!props.open);
+  const [open, setOpen] = props.persist
+    ? useMonitor().disclosure(props.persist, !!props.open)
+    : createSignal(() => !!props.open);
   const visited = createMemo((was: boolean = false) => was || open());
   return (
     <details
       class={props.class}
-      open={props.open}
+      open={open()}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary
