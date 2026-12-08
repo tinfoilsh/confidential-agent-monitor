@@ -7,6 +7,7 @@ require (
 	github.com/coder/websocket v1.8.15
 	github.com/flynn/noise v1.1.0
 	github.com/google/jsonschema-go v0.4.3
+	github.com/kevinburke/ssh_config v1.6.0
 	github.com/klauspost/compress v1.20.0
 	github.com/open-policy-agent/opa v1.20.2
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2
@@ -19,8 +20,8 @@ require (
 	github.com/tinfoilsh/confidential-agent-monitor/connector/nats v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/postgres v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/redis v0.0.0
-	github.com/tinfoilsh/confidential-agent-monitor/connector/session v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/slots v0.0.0
+	github.com/tinfoilsh/confidential-agent-monitor/connector/ssh v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/web v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/core/tomledit v0.0.0
@@ -183,8 +184,8 @@ replace (
 	github.com/tinfoilsh/confidential-agent-monitor/connector/nats => ../../connector/nats
 	github.com/tinfoilsh/confidential-agent-monitor/connector/postgres => ../../connector/postgres
 	github.com/tinfoilsh/confidential-agent-monitor/connector/redis => ../../connector/redis
-	github.com/tinfoilsh/confidential-agent-monitor/connector/session => ../../connector/session
 	github.com/tinfoilsh/confidential-agent-monitor/connector/slots => ../../connector/slots
+	github.com/tinfoilsh/confidential-agent-monitor/connector/ssh => ../../connector/ssh
 	github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil => ../../connector/tinfoil
 	github.com/tinfoilsh/confidential-agent-monitor/connector/web => ../../connector/web
 	github.com/tinfoilsh/confidential-agent-monitor/core/tomledit => ../../core/tomledit

@@ -25,9 +25,9 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/nats"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/postgres"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/redis"
-	"github.com/tinfoilsh/confidential-agent-monitor/connector/session"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/signer"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/slots"
+	"github.com/tinfoilsh/confidential-agent-monitor/connector/ssh"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tcp"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/udp"
@@ -36,7 +36,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
-	"golang.org/x/crypto/ssh"
+	gossh "golang.org/x/crypto/ssh"
 )
 
 const (
@@ -53,8 +53,8 @@ const (
 )
 
 var (
-	sftpLimits = session.SFTPLimits{Packet: 1 << 20, Handles: 1024}
-	cliLimits  = session.Limits{Stdin: 1 << 20, WaitDelay: time.Second}
+	sftpLimits = ssh.SFTPLimits{Packet: 1 << 20, Handles: 1024}
+	cliLimits  = ssh.Limits{Stdin: 1 << 20, WaitDelay: time.Second}
 	natsLimits = nats.Limits{Payload: 1 << 20, Line: 8192, Subscriptions: 1024, PendingMessages: 128, PendingBytes: 4 << 20, Timeout: upstreamTimeout}
 	httpSlots  = slots.Options{Prefix: placeholderPrefix, MaxSignedBody: maxSignedBodyBytes}
 )
@@ -392,20 +392,20 @@ func (t UserAgentTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 	var hosts []string
-	var handler func(netx.DialContext, ssh.Signer, func(context.Context) (string, error)) connector.Serve
+	var handler func(netx.DialContext, gossh.Signer, func(context.Context) (string, error)) connector.Serve
 	if spec.Protocol == "ssh" {
-		c, err := session.ParseSSH(spec.Config)
+		c, err := ssh.ParseSSH(spec.Config)
 		if err != nil {
 			return err
 		}
 		hosts, handler = c.Hosts(), c.Handler
 	} else {
-		c, err := session.ParseSFTP(spec.Config)
+		c, err := ssh.ParseSFTP(spec.Config)
 		if err != nil {
 			return err
 		}
 		hosts = c.Hosts()
-		handler = func(dial netx.DialContext, host ssh.Signer, key func(context.Context) (string, error)) connector.Serve {
+		handler = func(dial netx.DialContext, host gossh.Signer, key func(context.Context) (string, error)) connector.Serve {
 			return c.Handler(dial, host, key, sftpLimits)
 		}
 	}
@@ -429,10 +429,10 @@ func keyComment(connection string) string {
 
 // GenerateCredential makes a credential of the kind a preset's field offers to generate, stored as the owner would have entered it.
 func GenerateCredential(kind, connection string) (json.RawMessage, error) {
-	if kind != session.KeyTypeEd25519 {
-		return nil, fmt.Errorf("cannot generate a %s credential; only %s", kind, session.KeyTypeEd25519)
+	if kind != ssh.KeyTypeEd25519 {
+		return nil, fmt.Errorf("cannot generate a %s credential; only %s", kind, ssh.KeyTypeEd25519)
 	}
-	key, err := session.GenerateKey(keyComment(connection))
+	key, err := ssh.GenerateKey(keyComment(connection))
 	if err != nil {
 		return nil, err
 	}
@@ -446,11 +446,11 @@ func PublicKey(protocol, connection, name string, raw json.RawMessage) string {
 	if protocol != "ssh" && protocol != "sftp" || name != "key" || json.Unmarshal(raw, &private) != nil {
 		return ""
 	}
-	return session.AuthorizedKey(private, keyComment(connection))
+	return ssh.AuthorizedKey(private, keyComment(connection))
 }
 
 func parseCLI(spec config.ConnectionSpec, p *Setup) error {
-	c, err := session.ParseCLI(spec.Config)
+	c, err := ssh.ParseCLI(spec.Config)
 	if err != nil {
 		return err
 	}

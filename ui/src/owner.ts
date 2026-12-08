@@ -257,6 +257,12 @@ export type OwnerApi = {
     credentials?: { [connection: string]: Credentials },
     signal?: AbortSignal,
   ): Promise<View>;
+  importSSHConfig(
+    view: View,
+    config: string,
+    knownHosts: string,
+    signal?: AbortSignal,
+  ): Promise<View>;
   decide(
     id: string,
     decision: Choice,
@@ -666,6 +672,19 @@ export function ownerApi(
         { changes, credentials, revision },
         signal,
       ),
+    async importSSHConfig(view, config, knownHosts, signal) {
+      const { servers } = await post<{ servers: { [alias: string]: Json } }>(
+        "/ssh-config",
+        { config, known_hosts: knownHosts },
+        signal,
+      );
+      return snapshot(
+        "POST",
+        "/policy/edits",
+        { ...edits.importSSH(view, servers), revision },
+        signal,
+      );
+    },
     decide: (id, decision, gaps, signal) =>
       snapshot(
         "POST",
@@ -868,6 +887,9 @@ export const onboarded = (view: View) =>
 const connections = (view: View) => view.config.connections ?? {};
 export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
+export const SSH_PRESET = "ssh";
+// Servers imported together share one generated key, named for this in its comment.
+const SHARED_SSH_KEY = "ssh-config";
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
@@ -2293,6 +2315,42 @@ export const edits = {
       changes: sourceChanges({ connections: { [name]: connection } }),
       credentials,
     };
+  },
+  // A server already set up under its name keeps its key and access.
+  importSSH(
+    view: View,
+    servers: { [alias: string]: Json },
+  ): { changes: Change[]; credentials: { [connection: string]: Credentials } } {
+    const preset = view.presets[SSH_PRESET],
+      key = setupFields(view, SSH_PRESET).find((f) => f.generate)!;
+    const changes: Change[] = [],
+      credentials: { [connection: string]: Credentials } = {};
+    for (const [alias, ssh] of Object.entries(servers)) {
+      const name = alias.replaceAll(".", "-"),
+        existing = connections(view)[name];
+      if (!NAME.test(name))
+        throw new Error(
+          `Rename the host ${alias} using letters, numbers, dots, and hyphens.`,
+        );
+      if (!existing) {
+        changes.push(
+          ...sourceChanges({
+            connections: {
+              [name]: { preset: SSH_PRESET, ...preset.defaults, ssh },
+            },
+          }),
+        );
+        credentials[name] = {
+          [key.key]: { generate: key.generate!, share: SHARED_SSH_KEY },
+        };
+      } else if (existing.preset === SSH_PRESET)
+        changes.push({ path: ["connections", name, "ssh"], value: ssh });
+      else
+        throw new Error(
+          `A connection named ${name} already exists. Rename the host ${alias} in the SSH config.`,
+        );
+    }
+    return { changes, credentials };
   },
   addCustomApi(
     view: View,

@@ -1,4 +1,4 @@
-module github.com/tinfoilsh/confidential-agent-monitor/connector/session
+module github.com/tinfoilsh/confidential-agent-monitor/connector/ssh
 
 go 1.27.3
 

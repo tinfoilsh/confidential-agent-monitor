@@ -1072,7 +1072,54 @@ export function AddConnection(props: { preset: string }) {
           </For>
         </div>
       </form>
+      <Show when={props.preset === owner.SSH_PRESET}>
+        <ImportSSHConfig />
+      </Show>
     </Show>
+  );
+}
+function ImportSSHConfig() {
+  const m = useMonitor();
+  const [config, setConfig] = createSignal(""),
+    [knownHosts, setKnownHosts] = createSignal("");
+  return (
+    <form
+      class="form-fields"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (
+          await m.perform((client) =>
+            client.importSSHConfig(m.view()!, config(), knownHosts()),
+          )
+        )
+          location.hash = href("connections");
+      }}
+    >
+      <SectionHeading
+        title="Import from an SSH config"
+        description="Each host the config names becomes an SSH server, reached through its ProxyJump hosts. New servers share one generated key."
+      />
+      <Field
+        field={{ key: "config", label: "SSH config", multiline: true }}
+        value={config()}
+        onInput={setConfig}
+      />
+      <Field
+        field={{
+          key: "known_hosts",
+          label: "Known hosts",
+          multiline: true,
+          hint: "ssh-keyscan output for each host",
+        }}
+        value={knownHosts()}
+        onInput={setKnownHosts}
+      />
+      <div class="form-actions">
+        <button class="primary" disabled={m.busy()}>
+          Import servers
+        </button>
+      </div>
+    </form>
   );
 }
 function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
