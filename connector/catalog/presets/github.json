@@ -6317,7 +6317,7 @@
             "read:org",
             "gist"
           ],
-          "scope": "repo read:org gist",
+          "scope": "repo read:org gist workflow",
           "token_url": "https://github.com/login/oauth/access_token"
         },
         "secret": true
