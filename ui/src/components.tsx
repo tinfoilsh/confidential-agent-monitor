@@ -542,7 +542,7 @@ export function Field(props: {
           <textarea
             id={id}
             aria-describedby={help() ? `${id}-help` : undefined}
-            rows={6}
+            rows={3}
             value={props.value}
             onInput={(e) => props.onInput(e.currentTarget.value)}
           />
