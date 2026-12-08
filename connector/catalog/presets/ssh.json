@@ -48,7 +48,8 @@
         "label": "Private key",
         "multiline": true,
         "credential": true,
-        "secret": true
+        "secret": true,
+        "generate": "ssh-ed25519"
       }
     ]
   }

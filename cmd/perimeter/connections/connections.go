@@ -117,6 +117,12 @@ func Operations(spec config.ConnectionSpec) (map[string]facts.Observation, error
 		return web.Operations(spec.Definition, spec.MatchOnly)
 	case "mcp", "tinfoil-mcp":
 		return mcp.Operations(spec.Config, spec.Definition)
+	case "ssh":
+		c, err := session.ParseSSH(spec.Config)
+		if err != nil {
+			return nil, err
+		}
+		return c.Operations(), nil
 	}
 	return nil, nil
 }
@@ -398,6 +404,10 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 			return err
 		}
 		hosts, handler = c.Hosts(), c.Handler
+		// Several servers are told apart by the address a stream names, so the connection claims each of them.
+		if c.Multiple() {
+			p.Claim = c.Claim
+		}
 	} else {
 		c, err := session.ParseSFTP(spec.Config)
 		if err != nil {
@@ -414,6 +424,30 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 		return connector.Instance{Serve: handler(h.Dial, h.HostKey, func(ctx context.Context) (string, error) { return h.Secret(ctx, "key") })}, nil
 	}
 	return nil
+}
+
+func keyComment(connection string) string { return clientName + "-" + connection }
+
+// GenerateCredential makes a credential of the kind a preset's field offers to generate, stored as the owner would have entered it.
+func GenerateCredential(kind, connection string) (json.RawMessage, error) {
+	if kind != session.KeyTypeEd25519 {
+		return nil, fmt.Errorf("cannot generate a %s credential; only %s", kind, session.KeyTypeEd25519)
+	}
+	key, err := session.GenerateKey(keyComment(connection))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(key)
+}
+
+// PublicKey is the authorized_keys line of an SSH connection's login key, which is no secret.
+// Only a key stored as text has one to show; a key in a file is not read for a view.
+func PublicKey(protocol, connection, name string, raw json.RawMessage) string {
+	var private string
+	if protocol != "ssh" && protocol != "sftp" || name != "key" || json.Unmarshal(raw, &private) != nil {
+		return ""
+	}
+	return session.AuthorizedKey(private, keyComment(connection))
 }
 
 func parseCLI(spec config.ConnectionSpec, p *Setup) error {

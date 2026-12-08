@@ -280,7 +280,10 @@ function MyConnections(props: { expanded?: string }) {
                       </Show>
                       <span class="resource-meta">
                         <Show when={owner.matchOnly(m.view()!, name)}>
-                          <span class="connection-status" data-state="match-only">
+                          <span
+                            class="connection-status"
+                            data-state="match-only"
+                          >
                             Match-only
                           </span>
                         </Show>
@@ -786,9 +789,15 @@ function Catalog() {
   );
 }
 function ConnectionWarning(props: { warning?: string }) {
-  return <Show when={props.warning}>
-    {(warning) => <p class="connection-warning" role="note">{warning()}</p>}
-  </Show>;
+  return (
+    <Show when={props.warning}>
+      {(warning) => (
+        <p class="connection-warning" role="note">
+          {warning()}
+        </p>
+      )}
+    </Show>
+  );
 }
 
 function ApiFields(props: {
@@ -987,9 +996,11 @@ export function AddConnection(props: { preset: string }) {
                         value={values[field.key]}
                         onInput={(value) => setValues(field.key, value)}
                         help={
-                          field.secret && !field.optional
-                            ? "Leave blank to configure later."
-                            : undefined
+                          field.generate
+                            ? "Leave blank to have the Perimeter generate a key. Its private half never leaves the Perimeter."
+                            : field.secret && !field.optional
+                              ? "Leave blank to configure later."
+                              : undefined
                         }
                       />
                     </div>
@@ -1215,6 +1226,37 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                       </button>
                     </Show>
                   );
+                  const generate = () => (
+                    <Show when={field().generate}>
+                      <button
+                        type="button"
+                        disabled={m.busy()}
+                        onClick={async () => {
+                          if (
+                            field().stored &&
+                            !(await askConfirm({
+                              title: "Generate a new key?",
+                              description:
+                                "It replaces the current key. Servers refuse the new key until you add its public key to them.",
+                              confirmLabel: "Generate new key",
+                              destructive: true,
+                            }))
+                          )
+                            return;
+                          if (
+                            await m.edit([], undefined, {
+                              [props.name]: {
+                                [key]: { generate: field().generate! },
+                              },
+                            })
+                          )
+                            setDrafts(key, undefined);
+                        }}
+                      >
+                        {field().stored ? "Generate new key" : "Generate key"}
+                      </button>
+                    </Show>
+                  );
                   const entry = () => (
                     <div
                       class="credential"
@@ -1250,6 +1292,7 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                             </div>
                             <div class="form-actions">
                               {signIn()}
+                              {generate()}
                               <button
                                 type="button"
                                 onClick={() => setDrafts(key, "")}
@@ -1287,8 +1330,22 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                         </Show>
                         <div class="credential-header">
                           <p class="muted field-help">{status()}</p>
-                          <div class="form-actions">{signIn()}</div>
+                          <div class="form-actions">
+                            {signIn()}
+                            {generate()}
+                          </div>
                         </div>
+                      </Show>
+                      <Show when={field().public_key}>
+                        <CopyField
+                          label="Public key"
+                          value={field().public_key!}
+                          copyLabel={`Copy public key for ${props.name}`}
+                        />
+                        <p class="muted field-help">
+                          Add this line to ~/.ssh/authorized_keys on each
+                          server. The private key stays in the Perimeter.
+                        </p>
                       </Show>
                       <Show when={local()}>
                         <LocalSignIn />
@@ -1413,7 +1470,10 @@ function Connection(props: { name: string }) {
   });
   return (
     <div class="connection-detail">
-      <Show when={connection()} fallback={<Empty title="Connection not found" />}>
+      <Show
+        when={connection()}
+        fallback={<Empty title="Connection not found" />}
+      >
         <Show when={owner.presetOf(m.view()!, props.name).warning}>
           {(warning) => (
             <section class="connection-section">
@@ -1576,10 +1636,10 @@ function Connection(props: { name: string }) {
                             <p>
                               Save this in <code>~/.codex/config.toml</code>,
                               then run Codex in your Perimeter-connected bunker
-                              or with <code>perimeter run -- codex</code>. Choose
-                              a model available to your ChatGPT account. Grant
-                              your bunker access to this connection, then approve
-                              its requests when asked.
+                              or with <code>perimeter run -- codex</code>.
+                              Choose a model available to your ChatGPT account.
+                              Grant your bunker access to this connection, then
+                              approve its requests when asked.
                             </p>
                             <pre ref={code}>{text()}</pre>
                             <Copy text={text()} target={() => code} />
@@ -1653,8 +1713,8 @@ function MatchOnlySetting(props: { name: string }) {
         </label>
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
-            Match-only mode is on. Requests this connection does not recognize are
-            treated like Custom API requests, so access and effect settings
+            Match-only mode is on. Requests this connection does not recognize
+            are treated like Custom API requests, so access and effect settings
             still apply.
           </p>
         </Show>

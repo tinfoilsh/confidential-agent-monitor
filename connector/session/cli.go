@@ -40,7 +40,7 @@ type Limits struct {
 func (t *CLI) Handler(host ssh.Signer, secret func(ctx context.Context, name string) (string, error), limits Limits, name string) connector.Serve {
 	return func(ctx context.Context, conn net.Conn, _ string, _ connector.Target, gate connector.Gate) {
 		s := newStream(ctx, conn, gate)
-		serveSessions(s, host, func(*sync.WaitGroup) func(ssh.NewChannel) {
+		serveSessions(s, host, func(string, *sync.WaitGroup) func(ssh.NewChannel) {
 			return func(nc ssh.NewChannel) { t.session(s, nc, secret, limits, name) }
 		})
 	}

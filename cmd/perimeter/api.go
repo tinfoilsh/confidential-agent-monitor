@@ -214,6 +214,9 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				}
 			}
 		}
+		if err := generateCredentials(input.Credentials); err != nil {
+			return nil, err
+		}
 		err := s.writeSettings(r.Context(), settingsWrite{changes: input.Changes, credentials: input.Credentials, check: reviewed(input.Revision)})
 		return s.viewAfter(r, err)
 	}))
@@ -398,6 +401,28 @@ type fieldMetadata struct {
 	Kind        string `json:"kind"`
 	Placeholder string `json:"placeholder,omitempty"`
 	Account     string `json:"account,omitempty"`
+	// PublicKey is the authorized_keys line of an SSH connection's login key, which is no secret.
+	PublicKey string `json:"public_key,omitempty"`
+}
+
+// A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
+func generateCredentials(credentials format.Secrets) error {
+	for connection, values := range credentials {
+		for name, raw := range values {
+			var request struct {
+				Generate string `json:"generate"`
+			}
+			if json.Unmarshal(raw, &request) != nil || request.Generate == "" {
+				continue
+			}
+			generated, err := connections.GenerateCredential(request.Generate, connection)
+			if err != nil {
+				return httpError{err, http.StatusBadRequest}
+			}
+			values[name] = generated
+		}
+	}
+	return nil
 }
 
 type ownerView struct {
@@ -430,8 +455,10 @@ func (s held) view(r *http.Request) (ownerView, error) {
 	for name, status := range s.table.Connections() {
 		v.Status[name] = status
 		for secret, placeholder := range st.connections[name].placeholders {
-			kind, account := credential.Describe(doc.Credentials.Get(format.SecretID{Connection: name, Name: secret}))
-			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account})
+			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
+			kind, account := credential.Describe(raw)
+			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
+				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, secret, raw)})
 		}
 	}
 	for _, fields := range v.Fields {

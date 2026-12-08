@@ -114,6 +114,8 @@ export type PresetField = {
   oauth?: Json;
   compose?: Json;
   optional?: boolean;
+  // The kind of key the Perimeter can make for this credential, so nobody ever holds its private half.
+  generate?: string;
 };
 export type PresetAction = { title: string; effects?: string[] };
 export type Preset = {
@@ -174,6 +176,7 @@ export type View = {
       kind: string;
       placeholder?: string;
       account?: string;
+      public_key?: string;
     }[]
   >;
   presets: Record<string, Preset>;
@@ -332,6 +335,7 @@ export type McpTool = {
 export type Credentials = { [name: string]: Json | null };
 export type CredentialField = PresetField & {
   account?: string;
+  public_key?: string;
   status: string;
   stored: boolean;
   ready: boolean;
@@ -1439,8 +1443,7 @@ export const listItems = (text: string) =>
   text.split(listDelimiter).filter(Boolean);
 export const fieldError = (f: PresetField, s: string) => {
   if (!f.number) return;
-  if (!/^\d+$/.test(s))
-    return `${f.label} takes whole numbers, not "${s}".`;
+  if (!/^\d+$/.test(s)) return `${f.label} takes whole numbers, not "${s}".`;
   if (f.min !== undefined && Number(s) < f.min)
     return `${f.label} must be at least ${f.min}.`;
   if (f.max !== undefined && Number(s) > f.max)
@@ -2093,7 +2096,9 @@ export const edits = {
   // Saved credentials and rules follow the connection to its new name.
   renameConnection(view: View, from: string, to: string): Change[] {
     if (!NAME.test(to))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), to))
       throw new Error(
         "A connection with that name already exists. Choose another name.",
@@ -2277,7 +2282,9 @@ export const edits = {
                 values,
               )
             : f.secret && values[f.key] === ""
-              ? null
+              ? f.generate
+                ? { generate: f.generate }
+                : null
               : values[f.key];
       if (!f.credential)
         for (const path of paths(f)) putPath(connection, path, value, setup);
@@ -2308,7 +2315,9 @@ export const edits = {
   ): { changes: Change[]; credentials: Credentials } {
     name = name.trim();
     if (!NAME.test(name))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), name))
       throw new Error(
         "A connection with that name already exists. Choose another name.",

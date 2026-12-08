@@ -1,0 +1,36 @@
+{
+  "title": "SSH servers",
+  "catalog": {
+    "group": "generic",
+    "warning": "Allows file transfer, commands, terminals, and interactive shells on each listed server, with access set per server. A bunker that may run commands on a server can do anything its user can there, including adding other login keys.",
+    "connection": {
+      "ssh": { "config": "{config}", "known_hosts": "{known_hosts}" }
+    },
+    "fields": [
+      {
+        "key": "config",
+        "label": "SSH config",
+        "multiline": true,
+        "hint": "Host box1\n  HostName 192.0.2.10\n  User ubuntu\n\nHost box2\n  HostName 10.0.0.5\n  User ubuntu\n  ProxyJump box1",
+        "help": "An OpenSSH client configuration. Each host named without wildcards becomes a server; HostName, Port, User and ProxyJump are used, and wildcard blocks set defaults. A bunker reaches a server as SERVER@NAME.perimeter.",
+        "path": ["ssh", "config"]
+      },
+      {
+        "key": "known_hosts",
+        "label": "Known hosts",
+        "multiline": true,
+        "hint": "the output of ssh-keyscan for each server",
+        "help": "A known_hosts file with a key for every server, verified with the servers' owner. A server on another port is listed as [host]:port.",
+        "path": ["ssh", "known_hosts"]
+      },
+      {
+        "key": "key",
+        "label": "Private key",
+        "multiline": true,
+        "credential": true,
+        "secret": true,
+        "generate": "ssh-ed25519"
+      }
+    ]
+  }
+}
