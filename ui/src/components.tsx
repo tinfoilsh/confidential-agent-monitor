@@ -201,6 +201,9 @@ export function DisclosureHeading(props: {
   );
 }
 
+// Text entry a dialog focuses on open when nothing in it asks for autofocus.
+const DIALOG_FIELD =
+  "input:not([type=checkbox], [type=radio], [type=hidden], :disabled), textarea";
 export function Modal<T>(
   props: Omit<
     JSX.DialogHtmlAttributes<HTMLDialogElement>,
@@ -239,8 +242,10 @@ export function Modal<T>(
   createEffect(
     () => !!props.open,
     (open) => {
-      if (open) dialog.showModal();
-      else dialog.close();
+      if (!open) return dialog.close();
+      dialog.showModal();
+      if (!dialog.querySelector("[autofocus]"))
+        dialog.querySelector<HTMLElement>(DIALOG_FIELD)?.focus();
     },
   );
   return (
