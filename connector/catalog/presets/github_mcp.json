@@ -20,7 +20,7 @@
           "token_url": "https://github.com/login/oauth/access_token",
           "client_id": "178c6fc778ccc68e1d6a",
           "auth_style": "params",
-          "scope": "repo read:org gist",
+          "scope": "repo read:org gist workflow read:packages",
           "required_scopes": ["repo", "read:org", "gist"]
         },
         "credential": true,
