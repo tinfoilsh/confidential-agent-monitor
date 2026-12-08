@@ -118,12 +118,6 @@ func Operations(spec config.ConnectionSpec) (map[string]facts.Observation, error
 		return web.Operations(spec.Definition, spec.MatchOnly)
 	case "mcp", "tinfoil-mcp":
 		return mcp.Operations(spec.Config, spec.Definition)
-	case "ssh":
-		c, err := session.ParseSSH(spec.Config)
-		if err != nil {
-			return nil, err
-		}
-		return c.Operations(), nil
 	}
 	return nil, nil
 }
@@ -405,10 +399,6 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 			return err
 		}
 		hosts, handler = c.Hosts(), c.Handler
-		// Several servers are told apart by the address a stream names, so the connection claims each of them.
-		if c.Multiple() {
-			p.Claim = c.Claim
-		}
 	} else {
 		c, err := session.ParseSFTP(spec.Config)
 		if err != nil {

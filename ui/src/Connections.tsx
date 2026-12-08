@@ -280,10 +280,7 @@ function MyConnections(props: { expanded?: string }) {
                       </Show>
                       <span class="resource-meta">
                         <Show when={owner.matchOnly(m.view()!, name)}>
-                          <span
-                            class="connection-status"
-                            data-state="match-only"
-                          >
+                          <span class="connection-status" data-state="match-only">
                             Match-only
                           </span>
                         </Show>
@@ -789,15 +786,9 @@ function Catalog() {
   );
 }
 function ConnectionWarning(props: { warning?: string }) {
-  return (
-    <Show when={props.warning}>
-      {(warning) => (
-        <p class="connection-warning" role="note">
-          {warning()}
-        </p>
-      )}
-    </Show>
-  );
+  return <Show when={props.warning}>
+    {(warning) => <p class="connection-warning" role="note">{warning()}</p>}
+  </Show>;
 }
 
 function ApiFields(props: {
@@ -1470,10 +1461,7 @@ function Connection(props: { name: string }) {
   });
   return (
     <div class="connection-detail">
-      <Show
-        when={connection()}
-        fallback={<Empty title="Connection not found" />}
-      >
+      <Show when={connection()} fallback={<Empty title="Connection not found" />}>
         <Show when={owner.presetOf(m.view()!, props.name).warning}>
           {(warning) => (
             <section class="connection-section">
@@ -1636,10 +1624,10 @@ function Connection(props: { name: string }) {
                             <p>
                               Save this in <code>~/.codex/config.toml</code>,
                               then run Codex in your Perimeter-connected bunker
-                              or with <code>perimeter run -- codex</code>.
-                              Choose a model available to your ChatGPT account.
-                              Grant your bunker access to this connection, then
-                              approve its requests when asked.
+                              or with <code>perimeter run -- codex</code>. Choose
+                              a model available to your ChatGPT account. Grant
+                              your bunker access to this connection, then approve
+                              its requests when asked.
                             </p>
                             <pre ref={code}>{text()}</pre>
                             <Copy text={text()} target={() => code} />
@@ -1713,8 +1701,8 @@ function MatchOnlySetting(props: { name: string }) {
         </label>
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
-            Match-only mode is on. Requests this connection does not recognize
-            are treated like Custom API requests, so access and effect settings
+            Match-only mode is on. Requests this connection does not recognize are
+            treated like Custom API requests, so access and effect settings
             still apply.
           </p>
         </Show>

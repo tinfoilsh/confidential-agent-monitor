@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -100,11 +99,7 @@ func (b block) cover(lineage []string, effect string, actions map[string]Setting
 		}
 	}
 	// An admission has no action, so any action the block names that resolves to anything but off admits it.
-	// A session on an action is admitted the same way by the actions the block names beneath it.
-	if effect == "session" && slices.ContainsFunc(slices.Collect(maps.Keys(b.access.Actions)), func(a string) bool {
-		s, resolved := actions[a]
-		return resolved && s.Mode != ModeOff && (len(lineage) == 0 || strings.HasPrefix(a, lineage[0]+"."))
-	}) {
+	if len(lineage) == 0 && effect == "session" && slices.ContainsFunc(slices.Collect(maps.Keys(b.access.Actions)), func(a string) bool { return actions[a].Mode != ModeOff }) {
 		return Setting{ModeAllow, tomlPath(b.path, "actions")}, true
 	}
 	m, ok := levelMode(b.access.Level, effect)

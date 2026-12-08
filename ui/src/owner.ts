@@ -1443,7 +1443,8 @@ export const listItems = (text: string) =>
   text.split(listDelimiter).filter(Boolean);
 export const fieldError = (f: PresetField, s: string) => {
   if (!f.number) return;
-  if (!/^\d+$/.test(s)) return `${f.label} takes whole numbers, not "${s}".`;
+  if (!/^\d+$/.test(s))
+    return `${f.label} takes whole numbers, not "${s}".`;
   if (f.min !== undefined && Number(s) < f.min)
     return `${f.label} must be at least ${f.min}.`;
   if (f.max !== undefined && Number(s) > f.max)
@@ -2096,9 +2097,7 @@ export const edits = {
   // Saved credentials and rules follow the connection to its new name.
   renameConnection(view: View, from: string, to: string): Change[] {
     if (!NAME.test(to))
-      throw new Error(
-        "Name this connection using letters, numbers, and hyphens.",
-      );
+      throw new Error("Name this connection using letters, numbers, and hyphens.");
     if (Object.hasOwn(connections(view), to))
       throw new Error(
         "A connection with that name already exists. Choose another name.",
@@ -2315,9 +2314,7 @@ export const edits = {
   ): { changes: Change[]; credentials: Credentials } {
     name = name.trim();
     if (!NAME.test(name))
-      throw new Error(
-        "Name this connection using letters, numbers, and hyphens.",
-      );
+      throw new Error("Name this connection using letters, numbers, and hyphens.");
     if (Object.hasOwn(connections(view), name))
       throw new Error(
         "A connection with that name already exists. Choose another name.",

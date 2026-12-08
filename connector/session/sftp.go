@@ -26,13 +26,7 @@ type SFTP struct {
 
 func ParseSFTP(config json.RawMessage) (*SFTP, error) {
 	t := new(SFTP)
-	if err := facts.DecodeNumbers(config, t); err != nil {
-		return nil, err
-	}
-	if t.Config != "" || t.KnownHosts != "" {
-		return nil, errors.New("an SFTP connection takes one host, not an ssh config")
-	}
-	return t, nil
+	return t, facts.DecodeNumbers(config, t)
 }
 
 const (
@@ -79,7 +73,7 @@ func (t *SFTP) Handler(dial func(ctx context.Context, network, address string) (
 }
 
 func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimits) {
-	t.serve(s, host, connector.Target{}, u, func(_ *Server, up *ssh.Client, nc ssh.NewChannel) {
+	t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 		ch, requests, err := nc.Accept()
 		if err != nil {
 			return

@@ -39,10 +39,6 @@ The Perimeter adds the real credential upstream; never send a password.
 | `ssh`, `sftp`, `postgres`, `redis`, `imap`, `smtp`, `mqtt`, `nats` | `NAME.perimeter` on the usual port | `ssh -N -L PORT:NAME.perimeter:PORT perimeter`, then `127.0.0.1:PORT` |
 | `tcp` | The real host and port | `perimeter run` for proxy-aware tools, or `ssh -N -L PORT:HOST:PORT perimeter` |
 
-An `ssh` connection that lists several servers takes the server's name as the
-SSH user: `ssh SERVER@NAME.perimeter`. The Perimeter logs in to it as the user
-its owner set, through any jump host, and access is set per server.
-
 `perimeter run` and `perimeter shell` set proxy and CA variables, configure
 `git` and `gh` for GitHub, and export each credential as a placeholder in its
 usual variable, such as `GITHUB_TOKEN`. A variable shared by several connections
