@@ -1390,7 +1390,7 @@ function TinfoilKeySelect(props: {
   const keys = createMemo(() => m.options.tinfoilApiKeys!().catch(() => null), {
     loadingValue: undefined,
   });
-  const current = () => owner.tinfoilKeyOf(m.view()!, props.name);
+  const current = () => props.field.fingerprint;
   const known = () =>
     !!keys()?.some((k) => owner.keyFingerprint(k.key) === current());
   return (

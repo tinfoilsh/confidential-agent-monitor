@@ -337,30 +337,14 @@ describe("MCP review uses saved pins without approving them", () => {
 });
 
 describe("Tinfoil API keys", () => {
-  test("a chosen key is saved as the credential and shown by its fingerprint", () => {
-    const v = view();
-    v.config.connections!.tinfoil = { preset: "tinfoil", tinfoil: {} };
-    owner.applyChanges(
-      v.config,
-      owner.edits.setTinfoilKey("tinfoil", "TINFOIL_API_KEY", "tk_first")
-        .changes,
-    );
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).toBe(
-      owner.keyFingerprint("tk_first"),
-    );
+  test("a chosen key is saved as the credential and leaves the policy alone", () => {
     const { changes, credentials } = owner.edits.setTinfoilKey(
       "tinfoil",
       "TINFOIL_API_KEY",
       "tk_second",
     );
     expect(credentials).toEqual({ tinfoil: { TINFOIL_API_KEY: "tk_second" } });
-    owner.applyChanges(v.config, changes);
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).toBe(
-      owner.keyFingerprint("tk_second"),
-    );
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).not.toBe(
-      owner.keyFingerprint("tk_first"),
-    );
+    expect(changes).toEqual([]);
   });
 });
 
@@ -417,14 +401,6 @@ describe("first setup", () => {
     expect(access(body, "tinfoil-websearch")).toEqual({ level: "allow" });
     expect(access(body, "anthropic")).toEqual({ level: "allow" });
     expect(access(body, "github")).toEqual({ level: "ask" });
-    // Both Tinfoil connections record which key they use, never the key itself.
-    const recorded = (connection: string) =>
-      body.changes.find(
-        (change: owner.Change) =>
-          change.path.join("/") === `data/tinfoil_keys/${connection}`,
-      )?.value;
-    expect(recorded("tinfoil")).toBe(owner.keyFingerprint("tk_live"));
-    expect(recorded("tinfoil-websearch")).toBe(owner.keyFingerprint("tk_live"));
     expect(JSON.stringify(body.changes)).not.toContain("tk_live");
   });
 

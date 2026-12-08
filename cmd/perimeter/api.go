@@ -426,6 +426,7 @@ type fieldMetadata struct {
 	Placeholder string `json:"placeholder,omitempty"`
 	Account     string `json:"account,omitempty"`
 	PublicKey   string `json:"public_key,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
@@ -491,7 +492,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
 			kind, account := credential.Describe(raw)
 			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
-				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw)})
+				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw), Fingerprint: connections.KeyFingerprint(st.connections[name].Protocol, raw)})
 		}
 	}
 	for _, fields := range v.Fields {

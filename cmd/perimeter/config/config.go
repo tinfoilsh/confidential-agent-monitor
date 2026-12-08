@@ -22,8 +22,6 @@ const (
 	OwnerName          = "owner"
 	maxPolicyBytes     = 2 << 20
 	maxProposalChanges = 256
-	// The owner console's record of which Tinfoil API key each connection uses.
-	tinfoilKeys = "tinfoil_keys"
 )
 
 type ConnectionSpec struct {
@@ -394,7 +392,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	return edited, next, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
 }
 
-// Access, rules and Tinfoil key records that name a connection move or go with it.
+// Access and rules that name a connection move or go with it.
 func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 	cascaded := slices.Clone(changes)
 	for _, change := range changes {
@@ -408,7 +406,7 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 		case !change.Delete:
 			continue
 		}
-		paths := [][]string{{"data", tinfoilKeys, from}}
+		var paths [][]string
 		for _, name := range slices.Sorted(maps.Keys(c.Identities)) {
 			paths = append(paths, []string{"identities", name, "connections", from})
 			rules := c.Identities[name].Rules

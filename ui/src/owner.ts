@@ -187,6 +187,7 @@ export type View = {
       placeholder?: string;
       account?: string;
       public_key?: string;
+      fingerprint?: string;
     }[]
   >;
   presets: Record<string, Preset>;
@@ -353,6 +354,7 @@ export type Credentials = { [name: string]: Json | null };
 export type CredentialField = PresetField & {
   account?: string;
   public_key?: string;
+  fingerprint?: string;
   status: string;
   stored: boolean;
   ready: boolean;
@@ -1705,21 +1707,10 @@ supports_websockets = false`;
 const KEY_PREFIX_LENGTH = 8;
 export const apiKeyLabel = (key: { name: string; key: string }) =>
   `${key.name || "Unnamed key"} · ${key.key.slice(0, KEY_PREFIX_LENGTH)}…`;
-// Which of the owner's Tinfoil API keys a connection uses is kept as a short hash
-// in owner-only data, so the key can be shown without storing it again.
-const TINFOIL_KEYS = ["data", "tinfoil_keys"];
+// Matches the fingerprint the Perimeter reports for a Tinfoil connection's stored key.
 const FINGERPRINT_LENGTH = 16;
 export const keyFingerprint = (key: string) =>
   bytesToHex(sha256(utf8ToBytes(key))).slice(0, FINGERPRINT_LENGTH);
-export const tinfoilKeyOf = (view: View, connection: string) => {
-  const keys = view.config.data?.tinfoil_keys as { [name: string]: Json };
-  const value = keys?.[connection];
-  return typeof value === "string" ? value : undefined;
-};
-const tinfoilKeyChange = (connection: string, key: string): Change => ({
-  path: [...TINFOIL_KEYS, connection],
-  value: keyFingerprint(key),
-});
 
 export function tinfoilSetup(view: View, name: string) {
   const kind = kindOf(connections(view)[name]);
@@ -1859,10 +1850,6 @@ function onboardingChanges(
     const name = unusedName(view, "tinfoil", ["", "-websearch"]);
     add(name, "tinfoil", level, key);
     add(`${name}-websearch`, "tinfoil_websearch", level, key);
-    changes.push(
-      tinfoilKeyChange(name, key),
-      tinfoilKeyChange(`${name}-websearch`, key),
-    );
   }
   if (approveTools.length)
     changes.push({ path: SETUP_TOOLS, value: approveTools });
@@ -2123,7 +2110,7 @@ export const edits = {
     }),
   // Replaces a Tinfoil connection's key with another of the owner's keys.
   setTinfoilKey: (connection: string, field: string, key: string) => ({
-    changes: [tinfoilKeyChange(connection, key)],
+    changes: [],
     credentials: { [connection]: { [field]: key } },
   }),
   removeConnection: (connection: string): Change[] => [
