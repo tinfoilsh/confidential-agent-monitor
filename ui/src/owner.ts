@@ -1421,13 +1421,21 @@ export function credentialFields(
   name: string,
   client?: Record<string, string>,
 ): CredentialField[] {
-  const entered = clientFields(view, name).some((c) => client?.[c.key]);
+  const preset = presetOf(view, name),
+    entered = clientFields(view, name).some((c) => client?.[c.key]);
   const byName = new Map(
-    fieldsOf(presetOf(view, name))
+    fieldsOf(preset)
       .filter((f) => f.credential)
       .map((f) => [f.key, f]),
   );
+  // A catalog preset lists the credentials it uses, so an unset one it omits, like a public MCP server's token, stays hidden.
   return (view.fields?.[name] ?? [])
+    .filter(
+      (meta) =>
+        preset === UNKNOWN_PRESET ||
+        byName.has(meta.name) ||
+        meta.kind !== "unset",
+    )
     .map((meta) => {
       const f = byName.get(meta.name);
       const field = {
