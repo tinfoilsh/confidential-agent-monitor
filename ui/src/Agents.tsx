@@ -1,4 +1,5 @@
 import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   Copy,
@@ -402,7 +403,7 @@ export function AddAgent() {
     [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
     [bunkerName, setBunkerName] = createSignal(""),
-    [preset, setPreset] = createSignal<owner.DevicePreset>("basic"),
+    [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]);
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
@@ -410,6 +411,18 @@ export function AddAgent() {
   };
   const target = () =>
     kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");
+  const preset = () =>
+    (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
+      owner.same(owner.devicePreset(m.view()!, p), draft()),
+    ) ?? "custom";
+  const change = (next: Record<string, owner.Mode | null>) =>
+    setDraft((current) => {
+      const actions = { ...current.actions };
+      for (const [action, mode] of Object.entries(next))
+        if (mode) actions[action] = mode;
+        else delete actions[action];
+      return { ...current, actions };
+    });
   const memberBunkers = () =>
     owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
   const submit = async (event: SubmitEvent) => {
@@ -437,7 +450,7 @@ export function AddAgent() {
             name,
             pub,
             kind(),
-            bunker ? undefined : owner.devicePreset(m.view()!, preset()),
+            bunker ? undefined : draft(),
             Object.fromEntries(
               members.map((added) => [added.bunker, added.id]),
             ),
@@ -518,19 +531,34 @@ export function AddAgent() {
           />
         </label>
         <Show when={kind() !== "bunker"}>
-          <label>
-            Perimeter access
-            <select
-              value={preset()}
-              onChange={(e) =>
-                setPreset(e.currentTarget.value as owner.DevicePreset)
-              }
-            >
-              <For each={Object.entries(owner.DEVICE_PRESETS)}>
-                {([value, label]) => <option value={value}>{label}</option>}
-              </For>
-            </select>
-          </label>
+          <div class="field">
+            <span>Perimeter access</span>
+            <div class="agent-access">
+              <AgentConnectionAccess
+                name={target()}
+                connection={owner.PERIMETER}
+                title={owner.presetOf(m.view()!, owner.PERIMETER).title}
+                access={owner.deviceAccess(m.view()!, target(), draft())}
+                onActions={change}
+                control={
+                  <AccessSelect
+                    kind="preset"
+                    label="Perimeter access preset"
+                    value={preset()}
+                    options={{
+                      ...owner.DEVICE_PRESETS,
+                      ...(preset() === "custom" && { custom: "Custom" }),
+                    }}
+                    disabled={["custom"]}
+                    onChange={(choice) => {
+                      if (choice !== "custom")
+                        setDraft(owner.devicePreset(m.view()!, choice));
+                    }}
+                  />
+                }
+              />
+            </div>
+          </div>
           <Show when={memberBunkers().length}>
             <div class="field">
               <span>Bunkers</span>
@@ -576,7 +604,7 @@ function AccessSelect<T extends string>(props: {
   label: string;
   value: T | null;
   options: { [K in T]?: string };
-  kind: "level" | "mode";
+  kind: "level" | "mode" | "preset";
   disabled?: T[];
   title?: string;
   onChange: (value: T) => Promise<boolean> | void;
@@ -764,10 +792,15 @@ export function AgentConnectionAccess(props: {
   title?: string;
   // Starts with actions listed unless the bunker has no access, for short lists of rows.
   defaultOpen?: boolean;
+  // A draft shown in place of saved access, whose action changes go to onActions.
+  access?: ReturnType<typeof owner.agentAccess>[number];
+  onActions?: (actions: Record<string, owner.Mode | null>) => void;
+  control?: JSX.Element;
 }) {
   const m = useMonitor();
   const entry = createMemo(
     () =>
+      props.access ??
       owner.agentAccess(
         m.view()!,
         props.name,
@@ -883,6 +916,7 @@ export function AgentConnectionAccess(props: {
             }}
           />
         </Show>
+        {props.control}
       </div>
       <div
         id={id}
@@ -926,7 +960,11 @@ export function AgentConnectionAccess(props: {
                     connection={props.connection}
                     own={entry().own?.actions}
                     nodes={shown()}
-                    onSet={(actions) => setAccess({ actions })}
+                    onSet={(actions) =>
+                      props.onActions
+                        ? props.onActions(actions)
+                        : setAccess({ actions })
+                    }
                   />
                   <Show when={query() && !shown().length}>
                     <p class="muted">No matching actions.</p>

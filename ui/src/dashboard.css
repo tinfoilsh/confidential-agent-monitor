@@ -1974,6 +1974,12 @@ details[open] > summary > .collection-chevron {
   --dot: transparent;
   color: var(--muted);
 }
+.access-select.preset {
+  padding-left: 10px;
+  background:
+    var(--chevron) right 8px center / 14px no-repeat,
+    var(--card);
+}
 .access-toggle {
   display: flex;
   align-items: center;
