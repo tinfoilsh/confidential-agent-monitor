@@ -1504,7 +1504,7 @@ function Connection(props: { name: string }) {
                     {owner.connectionStatus(review())!.text}
                   </span>
                 </Show>
-                <Show when={review().error}>
+                <Show when={review().error && !review().signIn}>
                   <p class="muted" role="alert">
                     Can't connect: {review().error}
                   </p>
