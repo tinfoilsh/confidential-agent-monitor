@@ -42,6 +42,39 @@ export function TabBar<T extends string>(props: {
         ? { left: tab.offsetLeft, width: tab.offsetWidth }
         : undefined,
     );
+    if (!tab?.offsetWidth) return;
+    const padding = parseFloat(getComputedStyle(track).paddingLeft);
+    const left = tab.offsetLeft - padding;
+    const right = tab.offsetLeft + tab.offsetWidth + padding;
+    if (
+      left < track.scrollLeft ||
+      tab.offsetWidth > track.clientWidth - padding * 2
+    )
+      track.scrollLeft = left;
+    else if (right > track.scrollLeft + track.clientWidth)
+      track.scrollLeft = right - track.clientWidth;
+  };
+  // Left, Right, Home and End move between options, wrapping; Up and Down leave a radio as it is.
+  const keyboard = (event: KeyboardEvent) => {
+    const all = [...tabs()];
+    const index = all.findIndex((tab) => tab.contains(event.target as Node));
+    const next = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      Home: 0,
+      End: all.length - 1,
+    }[event.key];
+    const radio = event.target instanceof HTMLInputElement;
+    if (next === undefined) {
+      if (radio && (event.key === "ArrowUp" || event.key === "ArrowDown"))
+        event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    const tab = all[(next + all.length) % all.length];
+    const input = tab.querySelector("input");
+    (input ?? tab).focus();
+    input?.click();
   };
   const resized = new ResizeObserver(place);
   createEffect(
@@ -75,6 +108,7 @@ export function TabBar<T extends string>(props: {
           : "radiogroup"
       }
       aria-label={props.label}
+      onKeyDown={keyboard}
     >
       <Show when={pill()}>
         {(at) => (
@@ -94,6 +128,8 @@ export function TabBar<T extends string>(props: {
             <a
               href={option.href}
               aria-current={props.value === option.value ? "page" : undefined}
+              aria-label={option.ariaLabel}
+              title={option.title}
             >
               {option.label}
             </a>

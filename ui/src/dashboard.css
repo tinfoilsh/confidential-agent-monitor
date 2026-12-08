@@ -679,6 +679,27 @@ button.allow:hover:not(:disabled),
 .approval-list > details[open] > summary {
   background: var(--open-head);
 }
+.resource-heading > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.resource-heading > a:hover {
+  text-decoration: underline;
+}
+.approval-tools-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px var(--card-inset);
+  border-top: 1px solid var(--line);
+  background: var(--open-body);
+}
+.approval-tools-body > p {
+  margin: 0;
+  font-size: var(--font-detail);
+}
 /* Approval toasts: Sonner positions and stacks them; the card is ours. */
 html [data-sonner-toaster] {
   --width: 380px !important;
@@ -2241,6 +2262,7 @@ button.access-toggle:hover:not(:disabled) {
 }
 .connection-settings {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
 }
 .connection-settings > :only-child {
   grid-column: 1 / -1;

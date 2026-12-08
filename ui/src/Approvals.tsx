@@ -18,6 +18,8 @@ import {
   Disclosure,
   Empty,
   Icon,
+  RemoveRule,
+  RuleText,
   createRecord,
   href,
 } from "./components";
@@ -338,29 +340,40 @@ export function NeedsApproval(props: { proposal?: string }) {
             )}
           </For>
           <ConnectionProposals id={props.proposal} />
-          <For each={tools()}>
-            {(name) => {
-              const review = () => owner.review(m.view()!, name);
-              return (
-                <a
-                  class="resource-row collection-row"
-                  href={href("connection", name)}
-                >
-                  <ConnectorIcon connection={name} />
-                  <span class="proposal-summary">
-                    <strong>{name}</strong>
-                    <small>{owner.connectionStatus(review())?.text}</small>
-                  </span>
-                  <span class="collection-chevron">
-                    <Icon name="arrow" />
-                  </span>
-                </a>
-              );
-            }}
-          </For>
+          <For each={tools()}>{(name) => <ToolReviewItem name={name} />}</For>
         </section>
       </Show>
     </>
+  );
+}
+
+function ToolReviewItem(props: { name: string }) {
+  const m = useMonitor();
+  const review = createMemo(() => owner.review(m.view()!, props.name));
+  return (
+    <Show when={review()}>
+      {(review) => (
+        <Disclosure
+          class="approval-tools-item"
+          summary={
+            <>
+              <ConnectorIcon connection={props.name} />
+              <span class="proposal-summary">
+                <strong>{props.name}</strong>
+                <small>{owner.connectionStatus(review())?.text}</small>
+              </span>
+            </>
+          }
+        >
+          {() => (
+            <div class="approval-tools-body">
+              <p class="muted">{owner.toolReviewDescription(review())}</p>
+              <ToolReview name={props.name} review={review()} />
+            </div>
+          )}
+        </Disclosure>
+      )}
+    </Show>
   );
 }
 
@@ -526,6 +539,60 @@ function ToolDetails(props: { change: ToolChange }) {
           </>
         )}
       </Show>
+    </div>
+  );
+}
+
+export function SavedRules() {
+  const m = useMonitor(),
+    rules = () =>
+      Object.entries(m.view()!.config.identities ?? {}).flatMap(
+        ([name, identity]) =>
+          Object.keys(identity.rules ?? {}).map((id) => [name, id] as const),
+      );
+  return (
+    <div class="resource-list">
+      <div class="resource-heading">
+        <h2>
+          Saved rules <span class="count">{rules().length}</span>
+        </h2>
+      </div>
+      <For
+        each={rules()}
+        fallback={
+          <Empty title="No saved rules yet" icon="rules">
+            Choose Allow always on a request to allow matching requests from
+            then on.
+          </Empty>
+        }
+      >
+        {([name, id]) => {
+          const rule = () => m.view()!.config.identities![name].rules![id];
+          return (
+            <div class="resource-row">
+              <a
+                class="resource-link"
+                href={
+                  owner.isBuiltin(rule().connection)
+                    ? href("agents", name)
+                    : href("connection", rule().connection)
+                }
+              >
+                <ConnectorIcon connection={rule().connection} />
+                <RuleText rule={rule()} agent={name} id={id}>
+                  <small>
+                    {name} · {rule().connection}
+                    {rule().operation
+                      ? ""
+                      : " · Inactive: saved before approvals named an operation"}
+                  </small>
+                </RuleText>
+              </a>
+              <RemoveRule agent={name} id={id} />
+            </div>
+          );
+        }}
+      </For>
     </div>
   );
 }

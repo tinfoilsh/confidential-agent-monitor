@@ -34,7 +34,7 @@ import {
 } from "./components";
 import { useMonitor } from "./monitor";
 import { AgentConnectionAccess } from "./Agents";
-import { ToolReview } from "./Approvals";
+import { SavedRules, ToolReview } from "./Approvals";
 
 const SLACK_SCOPES =
   "bookmarks:read channels:history channels:join channels:read chat:write emoji:read files:read files:write groups:history groups:read im:history im:read im:write mpim:history mpim:read pins:read reactions:read reactions:write team:read usergroups:read users:read";
@@ -46,6 +46,7 @@ const SLACK_APP = `/apps?new_app=1&manifest_json=${encodeURIComponent(
     oauth_config: { scopes: { bot: SLACK_SCOPES.split(" ") } },
   }),
 )}`;
+const CATALOG_MATCH_LIMIT = 3;
 const inCatalog =
   (search: string, group: { title: string }) =>
   (p: { name: string; title: string; aliases: string }) =>
@@ -117,7 +118,7 @@ export function DeviceSignInDialog(props: {
 }
 
 // Shown in the page header, so the views stay in reach while the page scrolls.
-export function PermissionTabs(props: { view?: "catalog" }) {
+export function PermissionTabs(props: { view?: "catalog" | "rules" }) {
   return (
     <TabBar
       class="page-tabs"
@@ -126,17 +127,23 @@ export function PermissionTabs(props: { view?: "catalog" }) {
       options={[
         { value: "mine", label: "Mine", href: "#connections" },
         { value: "catalog", label: "Catalog", href: "#connections/catalog" },
+        { value: "rules", label: "Saved rules", href: "#connections/rules" },
       ]}
     />
   );
 }
-export function Connections(props: { view?: "catalog"; expanded?: string }) {
+export function Connections(props: {
+  view?: "catalog" | "rules";
+  expanded?: string;
+}) {
   return (
     <Show
       when={props.view}
       fallback={<MyConnections expanded={props.expanded} />}
     >
-      <Catalog />
+      <Show when={props.view === "catalog"} fallback={<SavedRules />}>
+        <Catalog />
+      </Show>
     </Show>
   );
 }
@@ -161,6 +168,22 @@ function MyConnections(props: { expanded?: string }) {
     return searchable()
       .filter((entry) => entry.search.includes(search))
       .map((entry) => entry.name);
+  });
+  const [chosen, setChosen] = createSignal<string>();
+  const catalogMatches = createMemo(() => {
+    const search = query().trim().toLowerCase();
+    if (!search) return { shown: [], total: 0 };
+    const all = owner
+      .catalog(m.view()!)
+      .flatMap((group) => group.presets.filter(inCatalog(search, group)));
+    const rank = (p: (typeof all)[number]) =>
+      p.title.toLowerCase().startsWith(search)
+        ? 0
+        : p.title.toLowerCase().includes(search)
+          ? 1
+          : 2;
+    all.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+    return { shown: all.slice(0, CATALOG_MATCH_LIMIT), total: all.length };
   });
   return (
     <>
@@ -257,6 +280,33 @@ function MyConnections(props: { expanded?: string }) {
           }}
         </For>
       </div>
+      <Show when={catalogMatches().shown.length}>
+        <div class="resource-list collection-list">
+          <div class="resource-heading">
+            <h2>
+              From the catalog{" "}
+              <span class="count">{catalogMatches().total}</span>
+            </h2>
+            <a href="#connections/catalog">
+              Browse the catalog
+              <Icon name="arrow" />
+            </a>
+          </div>
+          <For each={catalogMatches().shown}>
+            {(p) => (
+              <CatalogRow
+                name={p.name}
+                added={p.connections}
+                kind={
+                  owner.CATALOG_GROUPS[m.view()!.presets[p.name].group ?? "api"]
+                }
+                onOpen={() => setChosen(p.name)}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+      <CatalogDialog preset={chosen()} onClose={() => setChosen()} />
       <Show when={!query()}>
         <GlobalPermissions />
       </Show>
@@ -311,6 +361,7 @@ function GlobalPermissions() {
 function CatalogRow(props: {
   name: string;
   added?: number;
+  kind?: string;
   onOpen: () => void;
 }) {
   const m = useMonitor();
@@ -328,6 +379,7 @@ function CatalogRow(props: {
         {m.view()!.presets[props.name].title}
       </strong>
       <span class="resource-meta">
+        <span class="muted">{props.kind}</span>
         <Show when={props.added}>
           {(count) => <span class="muted">added ({count()})</span>}
         </Show>
@@ -388,6 +440,8 @@ function CatalogSources(props: {
           "Paste the catalog's URL. A URL ending in <SHA-256>.json also pins it.",
         confirmLabel: "Add source",
         value: "",
+        placeholder:
+          "https://github.com/acme/presets/releases/download/catalog/<SHA-256>.json",
         validate: (url) => (URL.canParse(url) ? undefined : "Enter a URL."),
       })
     )?.trim();

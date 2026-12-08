@@ -97,7 +97,9 @@ function Shell() {
   const heading = () => headings[kind()] ?? headings[section()];
   const permissionView = () => {
     const [kind, view] = parse(page());
-    return kind === "connections" && view === "catalog" ? view : undefined;
+    return kind === "connections" && (view === "catalog" || view === "rules")
+      ? view
+      : undefined;
   };
   // Sections stick below the page header, which shows a divider once content
   // scrolls beneath it.
@@ -406,7 +408,9 @@ function Page(props: { path: string }) {
         <Agents group={name} />
       </Match>
       <Match when={kind === "connections"}>
-        <Connections view={name === "catalog" ? name : undefined} />
+        <Connections
+          view={name === "catalog" || name === "rules" ? name : undefined}
+        />
       </Match>
       <Match when={kind === "connection"}>
         <Connections expanded={name} />

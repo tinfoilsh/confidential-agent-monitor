@@ -224,7 +224,7 @@ function createMonitor(options: MonitorOptions) {
             ),
           );
         untrack(() => {
-          if (older() === "" && !loadingOlder()) void loadOlder();
+          if (older() === "" && !loadingOlder()) void loadOlder(source);
         });
         return next;
       } catch (cause) {
@@ -244,10 +244,10 @@ function createMonitor(options: MonitorOptions) {
   const [archived, setArchived] = createSignal<owner.RequestRecord[]>([]);
   const [older, setOlder] = createSignal<string | null>("");
   const [loadingOlder, setLoadingOlder] = createSignal(false);
-  const loadOlder = async () => {
+  const loadOlder = async (source = api()!) => {
     setLoadingOlder(true);
     try {
-      const page = await api()!.archive(older()!, lifetime.signal);
+      const page = await source.archive(older()!, lifetime.signal);
       setArchived([...archived(), ...page.records]);
       setOlder(page.next ?? null);
     } catch (cause) {
@@ -450,6 +450,22 @@ function createMonitor(options: MonitorOptions) {
           .catch(() => {});
     };
   });
+  // Each first approval is tried once, so a failing save is not retried on every refresh.
+  const triedApprovals = new Set<string>();
+  createEffect(
+    () => {
+      const current = view();
+      return current && api() && !busy() && !locked()
+        ? owner.setupToolApprovals(current)
+        : ([] as owner.Change[]);
+    },
+    (changes) => {
+      const key = JSON.stringify(changes);
+      if (!changes.length || triedApprovals.has(key)) return;
+      triedApprovals.add(key);
+      void edit(changes);
+    },
+  );
   createEffect(pendingCount, (count) => {
     const name = options.product?.title ?? "Perimeter";
     document.title = count ? `(${count}) ${name}` : name;

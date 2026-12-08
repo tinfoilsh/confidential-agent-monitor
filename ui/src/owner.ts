@@ -1376,8 +1376,7 @@ export const listItems = (text: string) =>
   text.split(listDelimiter).filter(Boolean);
 export const fieldError = (f: PresetField, s: string) => {
   if (!f.number) return;
-  if (!/^\d+$/.test(s))
-    return `${f.label} takes whole numbers, not "${s}".`;
+  if (!/^\d+$/.test(s)) return `${f.label} takes whole numbers, not "${s}".`;
   if (f.min !== undefined && Number(s) < f.min)
     return `${f.label} must be at least ${f.min}.`;
   if (f.max !== undefined && Number(s) > f.max)
@@ -1822,6 +1821,7 @@ function onboardingChanges(
     );
   }
   const credentials: { [connection: string]: Credentials } = {};
+  const approveTools: string[] = [];
   const add = (
     connection: string,
     preset: string,
@@ -1844,6 +1844,8 @@ function onboardingChanges(
       value: { level },
     });
     credentials[connection] = added.credentials;
+    const kind = Object.keys(view.presets[preset].connection ?? {})[0];
+    if (PINNED_KINDS.includes(kind)) approveTools.push(connection);
   };
   for (const { preset, level, credential } of choices.connections) {
     if (preset !== "tinfoil") {
@@ -1860,7 +1862,40 @@ function onboardingChanges(
       tinfoilKeyChange(`${name}-websearch`, key),
     );
   }
+  if (approveTools.length)
+    changes.push({ path: SETUP_TOOLS, value: approveTools });
   return { changes, credentials };
+}
+
+// MCP connections chosen during setup have their first reported tools approved
+// without a review; later changes to those tools still wait for the owner.
+const SETUP_TOOLS = ["data", "onboarding", "approve_tools"];
+const PINNED_KINDS = ["mcp", "tinfoil-mcp"];
+export function setupToolApprovals(view: View): Change[] {
+  const listed = (view.config.data?.onboarding as { approve_tools?: Json })
+    ?.approve_tools;
+  const names = Array.isArray(listed)
+    ? listed.filter((name): name is string => typeof name === "string")
+    : [];
+  const approved = (name: string) =>
+    setupOf(connections(view)[name])?.pin != null;
+  const ready = names.filter(
+    (name) => view.status[name]?.details?.pin != null && !approved(name),
+  );
+  // A removed or already approved connection needs no first approval.
+  const settled = names.filter(
+    (name) => !connections(view)[name] || approved(name),
+  );
+  if (!ready.length && !settled.length) return [];
+  const waiting = names.filter(
+    (name) => !ready.includes(name) && !settled.includes(name),
+  );
+  return [
+    ...ready.flatMap((name) => edits.approveTools(view, name)),
+    waiting.length
+      ? { path: SETUP_TOOLS, value: waiting }
+      : { path: SETUP_TOOLS, delete: true },
+  ];
 }
 
 const KNOWN_ONLY_RULE =
@@ -1968,7 +2003,9 @@ export const edits = {
   // Saved credentials and rules follow the connection to its new name.
   renameConnection(view: View, from: string, to: string): Change[] {
     if (!NAME.test(to))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), to))
       throw new Error(
         "A connection with that name already exists. Choose another name.",
@@ -2210,7 +2247,9 @@ export const edits = {
   ): { changes: Change[]; credentials: Credentials } {
     name = name.trim();
     if (!NAME.test(name))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), name))
       throw new Error(
         "A connection with that name already exists. Choose another name.",

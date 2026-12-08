@@ -983,6 +983,14 @@ export function AgentConnectionAccess(props: {
                     <div class="access-rule hstack gap-12">
                       <RuleText rule={rule} agent={props.name} id={id} />
                       <RemoveRule agent={props.name} id={id} />
+                      <a
+                        class="icon-button"
+                        href="#connections/rules"
+                        aria-label="All saved rules"
+                        title="All saved rules"
+                      >
+                        <Icon name="arrow" />
+                      </a>
                     </div>
                   )}
                 </For>

@@ -308,6 +308,7 @@ type ConfirmRequest = {
   destructive?: boolean;
   // Asks for a line of text, starting from this one.
   value?: string;
+  placeholder?: string;
   // Names what is wrong with the text, which then cannot be submitted.
   validate?: (text: string) => string | undefined;
 };
@@ -354,6 +355,7 @@ export function ConfirmDialog() {
               ref={input}
               aria-labelledby={titleId}
               value={request.value}
+              placeholder={request.placeholder}
               required
               autofocus
               onInput={(event) =>
