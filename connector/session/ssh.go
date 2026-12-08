@@ -202,7 +202,9 @@ func (t *SSH) serve(s *stream, host ssh.Signer, target connector.Target, u upstr
 	serveSessions(s, host, func(user string, workers *sync.WaitGroup) func(ssh.NewChannel) {
 		server, err := t.single()
 		if t.Multiple() {
-			server, err = t.selectServer(target, user)
+			if server, err = t.selectServer(target, user); err == nil {
+				err = s.gate(s.ctx, facts.Capture(server.connect(), nil))
+			}
 		}
 		if err != nil {
 			// The session is accepted before its server is known, so the refusal reaches the client as each channel's.

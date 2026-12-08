@@ -27,6 +27,9 @@ const (
 	serverClaim = 1 << 16
 )
 
+// Logging in to a server is a session on it.
+var connectEffects = []string{"session"}
+
 // The actions of one server, which a multi-server connection lists under the server's ID.
 type serverAction struct {
 	key, title string
@@ -495,11 +498,16 @@ func (t *SSH) Operations() map[string]facts.Observation {
 		if s.Name != strings.ToLower(s.Host) {
 			title = s.Name + " (" + title + ")"
 		}
-		ops[s.ID] = facts.Observation{Operation: &facts.Operation{ID: s.ID, Action: s.ID}, Title: title}
+		ops[s.ID] = facts.Observation{Operation: &facts.Operation{ID: s.ID, Action: s.ID, Effects: connectEffects}, Title: title}
 		for _, a := range serverActions {
 			id := s.ID + "." + a.key
 			ops[id] = facts.Observation{Operation: &facts.Operation{ID: id, Action: id, Effects: a.effects}, Title: a.title}
 		}
 	}
 	return ops
+}
+
+// connect is logging in to the server, which its access decides before the Perimeter dials it.
+func (s *Server) connect() facts.Observation {
+	return facts.Observation{Operation: &facts.Operation{Action: s.ID, Effects: connectEffects}, Title: "Connect to " + s.Name, Parameters: map[string]any{"host": s.Name}}
 }
