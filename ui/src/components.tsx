@@ -570,6 +570,21 @@ export function Field(props: {
   const id = createUniqueId(),
     [shown, setShown] = createSignal(false);
   const help = () => props.help ?? props.field.help;
+  if (props.field.boolean)
+    return (
+      <label class="setting-toggle">
+        <span>
+          <strong>{props.field.label}</strong>
+          <small>{help()}</small>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={props.value === "true"}
+          onChange={(e) => props.onInput(String(e.currentTarget.checked))}
+        />
+      </label>
+    );
   return (
     <div class="field">
       <label for={id}>{props.field.label}</label>

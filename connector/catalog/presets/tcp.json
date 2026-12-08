@@ -28,6 +28,14 @@
         "hint": "22, 8080",
         "help": "Leave empty to allow all ports.",
         "path": ["tcp", "ports"]
+      },
+      {
+        "key": "refuse_ssh",
+        "label": "Refuse SSH",
+        "boolean": true,
+        "default": true,
+        "help": "Closes a connection that opens with a plain SSH handshake. Tunneled SSH is not blocked.",
+        "path": ["tcp", "refuse_ssh"]
       }
     ],
     "defaults": { "contents": "anyone", "sends": "anyone", "strangers": true }

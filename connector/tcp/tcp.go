@@ -1,6 +1,7 @@
 package tcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,9 +20,14 @@ import (
 
 const maxPort = 65535
 
+// RFC 4253 section 4.2: an SSH client's first bytes are its identification string, which starts with these.
+const sshIdent = "SSH-"
+
 type TCP struct {
 	Hosts []string `json:"hosts"`
 	Ports []uint32 `json:"ports,omitempty"`
+	// RefuseSSH closes a stream whose client opens with an SSH identification string, so SSH goes through an SSH connection.
+	RefuseSSH bool `json:"refuse_ssh,omitempty"`
 }
 
 func Parse(config json.RawMessage) (*TCP, error) {
@@ -80,6 +86,66 @@ func (c *TCP) Handler(dial func(ctx context.Context, network, address string) (n
 		if err != nil {
 			return
 		}
+		if c.RefuseSSH {
+			conn = &sshGuard{Conn: conn, refuse: func() error {
+				return gate(ctx, facts.Capture((&TCPFacts{Host: target.Host, Port: target.Port}).describeSSH(), errors.New("this connection refuses raw SSH; reach the server through an SSH connection")))
+			}}
+		}
 		netx.Relay(ctx, conn, upstream, drain)
 	}
+}
+
+func (r *TCPFacts) describeSSH() facts.Observation {
+	o := r.Describe()
+	o.Title = "SSH to " + net.JoinHostPort(r.Host, strconv.Itoa(int(r.Port))) + " outside an SSH connection"
+	return o
+}
+
+// sshGuard holds the client's first bytes for as long as they could begin an SSH identification string, and fails the read once they do.
+// Only reads from the client wait on it, so a server that speaks first is relayed at once.
+type sshGuard struct {
+	net.Conn
+	refuse  func() error
+	held    [len(sshIdent)]byte
+	n, sent int
+	decided bool
+	err     error
+}
+
+func (g *sshGuard) Read(p []byte) (int, error) {
+	for !g.decided {
+		n, err := g.Conn.Read(g.held[g.n:])
+		g.n += n
+		switch {
+		case string(g.held[:g.n]) == sshIdent:
+			g.decided, g.sent = true, g.n
+			g.err = cmp.Or(g.refuse(), errors.New("raw SSH refused"))
+		case err != nil || !strings.HasPrefix(sshIdent, string(g.held[:g.n])):
+			g.decided, g.err = true, err
+		}
+	}
+	if g.sent < g.n {
+		n := copy(p, g.held[g.sent:g.n])
+		g.sent += n
+		return n, nil
+	}
+	if g.err != nil {
+		return 0, g.err
+	}
+	return g.Conn.Read(p)
+}
+
+// Relay looks for these on the connection it is given, so the guard passes them through.
+func (g *sshGuard) CloseWrite() error {
+	if writer, ok := g.Conn.(interface{ CloseWrite() error }); ok {
+		return writer.CloseWrite()
+	}
+	return errors.ErrUnsupported
+}
+
+func (g *sshGuard) Done() <-chan struct{} {
+	if channel, ok := g.Conn.(interface{ Done() <-chan struct{} }); ok {
+		return channel.Done()
+	}
+	return nil
 }
