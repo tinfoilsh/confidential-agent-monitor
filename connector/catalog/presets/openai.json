@@ -1314,7 +1314,9 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 3,
+    "popular": true
   },
   "title": "OpenAI",
   "http": {

@@ -1,23 +1,24 @@
 import {
+  Errored,
   For,
-  Index,
   Show,
   createEffect,
   createMemo,
   createRoot,
   getOwner,
   onCleanup,
-  type JSX,
+  refresh,
+  runWithOwner,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { Toaster, toast } from "solid-sonner";
 import * as owner from "./owner.js";
 import {
   ConnectorIcon,
+  Disclosure,
   Empty,
   Icon,
-  LazyDetails,
   RemoveRule,
-  ResourceDisclosure,
   RuleText,
   createRecord,
   href,
@@ -97,7 +98,7 @@ function ApprovalNotice(props: {
         {(close) => (
           <button
             type="button"
-            class="icon-button approval-close"
+            class="icon-button ghost approval-close"
             aria-label="Hide this notice"
             title="Hide"
             onClick={() => close()()}
@@ -119,13 +120,13 @@ function RequestApproval(props: {
   onClose?: () => void;
 }) {
   const m = useMonitor();
-  const [full, { refetch }] = createRecord(() => ({
+  const full = createRecord(() => ({
     api: m.api()!,
     id: props.record.id,
     segment: props.record.segment,
   }));
-  const loaded = () => (full.error ? undefined : full());
-  return (
+  // Without the full record, the notice answers from the summary.
+  const notice = (loaded: () => owner.RequestRecord | undefined) => (
     <ApprovalNotice
       icon={props.icon}
       title={owner.requestTitle((props.reasons && loaded()) || props.record)}
@@ -147,10 +148,11 @@ function RequestApproval(props: {
         record={props.record}
         shown={loaded()}
         saveTitle={loaded() && owner.saveText(loaded()!)}
-        onFailed={() => void refetch()}
+        onFailed={() => void refresh(full)}
       />
     </ApprovalNotice>
   );
+  return <Errored fallback={notice(() => undefined)}>{notice(full)}</Errored>;
 }
 
 function ProposalApproval(props: {
@@ -245,31 +247,35 @@ export function ApprovalToasts(props: { hidden: boolean }) {
     const id = queue.shift()!;
     const content = wanted().get(id);
     if (content && !shown.has(id) && !closed.has(id))
-      createRoot((dispose) => {
-        shown.set(id, dispose);
-        toast.custom(content, {
-          id,
-          class: "approval-toast",
-          duration: Infinity,
-          onDismiss: () => {
-            closed.add(id);
-            release(id);
-          },
-        });
-      }, parent);
+      runWithOwner(parent, () =>
+        createRoot((dispose) => {
+          shown.set(id, dispose);
+          toast.custom(content, {
+            id,
+            class: "approval-toast",
+            duration: Infinity,
+            onDismiss: () => {
+              closed.add(id);
+              release(id);
+            },
+          });
+        }),
+      );
     queueMicrotask(next);
   };
-  createEffect(() => {
-    const current = wanted();
-    for (const id of [...shown.keys()]) if (!current.has(id)) remove(id);
-    for (const id of current.keys())
-      if (!shown.has(id) && !closed.has(id) && !queue.includes(id))
-        queue.push(id);
-    if (!props.hidden && queue.length && !draining) {
-      draining = true;
-      queueMicrotask(next);
-    }
-  });
+  createEffect(
+    () => [wanted(), props.hidden] as const,
+    ([current, hidden]) => {
+      for (const id of [...shown.keys()]) if (!current.has(id)) remove(id);
+      for (const id of current.keys())
+        if (!shown.has(id) && !closed.has(id) && !queue.includes(id))
+          queue.push(id);
+      if (!hidden && queue.length && !draining) {
+        draining = true;
+        queueMicrotask(next);
+      }
+    },
+  );
   onCleanup(() => {
     queue.length = 0;
     [...shown.keys()].forEach(remove);
@@ -347,9 +353,8 @@ function ToolReviewItem(props: { name: string }) {
   return (
     <Show when={review()}>
       {(review) => (
-        <ResourceDisclosure
+        <Disclosure
           class="approval-tools-item"
-          summaryClass="collection-row approval-tools-row"
           summary={
             <>
               <ConnectorIcon connection={props.name} />
@@ -357,21 +362,16 @@ function ToolReviewItem(props: { name: string }) {
                 <strong>{props.name}</strong>
                 <small>{owner.connectionStatus(review())?.text}</small>
               </span>
-              <span class="collection-chevron">
-                <Icon name="arrow" />
-              </span>
             </>
           }
         >
-          {(active) => (
-            <Show when={active()}>
-              <div class="approval-tools-body">
-                <p class="muted">{owner.toolReviewDescription(review())}</p>
-                <ToolReview name={props.name} review={review()} />
-              </div>
-            </Show>
+          {() => (
+            <div class="approval-tools-body">
+              <p class="muted">{owner.toolReviewDescription(review())}</p>
+              <ToolReview name={props.name} review={review()} />
+            </div>
           )}
-        </ResourceDisclosure>
+        </Disclosure>
       )}
     </Show>
   );
@@ -383,14 +383,14 @@ export function ToolReview(props: { name: string; review: owner.Review }) {
   return (
     <div class="tool-review">
       <ul class="tool-list">
-        <Index each={props.review.changes}>
+        <For each={props.review.changes} keyed={false}>
           {(change) => (
             <ToolItem
               change={change()}
               showKind={props.review.previouslyApproved}
             />
           )}
-        </Index>
+        </For>
       </ul>
       <div class="tool-review-actions">
         <button
@@ -421,9 +421,9 @@ function ToolItem(props: { change: ToolChange; showKind: boolean }) {
   const description = () => props.change.tool?.description?.trim() ?? "";
   return (
     <li>
-      <LazyDetails
+      <Disclosure
         class="tool-item"
-        summaryClass="tool-item-summary"
+        summaryClass="tool-item-summary hstack gap-12"
         summary={
           <>
             <span class="tool-item-text">
@@ -457,21 +457,18 @@ function ToolItem(props: { change: ToolChange; showKind: boolean }) {
                 </span>
               </Show>
             </span>
-            <span class="collection-chevron">
-              <Icon name="arrow" />
-            </span>
           </>
         }
       >
         {() => <ToolDetails change={props.change} />}
-      </LazyDetails>
+      </Disclosure>
     </li>
   );
 }
 
 function ToolDetails(props: { change: ToolChange }) {
   return (
-    <div class="tool-item-body">
+    <div class="tool-item-body stack gap-12">
       <Show
         when={props.change.tool}
         fallback={
@@ -559,7 +556,6 @@ export function SavedRules() {
         <h2>
           Saved rules <span class="count">{rules().length}</span>
         </h2>
-        <span>Updates every 5 seconds</span>
       </div>
       <For
         each={rules()}
@@ -586,9 +582,6 @@ export function SavedRules() {
                 <RuleText rule={rule()} agent={name} id={id}>
                   <small>
                     {name} · {rule().connection}
-                    {rule().operation
-                      ? ""
-                      : " · Inactive: saved before approvals named an operation"}
                   </small>
                 </RuleText>
               </a>

@@ -49,19 +49,8 @@ function fail(
   throw new Error(message);
 }
 
-export const toBase64 = (bytes: Uint8Array) => {
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text);
-};
-export const fromBase64 = (text: string) =>
-  Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-
 export function b64u(bytes: Uint8Array): string {
-  return toBase64(bytes)
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
+  return bytes.toBase64({ alphabet: "base64url", omitPadding: true });
 }
 
 export function unb64u(text: unknown, length?: number): Uint8Array {
@@ -71,10 +60,7 @@ export function unb64u(text: unknown, length?: number): Uint8Array {
     text.length % 4 === 1
   )
     fail();
-  const padded =
-    text.replace(/-/g, "+").replace(/_/g, "/") +
-    "=".repeat((4 - (text.length % 4)) % 4);
-  const bytes = fromBase64(padded);
+  const bytes = Uint8Array.fromBase64(text, { alphabet: "base64url" });
   if (b64u(bytes) !== text || (length !== undefined && bytes.length !== length))
     fail();
   return bytes;
@@ -86,7 +72,7 @@ export const SSH_ED25519 = new Uint8Array([
 ]);
 // authorized_keys form of a 32-byte Ed25519 public key.
 export const sshPublicKey = (raw: Uint8Array) =>
-  "ssh-ed25519 " + toBase64(new Uint8Array([...SSH_ED25519, ...raw]));
+  "ssh-ed25519 " + new Uint8Array([...SSH_ED25519, ...raw]).toBase64();
 const SSH_P384_TYPE = "ecdsa-sha2-nistp384";
 // SSH wire header of a P-384 key: its type name, its curve name, then the point length.
 const SSH_P384 = new Uint8Array([
@@ -101,13 +87,13 @@ export const newOwnerSeed = () => p384.utils.randomSecretKey();
 export const ownerSSHKey = (seed: Uint8Array) =>
   isP384(seed)
     ? `${SSH_P384_TYPE} ` +
-      toBase64(concatBytes(SSH_P384, p384.getPublicKey(seed, false)))
+      concatBytes(SSH_P384, p384.getPublicKey(seed, false)).toBase64()
     : sshPublicKey(ed25519.getPublicKey(seed));
 // The spelling a resource measures: an SSH line, or the form older resources use.
 export const ownerPublicKey = (seed: Uint8Array) =>
   isP384(seed)
     ? ownerSSHKey(seed)
-    : "ed25519:" + toBase64(ed25519.getPublicKey(seed));
+    : "ed25519:" + ed25519.getPublicKey(seed).toBase64();
 // An SSH mpint: a length, then the magnitude with no spare zeros and a clear sign bit.
 const mpint = (value: Uint8Array) => {
   let at = 0;
@@ -144,7 +130,7 @@ export const endorsed = (
   const message = endorsementMessage(name, owner);
   const [type, encoded = ""] = key.split(/[ :]/);
   try {
-    const raw = fromBase64(encoded);
+    const raw = Uint8Array.fromBase64(encoded);
     if (type === "ed25519")
       return ed25519.verify(unb64u(signature), message, raw);
     return (

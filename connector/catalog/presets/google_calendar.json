@@ -183,7 +183,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 15
   },
   "title": "Google Calendar",
   "http": {

@@ -268,39 +268,16 @@ describe("MCP review uses saved pins without approving them", () => {
       required: ["query"],
     },
   };
-  test("summarizes actual changes and required parameter metadata", () => {
-    const change = owner.toolChange(
-      "~ search\nnew definition",
-      [after],
-      [before],
-    );
-    expect(change.changedFields).toEqual([
-      { name: "description", kind: "Changed" },
-      { name: "parameter: query", kind: "Changed" },
-      { name: "parameter: old", kind: "Removed" },
-      { name: "parameter: limit", kind: "Added" },
-    ]);
-    expect(change.parameters[0]).toMatchObject({
-      name: "query",
-      type: "number",
-      required: true,
-    });
-    expect(
-      owner.toolChange("~ search", [after], [structuredClone(after)])
-        .changedFields,
-    ).toEqual([]);
-  });
-  test("removed tools retain their reviewed definition; missing prior pins do not invent a diff", () => {
-    expect(owner.toolChange("- search", [], [before]).tool).toEqual(before);
-    expect(owner.toolChange("+ search", [after]).changedFields).toEqual([]);
-    expect(owner.toolChange("~ search", [after]).changedFields).toEqual([]);
-  });
   test("review wording distinguishes first-use tools from changed server instructions", () => {
     const v = view();
     v.config.connections!.network.mcp = {};
     v.status.network = {
       state: "ready",
-      details: { blocked: 1, changes: ["+ search"], pin: { tools: [after] } },
+      details: {
+        blocked: 1,
+        changes: [{ kind: "New", name: "search", tool: after }],
+        pin: { tools: [after] },
+      },
     };
     const first = owner.review(v, "network")!;
     expect(first.previouslyApproved).toBe(false);
@@ -310,7 +287,9 @@ describe("MCP review uses saved pins without approving them", () => {
     v.config.connections!.network.mcp = {
       pin: { tools: [], instructions: "Old" },
     };
-    v.status.network.details!.changes = ["~ instructions:\nNew"];
+    v.status.network.details!.changes = [
+      { kind: "Changed", name: "", instructions: true, text: "New" },
+    ];
     const changed = owner.review(v, "network")!;
     expect(changed.previouslyApproved).toBe(true);
     expect(owner.toolReviewDescription(changed)).toContain(
@@ -322,7 +301,18 @@ describe("MCP review uses saved pins without approving them", () => {
     v.config.connections!.network.mcp = { pin: { tools: [before] } };
     v.status.network = {
       state: "ready",
-      details: { blocked: 1, changes: ["~ search"], pin: { tools: [after] } },
+      details: {
+        blocked: 1,
+        changes: [
+          {
+            kind: "Changed",
+            name: "search",
+            tool: after,
+            fields: { description: "Changed" },
+          },
+        ],
+        pin: { tools: [after] },
+      },
     };
     const original = JSON.stringify(v);
     const review = owner.review(v, "network")!;
@@ -336,83 +326,25 @@ describe("MCP review uses saved pins without approving them", () => {
       name: "description",
       kind: "Changed",
     });
+    expect(review.changes[0].parameters[0]).toMatchObject({
+      name: "query",
+      type: "number",
+      required: true,
+    });
     expect(JSON.stringify(v)).toBe(original);
     expect(owner.edits.approveTools(v, "network").length).toBeGreaterThan(0);
   });
 });
 
-describe("tools of connections chosen in setup", () => {
-  const tools = { tools: [{ name: "search", inputSchema: { type: "object" } }] };
-  const setupView = (names: string[]) => {
-    const v = view();
-    v.config.data = { onboarding: { completed: true, approve_tools: names } };
-    for (const name of ["websearch", "linear"])
-      v.config.connections![name] = { preset: "mcp", mcp: {} };
-    return v;
-  };
-  const listed = (changes: owner.Change[]) =>
-    changes.find((c) => c.path.join("/") === "data/onboarding/approve_tools");
-
-  test("wait until their server first reports its tools", () => {
-    const v = setupView(["websearch"]);
-    expect(owner.setupToolApprovals(v)).toEqual([]);
-    v.status.websearch = { state: "starting" };
-    expect(owner.setupToolApprovals(v)).toEqual([]);
-  });
-
-  test("approve the reported tools and leave connections that have not reported", () => {
-    const v = setupView(["websearch", "linear"]);
-    v.status.websearch = {
-      state: "ready",
-      details: { blocked: 1, changes: ["+ search"], pin: tools },
-    };
-    const changes = owner.setupToolApprovals(v);
-    owner.applyChanges(v.config, changes);
-    expect(v.config.connections!.websearch.mcp).toEqual({ pin: tools });
-    expect(v.config.connections!.linear.mcp).toEqual({});
-    expect(listed(changes)?.value).toEqual(["linear"]);
-  });
-
-  test("never approve a change to tools that were already approved", () => {
-    const v = setupView(["websearch", "removed"]);
-    v.config.connections!.websearch.mcp = { pin: { tools: [] } };
-    v.status.websearch = {
-      state: "ready",
-      details: { blocked: 1, changes: ["+ search"], pin: tools },
-    };
-    const changes = owner.setupToolApprovals(v);
-    expect(changes).toEqual([listed(changes)!]);
-    expect(listed(changes)?.delete).toBe(true);
-  });
-});
-
 describe("Tinfoil API keys", () => {
-  test("a chosen key is saved as the credential and shown by its fingerprint", () => {
-    const v = view();
-    v.config.connections!.tinfoil = { preset: "tinfoil", tinfoil: {} };
-    owner.applyChanges(
-      v.config,
-      owner.edits.setTinfoilKey("tinfoil", "TINFOIL_API_KEY", "tk_first")
-        .changes,
-    );
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).toBe(
-      owner.keyFingerprint("tk_first"),
-    );
+  test("a chosen key is saved as the credential and leaves the policy alone", () => {
     const { changes, credentials } = owner.edits.setTinfoilKey(
       "tinfoil",
       "TINFOIL_API_KEY",
       "tk_second",
     );
     expect(credentials).toEqual({ tinfoil: { TINFOIL_API_KEY: "tk_second" } });
-    owner.applyChanges(v.config, changes);
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).toBe(
-      owner.keyFingerprint("tk_second"),
-    );
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).not.toBe(
-      owner.keyFingerprint("tk_first"),
-    );
-    owner.applyChanges(v.config, owner.edits.removeConnection(v, "tinfoil"));
-    expect(owner.tinfoilKeyOf(v, "tinfoil")).toBeUndefined();
+    expect(changes).toEqual([]);
   });
 });
 
@@ -469,21 +401,6 @@ describe("first setup", () => {
     expect(access(body, "tinfoil-websearch")).toEqual({ level: "allow" });
     expect(access(body, "anthropic")).toEqual({ level: "allow" });
     expect(access(body, "github")).toEqual({ level: "ask" });
-    // Only the MCP server waits for its first tools to be approved.
-    expect(
-      body.changes.find(
-        (change: owner.Change) =>
-          change.path.join("/") === "data/onboarding/approve_tools",
-      )?.value,
-    ).toEqual(["tinfoil-websearch"]);
-    // Both Tinfoil connections record which key they use, never the key itself.
-    const recorded = (connection: string) =>
-      body.changes.find(
-        (change: owner.Change) =>
-          change.path.join("/") === `data/tinfoil_keys/${connection}`,
-      )?.value;
-    expect(recorded("tinfoil")).toBe(owner.keyFingerprint("tk_live"));
-    expect(recorded("tinfoil-websearch")).toBe(owner.keyFingerprint("tk_live"));
     expect(JSON.stringify(body.changes)).not.toContain("tk_live");
   });
 

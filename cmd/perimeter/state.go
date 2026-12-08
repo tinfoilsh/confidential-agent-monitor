@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/migrate"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/sandbox"
@@ -171,13 +173,23 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		}
 		source = string(file)
 	}
-	plan, err := s.prepareSettings(ctx, s.presetLoader(ctx, sealer), source, rebuildAll, nil, authority, signer)
+	interrupted, err := format.LoadPending(ctx, s.bucket, sealer)
+	if err != nil {
+		return false, err
+	}
+	for id, raw := range doc.Pending {
+		interrupted[id] = raw
+	}
+	cfg, err := config.Load(source, s.presetLoader(ctx, sealer), connections.Operations)
+	if err != nil {
+		return false, err
+	}
+	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, authority, signer)
 	if err != nil {
 		return false, err
 	}
 
 	s.mu.Lock()
-	interrupted := doc.Pending
 	doc.Pending = nil
 	s.doc, s.hostID = doc, hostID
 	s.storageKey, s.sealer = bytes.Clone(key), sealer
@@ -194,7 +206,12 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 			h.auditOwnerCall(facts.Observation{Title: "Migrated policy", Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(migration.Policy, plan.source)},
 				"notices": migration.Notices}}, nil)
 		}
-		for _, raw := range interrupted {
+		for id, raw := range interrupted {
+			// Settled only once its stored copy is gone, so a later unlock cannot settle it again.
+			if err := format.DeletePending(context.WithoutCancel(ctx), s.bucket, id); err != nil {
+				log.Printf("interrupted record %s: %v", id, err)
+				continue
+			}
 			r, err := decodeRecord(raw)
 			if err != nil {
 				log.Printf("interrupted record: %v", err)

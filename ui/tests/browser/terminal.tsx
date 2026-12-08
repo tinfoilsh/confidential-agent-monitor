@@ -1,4 +1,4 @@
-import { render } from "solid-js/web";
+import { render } from "@solidjs/web";
 import App from "../../src/App";
 import * as owner from "../../src/owner";
 import "../../src/dashboard.css";
@@ -149,7 +149,10 @@ if (new URLSearchParams(location.search).has("review")) {
     state: "ready",
     details: {
       blocked: 2,
-      changes: ["+ search", "+ fetch"],
+      changes: [
+        { kind: "New", name: "search", tool: { name: "search" } },
+        { kind: "New", name: "fetch", tool: { name: "fetch" } },
+      ],
       pin: { tools: [{ name: "search" }, { name: "fetch" }] },
     },
   };
@@ -179,6 +182,7 @@ const client: owner.OwnerApi = {
   enroll: unexpected,
   signIn: unexpected,
   finishSignIn: unexpected,
+  retry: unexpected,
   catalogUpdates: async () => ({}),
   read: async () => structuredClone({ view, requests }),
   request: async (id: string) => {

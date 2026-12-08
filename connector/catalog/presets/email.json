@@ -2,6 +2,8 @@
   "title": "Email",
   "catalog": {
     "group": "protocol",
+    "order": 6,
+    "popular": true,
     "actions": {
       "organize": {"title": "Move, flag and delete mail", "effects": ["write", "delete"]},
       "read": {"title": "Read mail", "effects": ["read"]},

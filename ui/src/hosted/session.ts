@@ -1,6 +1,5 @@
 import type { Clerk } from "@clerk/clerk-js/no-rhc";
-import { createSignal } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createSignal, createStore, flush, reconcile } from "solid-js";
 import { openChannel, type Session as OwnerSession } from "./channel";
 import { PERSONAL, UUID } from "./contract";
 import * as keys from "./keys";
@@ -208,6 +207,8 @@ export function createSession(clerk: Clerk) {
     setAccount(next);
     setRows(reconcile({}));
     setUnlocked(undefined);
+    // The read below starts from the user and account just set.
+    flush();
     if (id) void refresh();
   }
 
@@ -218,8 +219,10 @@ export function createSession(clerk: Clerk) {
     const live = () => current === scope && !current.signal.aborted;
     const sign_in = fence;
     setKeyState((state) => ({ ...state, error: undefined, loading: true }));
-    setRows("error", undefined);
-    setRows("loading", true);
+    setRows((rows) => {
+      delete rows.error;
+      rows.loading = true;
+    });
     // A sign-in ended elsewhere (even across a reload) neither reads nor reconciles keys.
     await Promise.all([
       checkEnded()
@@ -255,7 +258,11 @@ export function createSession(clerk: Clerk) {
           (value) => live() && setRows(reconcile({ value, loading: false })),
         )
         .catch((cause) => {
-          if (live()) setRows({ error: message(cause), loading: false });
+          if (live())
+            setRows((rows) => {
+              rows.error = message(cause);
+              rows.loading = false;
+            });
         }),
     ]);
   }

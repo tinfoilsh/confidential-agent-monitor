@@ -4,7 +4,6 @@ import {
   createEffect,
   createSignal,
   createUniqueId,
-  on,
 } from "solid-js";
 import { Icon, Modal } from "../components";
 import * as keys from "./keys";
@@ -29,11 +28,9 @@ export function Header(props: { session: Session }) {
     createSignal<Awaited<ReturnType<Session["prepareLogout"]>>>();
   const [busy, setBusy] = createSignal(false);
   createEffect(
-    on(
-      [() => props.session.user()?.id, props.session.account],
-      () => setLeaving(undefined),
-      { defer: true },
-    ),
+    () => [props.session.user()?.id, props.session.account()],
+    () => setLeaving(undefined),
+    { defer: true },
   );
   const stay = () => {
     setLeaving(undefined);
@@ -103,7 +100,7 @@ export function Header(props: { session: Session }) {
             <div
               ref={menu}
               id={menuId}
-              class="account-menu"
+              class="popover-menu"
               popover
               onBeforeToggle={(event) => {
                 if (event.newState !== "open") return;
@@ -137,7 +134,7 @@ export function Header(props: { session: Session }) {
         aria-labelledby="leave-title"
       >
         <button
-          class="dialog-close icon-button start-close"
+          class="dialog-close icon-button ghost"
           aria-label="Stay signed in"
           onClick={stay}
         >

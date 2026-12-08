@@ -1,12 +1,11 @@
 import { randomBytes } from "@noble/hashes/utils.js";
 import {
   PasskeyKeyError,
-  createMemoryPasskeyKeyStorage,
   createPasskeyKeyManager,
   decodeWrappedKeyRecord,
   encodeWrappedKeyRecord,
+  unwrapKey,
   type PasskeyKeyManager,
-  type PasskeyKeyStorage,
 } from "@tinfoilsh/passkey-kit";
 import {
   PRF_PROFILES,
@@ -83,18 +82,12 @@ export function keySyncProfile(): KeySyncTargets {
   };
 }
 
-const passkeyStorage = new WeakMap<PasskeyKeyManager, PasskeyKeyStorage>();
-export const passkeys = () => {
-  const storage = createMemoryPasskeyKeyStorage();
-  const manager = createPasskeyKeyManager({
+export const passkeys = () =>
+  createPasskeyKeyManager({
     profile: PRF_PROFILES[PROFILE],
     relyingPartyName: "Tinfoil",
     enrollmentAttachment: "any",
-    storage,
   });
-  passkeyStorage.set(manager, storage);
-  return manager;
-};
 
 // --- controlplane key state -------------------------------------------------
 
@@ -1040,21 +1033,17 @@ export async function unlockSaved(
   const context = contextOf(state, user_id);
   const cached = await rememberedPasskey(state, user_id, fence, signal);
   if (cached) {
-    const manager = passkeys();
     try {
-      passkeyStorage.get(manager)!.saveCachedPRFResult({
-        profile: PRF_PROFILES[PROFILE],
-        credentialId: cached.credential_id,
-        prfOutput: unb64u(cached.prf, 32),
-      });
-      const result = await manager.recoverKeyFromCache({
-        wrappedKeys: passkeyRecords(state),
-      });
-      if (result) return await open(state, result.key, context);
+      const wrapped = passkeyRecords(state).find(
+        (r) => r.credentialId === cached.credential_id,
+      );
+      if (wrapped) {
+        const prf = unb64u(cached.prf, 32);
+        const key = await unwrapKey(PRF_PROFILES[PROFILE], prf, wrapped);
+        return await open(state, key, context);
+      }
     } catch {
       // A corrupt cached secret falls back to an interactive unlock.
-    } finally {
-      manager.clearLocalState();
     }
     await write(context, fence, signal, () => {
       if (
@@ -1142,44 +1131,39 @@ export async function unlockPasskey(
 ): Promise<Unlocked> {
   const context = contextOf(state, user_id);
   const { remember, fence, signal } = options;
-  try {
-    const { key, credentialId } = await manager.recoverKey({
-      wrappedKeys: passkeyRecords(state),
-      signal,
-    });
-    const unlocked = await open(state, key, context);
-    await write(context, fence, signal, () => {
-      if (!remember)
-        return forgetRememberedPasskey(context.api_origin, user_id);
-      const cached = passkeyStorage.get(manager)?.loadCachedPRFResult();
-      if (!cached || cached.credentialId !== credentialId)
-        throw new Error("Your passkey could not be remembered. Try again.");
-      const recovery = state.recovery.find(
-        (r) => r.type === "passkey" && r.credential_id === credentialId,
-      )!;
-      const record: RememberedPasskey = {
-        dek_id: context.dek_id,
-        recovery_id: recovery.recovery_id,
-        credential_id: credentialId,
-        prf: b64u(cached.prfOutput),
-        epoch: fence.epoch,
-        saved_at: Date.now(),
-      };
-      try {
-        localStorage.setItem(
-          rememberedPasskeyKey(context.api_origin, user_id),
-          JSON.stringify(record),
-        );
-      } catch {
-        throw new Error(
-          "This browser could not remember your passkey. Allow site storage or uncheck Remember me and try again.",
-        );
-      }
-    });
-    return unlocked;
-  } finally {
-    manager.clearLocalState();
-  }
+  const wrappedKeys = passkeyRecords(state);
+  const { credentialId, prfResult } = await manager.evaluateCredential({
+    credentialIds: wrappedKeys.map((w) => w.credentialId),
+    signal,
+  });
+  const wrapped = wrappedKeys.find((w) => w.credentialId === credentialId)!;
+  const key = await unwrapKey(PRF_PROFILES[PROFILE], prfResult.output, wrapped);
+  const unlocked = await open(state, key, context);
+  await write(context, fence, signal, () => {
+    if (!remember) return forgetRememberedPasskey(context.api_origin, user_id);
+    const recovery = state.recovery.find(
+      (r) => r.type === "passkey" && r.credential_id === credentialId,
+    )!;
+    const record: RememberedPasskey = {
+      dek_id: context.dek_id,
+      recovery_id: recovery.recovery_id,
+      credential_id: credentialId,
+      prf: b64u(prfResult.output),
+      epoch: fence.epoch,
+      saved_at: Date.now(),
+    };
+    try {
+      localStorage.setItem(
+        rememberedPasskeyKey(context.api_origin, user_id),
+        JSON.stringify(record),
+      );
+    } catch {
+      throw new Error(
+        "This browser could not remember your passkey. Allow site storage or uncheck Remember me and try again.",
+      );
+    }
+  });
+  return unlocked;
 }
 
 // Re-reads after a refresh; the unlocked DEK is reused only for the same DEK ID.

@@ -108,6 +108,7 @@ type Config struct {
 
 	Presets    map[string]*catalog.Preset `json:"-"`
 	operations map[string]map[string]facts.Observation
+	specs      map[string]ConnectionSpec
 }
 
 type PresetLoader func(*Config) (map[string]*catalog.Preset, error)
@@ -184,6 +185,7 @@ func (c *Config) validate(operations OperationLister) error {
 		return fmt.Errorf("preset %s is the Perimeter's own; a catalog cannot list one of that name", PerimeterConnection)
 	}
 	c.operations = map[string]map[string]facts.Observation{}
+	c.specs = map[string]ConnectionSpec{}
 	for name, conn := range c.Connections {
 		if name == AgentConnection || name == PerimeterConnection {
 			return fmt.Errorf("connection name %s is reserved", name)
@@ -198,6 +200,7 @@ func (c *Config) validate(operations OperationLister) error {
 		if err != nil {
 			return err
 		}
+		c.specs[name] = spec
 		if c.operations[name], err = operations(spec); err != nil {
 			return fmt.Errorf("connection %s: %w", name, err)
 		}
@@ -267,6 +270,9 @@ func (c *Config) Principal(fingerprint string) (facts.Principal, bool) {
 }
 
 func (c *Config) Spec(name string) (ConnectionSpec, error) {
+	if spec, ok := c.specs[name]; ok {
+		return spec, nil
+	}
 	connection := c.Connections[name]
 	preset := c.Presets[connection.Preset]
 	if preset == nil {
@@ -336,17 +342,17 @@ func mergePatch(target, patch any) any {
 	return t
 }
 
-func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLoader, operations OperationLister) (edited string, rebuild func(connection string) bool, renamed map[string]string, err error) {
+func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLoader, operations OperationLister) (edited string, next *Config, rebuild func(connection string) bool, renamed map[string]string, err error) {
 	edited, err = tomledit.Edit(source, changes)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
-	next, err := Load(edited, presets, operations)
+	next, err = Load(edited, presets, operations)
 	if err != nil {
-		return "", nil, nil, err
+		return "", nil, nil, nil, err
 	}
 	if reflect.DeepEqual(next, c) {
-		return source, func(string) bool { return false }, nil, nil
+		return source, next, func(string) bool { return false }, nil, nil
 	}
 	networks := !slices.Equal(c.AllowNetworks, next.AllowNetworks)
 	renamed = map[string]string{}
@@ -379,9 +385,49 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 		}
 	}
 	if stale != nil {
-		edited, err = tomledit.Edit(edited, stale)
+		if edited, err = tomledit.Edit(edited, stale); err == nil {
+			next, err = Load(edited, presets, operations)
+		}
 	}
-	return edited, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
+	return edited, next, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
+}
+
+// Access and rules that name a connection move or go with it.
+func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
+	cascaded := slices.Clone(changes)
+	for _, change := range changes {
+		if len(change.Path) != 2 || change.Path[0] != "connections" {
+			continue
+		}
+		from, to := change.Path[1], ""
+		switch {
+		case len(change.From) == 2 && change.From[0] == "connections":
+			from, to = change.From[1], change.Path[1]
+		case !change.Delete:
+			continue
+		}
+		var paths [][]string
+		for _, name := range slices.Sorted(maps.Keys(c.Identities)) {
+			paths = append(paths, []string{"identities", name, "connections", from})
+			rules := c.Identities[name].Rules
+			for _, id := range slices.Sorted(maps.Keys(rules)) {
+				if to != "" && rules[id].Connection == from {
+					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "connection"}, Value: to})
+				}
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(c.Groups)) {
+			paths = append(paths, []string{"groups", name, "connections", from})
+		}
+		for _, path := range paths {
+			if to == "" {
+				cascaded = append(cascaded, tomledit.Change{Path: path, Delete: true})
+			} else {
+				cascaded = append(cascaded, tomledit.Change{Path: append(slices.Clone(path[:len(path)-1]), to), From: path})
+			}
+		}
+	}
+	return cascaded
 }
 
 // Every holder of a connection shares its action tree, so the owner view sends the tree once and each holder's settings by index.
@@ -391,13 +437,21 @@ type ownerResolved struct {
 	Nodes    []int     `json:"nodes,omitempty"`
 }
 
-func (c *Config) OwnerView() (map[string]any, error) {
+type OwnerConfig struct {
+	Config
+	Resolved       map[string]map[string]ownerResolved `json:"resolved"`
+	ResolvedGroups map[string]map[string]ownerResolved `json:"resolved_groups"`
+	ActionTrees    map[string][]ActionNode             `json:"action_trees"`
+	Stale          map[string]map[string]string        `json:"stale,omitempty"`
+}
+
+func (c *Config) OwnerView() (OwnerConfig, error) {
 	v := *c
 	v.Connections = map[string]Connection{PerimeterConnection: builtinConnection}
 	for name, connection := range c.Connections {
 		spec, err := c.Spec(name)
 		if err != nil {
-			return nil, err
+			return OwnerConfig{}, err
 		}
 		connection.Setup = map[string]json.RawMessage{spec.Protocol: spec.Config}
 		v.Connections[name] = connection
@@ -427,21 +481,15 @@ func (c *Config) OwnerView() (map[string]any, error) {
 			resolvedGroups[name][connection] = owned("", []string{name}, connection)
 		}
 	}
-	view := map[string]any{"resolved": resolved, "resolved_groups": resolvedGroups, "action_trees": trees}
-	if stale := c.staleRules(); len(stale) != 0 {
-		view["stale"] = stale
-	}
-	out, err := facts.JSON[map[string]any](v)
-	if err != nil {
-		return nil, err
-	}
-	extra, err := facts.JSON[map[string]any](view)
-	maps.Copy(out, extra)
-	return out, err
+	return OwnerConfig{Config: v, Resolved: resolved, ResolvedGroups: resolvedGroups, ActionTrees: trees, Stale: c.staleRules()}, nil
 }
 
 func (c *Config) Effective() (string, error) {
-	v, err := c.OwnerView()
+	view, err := c.OwnerView()
+	if err != nil {
+		return "", err
+	}
+	v, err := facts.JSON[map[string]any](view)
 	if err != nil {
 		return "", err
 	}

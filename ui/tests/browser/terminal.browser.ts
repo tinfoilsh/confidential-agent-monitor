@@ -57,11 +57,12 @@ test("approval counts include every tool and update after approval", async ({
     needsApproval.getByRole("heading", { name: "Needs approval 3" }),
   ).toBeVisible();
   await expect(page).toHaveTitle("(3) Perimeter");
-  await needsApproval.locator(".approval-tools-item > summary").click();
-  await needsApproval
+  await needsApproval.getByRole("link", { name: /^tinfoil-websearch/ }).click();
+  await page
     .getByRole("button", { name: "Approve tools", exact: true })
     .click();
   await expect(sidebar).toHaveText("1 waiting for approval");
+  await page.locator('#tree a[href="#activity"]').click();
   await expect(
     needsApproval.getByRole("heading", { name: "Needs approval 1" }),
   ).toBeVisible();
@@ -314,35 +315,32 @@ for (const width of WIDTHS) {
     await page.goto("/app/tests/browser/terminal.html#connections");
     const menu = page.getByRole("button", { name: "Toggle navigation" });
     if (await menu.isVisible()) await menu.click();
-    const themes = page.getByRole("group", { name: "Color theme" });
+    const themes = page.getByRole("radiogroup", { name: "Color theme" });
+    const checked = themes.locator("label:has(:checked)");
     for (const [name, resolved] of [
       ["Light theme", "light"],
       ["Dark theme", "dark"],
       ["System theme", "light"],
     ]) {
-      const selected = themes.getByRole("button", { name, exact: true });
-      await selected.click();
+      await themes.getByTitle(name, { exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute(
         "data-theme",
         resolved,
       );
-      await expect(selected).toHaveAttribute("aria-pressed", "true");
+      await expect(themes.getByRole("radio", { name })).toBeChecked();
       await expect(themes).toHaveCSS("background-color", PETROL);
-      await expect(themes.locator(".tab-bar-pill")).toHaveCSS(
-        "background-color",
-        BONE,
-      );
-      await expect(selected.locator(".icon")).toHaveCSS("color", PETROL);
+      await expect(checked).toHaveCSS("background-color", BONE);
+      await expect(checked.locator(".icon")).toHaveCSS("color", PETROL);
     }
     await page.emulateMedia({ colorScheme: "dark" });
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(
-      themes.getByRole("button", { name: "System theme" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    const system = themes.getByRole("radio", { name: "System theme" });
+    await expect(system).toBeChecked();
+    await system.focus();
     await page.keyboard.press("ArrowRight");
     await expect(
-      themes.getByRole("button", { name: "Light theme" }),
-    ).toHaveAttribute("aria-pressed", "true");
+      themes.getByRole("radio", { name: "Light theme" }),
+    ).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
     await themes.screenshot({
       path: `test-results/theme-switch-${width}.png`,

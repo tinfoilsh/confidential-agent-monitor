@@ -2,6 +2,7 @@
   "title": "Tinfoil web search",
   "catalog": {
     "group": "mcp",
+    "order": 41,
     "actions": {
       "use.search": {"title": "Search the web", "effects": ["read", "pay", "send"]},
       "use.fetch": {"title": "Fetch web pages", "effects": ["read", "pay", "send"]}

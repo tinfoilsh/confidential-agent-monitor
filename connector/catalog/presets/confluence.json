@@ -1692,7 +1692,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 22
   },
   "title": "Confluence",
   "http": {

@@ -121,6 +121,8 @@ export type PresetAction = { title: string; effects?: string[] };
 export type Preset = {
   title: string;
   group?: string;
+  order?: number;
+  popular?: boolean;
   warning?: string;
   replaced_by?: string;
   defaults: ConnectionAnswers;
@@ -136,7 +138,15 @@ export type Label = {
 export type ConnectionStatus = {
   state: string;
   error?: string;
-  details?: { blocked?: number; changes?: string[]; pin?: Json };
+  details?: { blocked?: number; changes?: PinChange[]; pin?: Json };
+};
+export type PinChange = {
+  kind: "New" | "Changed" | "Removed";
+  name: string;
+  instructions?: boolean;
+  tool?: McpTool;
+  fields?: { [field: string]: string };
+  text?: string;
 };
 // The newer version a followed catalog can move to, by the SHA-256 it is at now.
 export type CatalogUpdate = {
@@ -177,6 +187,7 @@ export type View = {
       placeholder?: string;
       account?: string;
       public_key?: string;
+      fingerprint?: string;
     }[]
   >;
   presets: Record<string, Preset>;
@@ -268,7 +279,7 @@ export type OwnerApi = {
     decision: Choice,
     gaps?: string[],
     signal?: AbortSignal,
-  ): Promise<null>;
+  ): Promise<View>;
   enroll(
     identities: {
       [name: string]: { key: string; routes: boolean; restore: boolean };
@@ -289,6 +300,7 @@ export type OwnerApi = {
       | { code?: string; client_id?: string; error?: string; cancel?: boolean },
     signal?: AbortSignal,
   ): Promise<View | { pending: true } | null>;
+  retry(connection: string, signal?: AbortSignal): Promise<View>;
 };
 export type ShellOpen = {
   cols: number;
@@ -342,6 +354,7 @@ export type Credentials = { [name: string]: Json | null };
 export type CredentialField = PresetField & {
   account?: string;
   public_key?: string;
+  fingerprint?: string;
   status: string;
   stored: boolean;
   ready: boolean;
@@ -380,71 +393,12 @@ export const MODES: { [M in Mode]: string } = {
   off: "Deny",
 };
 export const CATALOG_GROUPS: { [group: string]: string } = {
+  common: "Popular",
   api: "API",
   mcp: "MCP",
   protocol: "Protocol",
   generic: "Generic",
 };
-export const COMMON_PRESETS = [
-  "tinfoil",
-  "anthropic",
-  "openai",
-  "github",
-  "gmail",
-  "email",
-];
-// Most important first within each group; presets not listed follow alphabetically.
-export const PRESET_ORDER = [
-  "web",
-  "ssh",
-  "tcp",
-  "custom_api",
-  "mcp",
-  "aws",
-  "google_cloud",
-  "google_drive",
-  "google_calendar",
-  "google_docs",
-  "google_sheets",
-  "slack",
-  "notion",
-  "linear",
-  "jira",
-  "confluence",
-  "gitlab",
-  "outlook",
-  "microsoft_teams",
-  "microsoft_onedrive",
-  "discord",
-  "telegram",
-  "stripe",
-  "hubspot",
-  "salesforce",
-  "airtable",
-  "asana",
-  "dropbox",
-  "zoom_api",
-  "zendesk",
-  "shopify",
-  "twilio",
-  "cloudflare_api",
-  "google_gemini",
-  "tinfoil_websearch",
-  "github_mcp",
-  "slack_mcp",
-  "notion_mcp",
-  "linear_mcp",
-  "atlassian",
-  "asana_mcp",
-  "sentry",
-  "stripe_mcp",
-  "supabase_mcp",
-  "cloudflare",
-  "vercel",
-  "figma",
-  "canva",
-  "context7",
-];
 const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
 
 // Human input preserves UTF-8 bytes, including whitespace. Old canonical
@@ -691,7 +645,7 @@ export function ownerApi(
         `/requests/${encodeURIComponent(id)}`,
         { decision, gaps, revision },
         signal,
-      ).then(() => null),
+      ),
     enroll: (identities, signal) =>
       snapshot("POST", "/enroll", identities, signal),
     signIn: (connection, name, redirect, credential, signal) =>
@@ -705,6 +659,13 @@ export function ownerApi(
         "POST",
         `/sign-in/${encodeURIComponent(state)}`,
         typeof result === "string" ? { code: result } : result,
+        signal,
+      ),
+    retry: (connection, signal) =>
+      snapshot(
+        "POST",
+        `/connections/${encodeURIComponent(connection)}/retry`,
+        {},
         signal,
       ),
   };
@@ -954,7 +915,9 @@ export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
     connection: PERIMETER,
     preset: PERIMETER,
     level: "off" as Level,
-    reaches: true,
+    reaches: tiers.some(([, actions]) =>
+      Object.values(actions).some((mode) => mode !== "off"),
+    ),
     levels: [],
     own: { actions: draft.actions },
     overrides: Object.keys(draft.actions).length,
@@ -1316,12 +1279,8 @@ export function review(view: View, name: string): Review | undefined {
   const c = connections(view)[name];
   if (!c) return;
   const status = view.status[name] ?? {},
-    s = status.details ?? {},
-    pin = setupOf(c)?.pin as { tools?: McpTool[] } | null | undefined;
-  const tools = (s.pin as { tools?: McpTool[] } | undefined)?.tools ?? [];
-  const changes = (s.changes ?? []).map((change) =>
-    toolChange(change, tools, pin?.tools),
-  );
+    s = status.details ?? {};
+  const changes = (s.changes ?? []).map(toolChange);
   const count = (kind: string) =>
     changes.filter((change) => change.kind === kind).length;
   return {
@@ -1333,7 +1292,7 @@ export function review(view: View, name: string): Review | undefined {
     changed: count("Changed"),
     removed: count("Removed"),
     changes,
-    previouslyApproved: pin != null,
+    previouslyApproved: setupOf(c)?.pin != null,
   };
 }
 
@@ -1355,62 +1314,19 @@ export const toolReviewCount = (view: View) =>
     0,
   );
 
-// A pin change is "+ name", "~ name" or "- name" and then the tool's definition,
-// or "~ instructions:" and then the server's instructions.
-const PIN_CHANGES: { [sign: string]: "New" | "Changed" | "Removed" } = {
-  "+": "New",
-  "~": "Changed",
-  "-": "Removed",
-};
-export function toolChange(
-  change: string,
-  tools: McpTool[],
-  previousTools: McpTool[] = [],
-) {
-  const [head, ...rest] = change.split("\n");
-  const name = head.slice(2);
-  const previous = previousTools.find((t) => t.name === name);
-  const tool = head[0] === "-" ? previous : tools.find((t) => t.name === name);
-  // Compare the fetched definition with the saved, owner-approved pin. The
-  // server's change text contains only the new definition, not a before/after.
-  const changedFields: { name: string; kind: string }[] = [];
-  const compare = (before: object = {}, after: object = {}, prefix = "") => {
-    const old = before as Record<string, unknown>,
-      next = after as Record<string, unknown>;
-    for (const key of new Set([...Object.keys(old), ...Object.keys(next)])) {
-      if (same(old[key], next[key])) continue;
-      changedFields.push({
-        name: prefix + key,
-        kind: !Object.hasOwn(old, key)
-          ? "Added"
-          : !Object.hasOwn(next, key)
-            ? "Removed"
-            : "Changed",
-      });
-    }
-  };
-  if (head[0] === "~" && previous && tool) {
-    const { inputSchema: oldSchema, ...old } = previous,
-      { inputSchema: newSchema, ...next } = tool;
-    compare(old, next);
-    const { properties: oldProperties, ...oldRest } = oldSchema ?? {},
-      { properties: newProperties, ...newRest } = newSchema ?? {};
-    compare(oldRest, newRest, "inputSchema.");
-    compare(oldProperties, newProperties, "parameter: ");
-  }
+function toolChange({ fields = {}, ...change }: PinChange) {
   return {
-    kind: PIN_CHANGES[head[0]],
-    name,
-    instructions: head === "~ instructions:",
-    tool,
-    changedFields,
-    text: rest.join("\n"),
-    parameters: Object.entries(tool?.inputSchema?.properties ?? {}).map(
+    ...change,
+    changedFields: Object.entries(fields).map(([name, kind]) => ({
+      name,
+      kind,
+    })),
+    parameters: Object.entries(change.tool?.inputSchema?.properties ?? {}).map(
       ([key, p]) => ({
         name: key,
         type: [p.type ?? []].flat().join(" | "),
         description: p.description,
-        required: !!tool?.inputSchema?.required?.includes(key),
+        required: !!change.tool?.inputSchema?.required?.includes(key),
       }),
     ),
   };
@@ -1464,8 +1380,7 @@ export const listItems = (text: string) =>
   text.split(listDelimiter).filter(Boolean);
 export const fieldError = (f: PresetField, s: string) => {
   if (!f.number) return;
-  if (!/^\d+$/.test(s))
-    return `${f.label} takes whole numbers, not "${s}".`;
+  if (!/^\d+$/.test(s)) return `${f.label} takes whole numbers, not "${s}".`;
   if (f.min !== undefined && Number(s) < f.min)
     return `${f.label} must be at least ${f.min}.`;
   if (f.max !== undefined && Number(s) > f.max)
@@ -1535,13 +1450,21 @@ export function credentialFields(
   name: string,
   client?: Record<string, string>,
 ): CredentialField[] {
-  const entered = clientFields(view, name).some((c) => client?.[c.key]);
+  const preset = presetOf(view, name),
+    entered = clientFields(view, name).some((c) => client?.[c.key]);
   const byName = new Map(
-    fieldsOf(presetOf(view, name))
+    fieldsOf(preset)
       .filter((f) => f.credential)
       .map((f) => [f.key, f]),
   );
+  // A catalog preset lists the credentials it uses, so an unset one it omits, like a public MCP server's token, stays hidden.
   return (view.fields?.[name] ?? [])
+    .filter(
+      (meta) =>
+        preset === UNKNOWN_PRESET ||
+        byName.has(meta.name) ||
+        meta.kind !== "unset",
+    )
     .map((meta) => {
       const f = byName.get(meta.name);
       const field = {
@@ -1611,13 +1534,15 @@ export function catalog(view: View) {
   const groups = new Map(
     Object.keys(CATALOG_GROUPS).map((g) => [g, [] as CatalogEntry[]]),
   );
+  // Presets with an order lead their group, lowest first; the rest follow by title.
+  const rank = (preset: Preset) => preset.order ?? Infinity;
   for (const [name, preset] of Object.entries(view.presets).sort(
-    ([, a], [, b]) => a.title.localeCompare(b.title),
+    ([, a], [, b]) => rank(a) - rank(b) || a.title.localeCompare(b.title),
   )) {
     // Retired definitions still serve stored credentials and permission names.
     if (preset.replaced_by && view.presets[preset.replaced_by]) continue;
     if (name === PERIMETER) continue;
-    const group = preset.group ?? "api";
+    const group = preset.popular ? "common" : (preset.group ?? "api");
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group)!.push({
       name,
@@ -1626,35 +1551,13 @@ export function catalog(view: View) {
       aliases: aliases.get(name) ?? "",
     });
   }
-  const common: CatalogEntry[] = [];
-  for (const entries of groups.values())
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (COMMON_PRESETS.includes(entries[i].name))
-        common.push(...entries.splice(i, 1));
-    }
-  common.sort(
-    (a, b) => COMMON_PRESETS.indexOf(a.name) - COMMON_PRESETS.indexOf(b.name),
-  );
-  const rank = (name: string) => {
-    const index = PRESET_ORDER.indexOf(name);
-    return index < 0 ? PRESET_ORDER.length : index;
-  };
-  for (const entries of groups.values())
-    entries.sort(
-      (a, b) => rank(a.name) - rank(b.name) || a.title.localeCompare(b.title),
-    );
-  return [
-    ...(common.length
-      ? [{ group: "common", title: "Popular", presets: common }]
-      : []),
-    ...[...groups]
-      .filter(([, entries]) => entries.length)
-      .map(([group, presets]) => ({
-        group,
-        title: CATALOG_GROUPS[group] ?? group,
-        presets,
-      })),
-  ];
+  return [...groups]
+    .filter(([, entries]) => entries.length)
+    .map(([group, presets]) => ({
+      group,
+      title: CATALOG_GROUPS[group] ?? group,
+      presets,
+    }));
 }
 
 type CatalogEntry = {
@@ -1804,21 +1707,10 @@ supports_websockets = false`;
 const KEY_PREFIX_LENGTH = 8;
 export const apiKeyLabel = (key: { name: string; key: string }) =>
   `${key.name || "Unnamed key"} · ${key.key.slice(0, KEY_PREFIX_LENGTH)}…`;
-// Which of the owner's Tinfoil API keys a connection uses is kept as a short hash
-// in owner-only data, so the key can be shown without storing it again.
-const TINFOIL_KEYS = ["data", "tinfoil_keys"];
+// Matches the fingerprint the Perimeter reports for a Tinfoil connection's stored key.
 const FINGERPRINT_LENGTH = 16;
 export const keyFingerprint = (key: string) =>
   bytesToHex(sha256(utf8ToBytes(key))).slice(0, FINGERPRINT_LENGTH);
-export const tinfoilKeyOf = (view: View, connection: string) => {
-  const keys = view.config.data?.tinfoil_keys as { [name: string]: Json };
-  const value = keys?.[connection];
-  return typeof value === "string" ? value : undefined;
-};
-const tinfoilKeyChange = (connection: string, key: string): Change => ({
-  path: [...TINFOIL_KEYS, connection],
-  value: keyFingerprint(key),
-});
 
 export function tinfoilSetup(view: View, name: string) {
   const kind = kindOf(connections(view)[name]);
@@ -1958,10 +1850,6 @@ function onboardingChanges(
     const name = unusedName(view, "tinfoil", ["", "-websearch"]);
     add(name, "tinfoil", level, key);
     add(`${name}-websearch`, "tinfoil_websearch", level, key);
-    changes.push(
-      tinfoilKeyChange(name, key),
-      tinfoilKeyChange(`${name}-websearch`, key),
-    );
   }
   if (approveTools.length)
     changes.push({ path: SETUP_TOOLS, value: approveTools });
@@ -2045,21 +1933,6 @@ const groupName = (view: View, name: string) => {
     );
   return name;
 };
-// Identities may not name a missing connection, so every agent's access is included.
-const connectionPaths = (view: View, name: string) => [
-  ["connections", name],
-  ["policies", name],
-  [...TINFOIL_KEYS, name],
-  ...Object.keys(identities(view)).map((agent) => [
-    "identities",
-    agent,
-    "connections",
-    name,
-  ]),
-  ...Object.entries(view.config.groups ?? {})
-    .filter(([, group]) => group.connections?.[name])
-    .map(([group]) => ["groups", group, "connections", name]),
-];
 // Each edit returns the source changes for POST /policy/edits.
 export const edits = {
   setNetworkingOpen: (view: View, open: boolean): Change[] => {
@@ -2119,25 +1992,14 @@ export const edits = {
   // Saved credentials and rules follow the connection to its new name.
   renameConnection(view: View, from: string, to: string): Change[] {
     if (!NAME.test(to))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), to))
       throw new Error(
         "A connection with that name already exists. Choose another name.",
       );
-    return [
-      ...connectionPaths(view, from).map((path) => ({
-        path: [...path.slice(0, -1), to],
-        from: path,
-      })),
-      ...Object.entries(identities(view)).flatMap(([name, identity]) =>
-        Object.entries(identity.rules ?? {})
-          .filter(([, rule]) => rule.connection === from)
-          .map(([id]) => ({
-            path: ["identities", name, "rules", id, "connection"],
-            value: to,
-          })),
-      ),
-    ];
+    return [{ path: ["connections", to], from: ["connections", from] }];
   },
   setRoutes: (name: string, routes: boolean): Change[] =>
     edits.setAccess(name, PERIMETER, {
@@ -2248,11 +2110,12 @@ export const edits = {
     }),
   // Replaces a Tinfoil connection's key with another of the owner's keys.
   setTinfoilKey: (connection: string, field: string, key: string) => ({
-    changes: [tinfoilKeyChange(connection, key)],
+    changes: [],
     credentials: { [connection]: { [field]: key } },
   }),
-  removeConnection: (view: View, connection: string): Change[] =>
-    connectionPaths(view, connection).map((path) => ({ path, delete: true })),
+  removeConnection: (connection: string): Change[] => [
+    { path: ["connections", connection], delete: true },
+  ],
   addConnection(
     view: View,
     preset: string,
@@ -2373,7 +2236,9 @@ export const edits = {
   ): { changes: Change[]; credentials: Credentials } {
     name = name.trim();
     if (!NAME.test(name))
-      throw new Error("Name this connection using letters, numbers, and hyphens.");
+      throw new Error(
+        "Name this connection using letters, numbers, and hyphens.",
+      );
     if (Object.hasOwn(connections(view), name))
       throw new Error(
         "A connection with that name already exists. Choose another name.",

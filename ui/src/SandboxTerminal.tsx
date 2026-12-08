@@ -1,4 +1,10 @@
-import { Show, createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import {
+  Show,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onSettled,
+} from "solid-js";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
@@ -105,7 +111,7 @@ export default function SandboxTerminal(props: {
     shell?.input(Uint8Array.from(data, (c) => c.charCodeAt(0))),
   );
   terminal.onResize(({ cols, rows }) => shell?.resize(cols, rows));
-  onMount(() => {
+  onSettled(() => {
     terminal.open(screen);
     const webgl = new WebglAddon();
     webgl.onContextLoss(() => webgl.dispose());
@@ -116,14 +122,17 @@ export default function SandboxTerminal(props: {
       if (screen.offsetWidth && screen.offsetHeight) fit.fit();
     });
     resized.observe(screen);
-    onCleanup(() => resized.disconnect());
     void connect();
+    return () => resized.disconnect();
   });
-  createEffect(() => {
-    if (props.active) terminal.focus();
-  });
-  createEffect(() => {
-    terminal.options.theme = THEMES[colorScheme()];
+  createEffect(
+    () => props.active,
+    (active) => {
+      if (active) terminal.focus();
+    },
+  );
+  createEffect(colorScheme, (scheme) => {
+    terminal.options.theme = THEMES[scheme];
   });
   onCleanup(() => {
     session?.abort();
@@ -131,8 +140,10 @@ export default function SandboxTerminal(props: {
   });
   return (
     <section class="sandbox-terminal" aria-label={`Shell in ${props.name}`}>
-      <header>
-        <strong title={props.name}>{props.name}</strong>
+      <header class="hstack gap-12">
+        <strong class="truncate" title={props.name}>
+          {props.name}
+        </strong>
         <span role="status">
           {status() === "connecting"
             ? "Connecting…"

@@ -178,7 +178,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		if err == nil && req.DeviceKey != "" {
 			err = s.restoreDevice(ctx, req.DeviceKey)
 		}
-		view, err := s.viewAfter(r, err)
+		view, err := m.viewAfter(r, err)
 		view.Initialized = initialized
 		return view, err
 	}))
@@ -209,7 +209,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		})
 	}))
 	mux.Handle("POST /policy", authorizedHandler(m, maxDocumentBytes, policyWriteCalls, func(r *http.Request, input sourceInput) (any, error) {
-		return s.viewAfter(r, s.writeSettings(r.Context(), settingsWrite{source: &input.Source, check: reviewed(input.Revision)}))
+		return m.viewAfter(r, s.writeSettings(r.Context(), settingsWrite{source: &input.Source, check: reviewed(input.Revision)}))
 	}))
 	mux.Handle("POST /policy/edits", authorizedHandler(m, maxDocumentBytes, policyEditCalls, func(r *http.Request, input editsInput) (any, error) {
 		for _, values := range input.Credentials {
@@ -222,8 +222,10 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		if err := generateCredentials(input.Credentials); err != nil {
 			return nil, err
 		}
-		err := s.writeSettings(r.Context(), settingsWrite{changes: input.Changes, credentials: input.Credentials, check: reviewed(input.Revision)})
-		return s.viewAfter(r, err)
+		err := s.writeSettings(r.Context(), settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
+			return h.settings.Load().Cascade(input.Changes), nil
+		}, credentials: input.Credentials, check: reviewed(input.Revision)})
+		return m.viewAfter(r, err)
 	}))
 	mux.Handle("POST /ssh-config", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(_ *http.Request, input sshConfigInput) (any, error) {
 		servers, err := connections.ImportSSHConfig(input.Config, input.KnownHosts)
@@ -235,12 +237,13 @@ func (s *state) adminAPI(owner bool) http.Handler {
 
 	mux.Handle("POST /enroll", authorizedHandler(m, maxDocumentBytes, enrollCalls, func(r *http.Request, input map[string]config.Enrollment) (any, error) {
 		_, err := s.enroll(r.Context(), input)
-		return s.viewAfter(r, err)
+		return m.viewAfter(r, err)
 	}))
 	mux.Handle("POST /labels/{identity}", authorizedLockedHandler(m, bodyCall(config.LabelsWrite, "identity"), held.setLabel))
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
-	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite), s.finishSignIn))
+	mux.Handle("POST /connections/{connection}/retry", authorizedHandler(m, maxDocumentBytes, pathCall(config.ConnectionsControl, "connection"), m.retryConnection))
+	mux.Handle("POST /sign-in/{state}", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite), m.finishSignIn))
 	mux.Handle("/connections/{connection}/{control...}", s.requireUnlocked(func(w http.ResponseWriter, r *http.Request) {
 		// The owner's use of a connection's controls is not audited.
 		if owner {
@@ -256,24 +259,33 @@ func (s *state) adminAPI(owner bool) http.Handler {
 	}))
 
 	mux.Handle("GET /requests", authorizedListHandler(m, config.RequestsRead, func(_ *http.Request, shows func(string) bool) (any, error) {
-		newest := []recordSummary{}
-		s.locked(func(h held) {
-			for _, record := range slices.Backward(slices.Collect(h.records.All())) {
-				if shows(record.summaryFacts().Principal.Name) {
-					newest = append(newest, summarize(record))
-				}
-			}
-		})
+		var newest []recordSummary
+		s.locked(func(h held) { newest = h.summaries(shows) })
 		return newest, nil
 	}))
-	mux.Handle("GET /requests/{id}", authorizedLockedHandler(m, subjectReadCalls(config.RequestsRead, pendingRecordSubject), func(h held, r *http.Request, _ struct{}) (any, error) {
-		if record := h.findRecord(r.PathValue("id")); record != nil {
-			return *record, nil
+	mux.Handle("GET /requests/{id}", authorizedHandler(m, 0, subjectReadCalls(config.RequestsRead, pendingRecordSubject), func(r *http.Request, _ struct{}) (any, error) {
+		var live *record
+		s.locked(func(h held) {
+			if found := h.findRecord(r.PathValue("id")); found != nil {
+				copied := *found
+				live = &copied
+			}
+		})
+		switch {
+		case live == nil:
+			return nil, errRecordGone
+		case live.segment != "":
+			// A review can follow the audit, as when an expired request is saved as a rule.
+			audited, err := s.readAuditRecord(r.Context(), live.segment, live.ID)
+			if err == nil {
+				audited.State, audited.Reviews = live.State, live.Reviews
+			}
+			return audited, err
 		}
-		return nil, errRecordGone
+		return live, nil
 	}))
 	mux.Handle("POST /requests/{id}", authorizedHandler(m, maxDocumentBytes, answerCalls, func(r *http.Request, input answerInput) (any, error) {
-		return s.viewAfter(r, s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision))
+		return m.viewAfter(r, s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision))
 	}))
 
 	mux.Handle("GET /catalogs/updates", authorizedHandler(m, 0, pathCall(config.CatalogsRead), func(r *http.Request, _ struct{}) (any, error) {
@@ -328,11 +340,16 @@ func (s held) setLabel(r *http.Request, l format.Label) (any, error) {
 	return s.view(r)
 }
 
-func (s *state) viewAfter(r *http.Request, err error) (v ownerView, _ error) {
+// The owner's writes also return the requests they may have settled, so the console needs no second read.
+func (m adminMount) viewAfter(r *http.Request, err error) (v ownerView, _ error) {
 	if err != nil {
 		return ownerView{}, err
 	}
-	s.locked(func(h held) { v, err = h.view(r) })
+	m.locked(func(h held) {
+		if v, err = h.view(r); err == nil && m.isOwner {
+			v.Requests = h.summaries(func(string) bool { return true })
+		}
+	})
 	return v, err
 }
 
@@ -414,6 +431,7 @@ type fieldMetadata struct {
 	Placeholder string `json:"placeholder,omitempty"`
 	Account     string `json:"account,omitempty"`
 	PublicKey   string `json:"public_key,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
@@ -448,7 +466,7 @@ func generateCredentials(credentials format.Secrets) error {
 type ownerView struct {
 	Generation  uint64                         `json:"generation"`
 	Revision    uint64                         `json:"revision"`
-	Config      map[string]any                 `json:"config"`
+	Config      json.RawMessage                `json:"config"`
 	HostKey     string                         `json:"host_key"`
 	HostID      string                         `json:"host_id"`
 	CA          string                         `json:"ca"`
@@ -458,6 +476,7 @@ type ownerView struct {
 	CatalogID   string                         `json:"catalog_id"`
 	Presets     map[string]config.CatalogEntry `json:"presets,omitempty"`
 	Initialized bool                           `json:"initialized"`
+	Requests    []recordSummary                `json:"requests,omitzero"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
@@ -469,7 +488,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 		v.Presets = nil
 	}
 	var err error
-	if v.Config, err = st.Config.OwnerView(); err != nil {
+	if v.Config, err = st.ownerConfig(); err != nil {
 		return ownerView{}, err
 	}
 	for name, status := range s.table.Connections() {
@@ -478,7 +497,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
 			kind, account := credential.Describe(raw)
 			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
-				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw)})
+				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw), Fingerprint: connections.KeyFingerprint(st.connections[name].Protocol, raw)})
 		}
 	}
 	for _, fields := range v.Fields {
@@ -568,14 +587,14 @@ func (s *state) startSignIn(r *http.Request, req signInInput) (any, error) {
 	return map[string]string{"url": sign.URL}, nil
 }
 
-func (s *state) finishSignIn(r *http.Request, req credential.SignInResult) (any, error) {
+func (m adminMount) finishSignIn(r *http.Request, req credential.SignInResult) (any, error) {
 	from, _ := callerFrom(r.Context())
-	pending, err := s.signIns.Finish(r.Context(), r.PathValue("state"), from.Session, req)
+	pending, err := m.signIns.Finish(r.Context(), r.PathValue("state"), from.Session, req)
 	if pending {
 		return map[string]bool{"pending": true}, nil
 	}
 	if err == nil && req.Cancel {
 		return nil, nil
 	}
-	return s.viewAfter(r, err)
+	return m.viewAfter(r, err)
 }

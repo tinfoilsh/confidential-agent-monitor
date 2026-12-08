@@ -2,6 +2,8 @@
   "title": "Tinfoil",
   "catalog": {
     "group": "api",
+    "order": 1,
+    "popular": true,
     "actions": {
       "inference": {
         "title": "Inference"

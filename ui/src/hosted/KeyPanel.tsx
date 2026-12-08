@@ -4,11 +4,12 @@ import {
   Match,
   Show,
   Switch,
-  createResource,
+  createDeferred,
   createSignal,
   onCleanup,
-  type JSX,
+  onSettled,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import {
   AuthCard,
   AuthCardSkeleton,
@@ -23,16 +24,15 @@ import type { Scope, Session } from "./session";
 const MAX_RECOVERY_FILE_BYTES = 16_000;
 const message = (cause: unknown) => keys.passkeyMessage(cause);
 
-// One key action at a time, bound to the user and account it started in;
-// closing the page or switching accounts cancels it and its passkey prompt.
-function useAction(session: Session, manager: PasskeyKeyManager) {
+// One action at a time, bound to the user and account it started in;
+// closing the page or switching accounts cancels it and any passkey prompt.
+export function useAction(session: Session, manager?: PasskeyKeyManager) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   let current: AbortController | undefined;
   onCleanup(() => {
     current?.abort();
-    manager.cancelActiveCeremony();
-    manager.clearLocalState();
+    manager?.cancelActiveCeremony();
   });
   const run = async (
     task: (scope: Scope, signal: AbortSignal) => Promise<void>,
@@ -41,7 +41,7 @@ function useAction(session: Session, manager: PasskeyKeyManager) {
     const scope = session.bind();
     const attempt = (current = new AbortController());
     const signal = AbortSignal.any([attempt.signal, scope.signal]);
-    signal.addEventListener("abort", () => manager.cancelActiveCeremony(), {
+    signal.addEventListener("abort", () => manager?.cancelActiveCeremony(), {
       once: true,
     });
     setBusy(true);
@@ -71,7 +71,7 @@ export function RecoveryDownload(props: {
         browser keeps a copy only until you sign out.
       </p>
       <button
-        classList={{ primary: !saved() }}
+        class={{ primary: !saved() }}
         onClick={() => {
           download(props.file.text, props.file.filename, "text/plain");
           setSaved(true);
@@ -154,7 +154,7 @@ function PasskeyChoice(props: {
       <button
         class="primary"
         disabled={props.action.busy()}
-        aria-busy={props.action.busy()}
+        aria-busy={props.action.busy() ? "true" : "false"}
         onClick={() => props.onPasskey()}
       >
         <Icon name="fingerprint" />
@@ -197,6 +197,31 @@ const addPasskey = (
     await scope.setUnlocked(unlocked);
     await session.refresh();
     onAdded?.();
+  });
+
+// Saves this browser's recovery key, or makes one that replaces any other.
+const saveRecovery = (
+  manager: PasskeyKeyManager,
+  action: ReturnType<typeof useAction>,
+  saved: keys.RecoveryFile | undefined,
+  onMade: (file: keys.RecoveryFile) => unknown,
+) =>
+  action.run(async (scope, signal) => {
+    let file = saved;
+    if (!file) {
+      const result = await keys.addRecovery({
+        api: scope.api,
+        manager,
+        unlocked: scope.unlocked()!,
+        method: "manual",
+        signal,
+        fence: await scope.fence,
+      });
+      await scope.setUnlocked(result.unlocked);
+      file = result.file!;
+      await onMade(file);
+    }
+    download(file.text, file.filename, "text/plain");
   });
 
 export function AddPasskey(props: {
@@ -283,20 +308,22 @@ export function UnlockKeys(props: {
   // A recovery key saved in this browser opens without a prompt, so the
   // choices wait until it has been tried.
   const [checking, setChecking] = createSignal(true);
-  void action
-    .run(async (scope, signal) => {
-      const current = scope.keyState();
-      const unlocked =
-        current &&
-        (await keys.unlockSaved(
-          current,
-          scope.user,
-          await scope.fence,
-          signal,
-        ));
-      if (unlocked) await scope.setUnlocked(unlocked);
-    })
-    .finally(() => setChecking(false));
+  onSettled(() => {
+    void action
+      .run(async (scope, signal) => {
+        const current = scope.keyState();
+        const unlocked =
+          current &&
+          (await keys.unlockSaved(
+            current,
+            scope.user,
+            await scope.fence,
+            signal,
+          ));
+        if (unlocked) await scope.setUnlocked(unlocked);
+      })
+      .finally(() => setChecking(false));
+  });
   const error = () => (
     <Show when={action.error()}>
       <p role="alert">{action.error()}</p>
@@ -324,7 +351,7 @@ export function UnlockKeys(props: {
               <button
                 class="danger"
                 disabled={action.busy()}
-                aria-busy={action.busy()}
+                aria-busy={action.busy() ? "true" : "false"}
                 onClick={() => void startOver()}
               >
                 Yes, start over
@@ -373,7 +400,7 @@ export function UnlockKeys(props: {
                   <button
                     class="primary"
                     disabled={action.busy()}
-                    aria-busy={action.busy()}
+                    aria-busy={action.busy() ? "true" : "false"}
                     onClick={() => picker.click()}
                   >
                     {action.busy() ? "Unlocking…" : "Choose recovery key file"}
@@ -407,7 +434,7 @@ export function UnlockKeys(props: {
               <button
                 class="primary unlock"
                 disabled={action.busy()}
-                aria-busy={action.busy()}
+                aria-busy={action.busy() ? "true" : "false"}
                 onClick={() =>
                   void unlock(async (current, scope, signal) =>
                     keys.unlockPasskey(props.manager, current, scope.user, {
@@ -455,23 +482,9 @@ export function OfferRecovery(props: {
   const action = useAction(props.session, props.manager);
   const [file, setFile] = createSignal<keys.RecoveryFile>();
   const save = () =>
-    action.run(async (scope, signal) => {
-      let saved = file();
-      if (!saved) {
-        const result = await keys.addRecovery({
-          api: scope.api,
-          manager: props.manager,
-          unlocked: scope.unlocked()!,
-          method: "manual",
-          signal,
-          fence: await scope.fence,
-        });
-        await scope.setUnlocked(result.unlocked);
-        saved = result.file!;
-        setFile(saved);
-        void props.session.refresh();
-      }
-      download(saved.text, saved.filename, "text/plain");
+    saveRecovery(props.manager, action, file(), (made) => {
+      setFile(made);
+      void props.session.refresh();
     });
   return (
     <AuthCard icon={<Icon name="key" />} title="Recovery key">
@@ -483,9 +496,9 @@ export function OfferRecovery(props: {
         <p role="alert">{action.error()}</p>
       </Show>
       <button
-        classList={{ primary: !file() }}
+        class={{ primary: !file() }}
         disabled={action.busy()}
-        aria-busy={action.busy()}
+        aria-busy={action.busy() ? "true" : "false"}
         onClick={() => void save()}
       >
         <Icon name="download" />
@@ -518,30 +531,24 @@ export function RecoveryMethods(props: {
   const action = useAction(props.session, props.manager);
   const state = () => props.session.keyState().value;
   const user = () => props.session.user()!.id;
-  const [saved] = createResource(state, (s) =>
-    keys.savedRecoveryFile(s, user()),
+  const saved = createDeferred<{ file?: keys.RecoveryFile; error?: unknown }>(
+    async () => {
+      const s = state();
+      if (!s) return {};
+      try {
+        return { file: await keys.savedRecoveryFile(s, user()) };
+      } catch (error) {
+        return { error };
+      }
+    },
+    { loadingValue: {} },
   );
   const replaces = () =>
-    !saved() && !!state()?.recovery.some((r) => r.type === "manual");
-  // Saves this browser's recovery key, or makes one that replaces any other.
+    !saved().file && !!state()?.recovery.some((r) => r.type === "manual");
   const save = () =>
-    action.run(async (scope, signal) => {
-      let file = saved.error ? undefined : saved();
-      if (!file) {
-        const result = await keys.addRecovery({
-          api: scope.api,
-          manager: props.manager,
-          unlocked: scope.unlocked()!,
-          method: "manual",
-          signal,
-          fence: await scope.fence,
-        });
-        await scope.setUnlocked(result.unlocked);
-        file = result.file!;
-        await props.session.refresh();
-      }
-      download(file.text, file.filename, "text/plain");
-    });
+    saveRecovery(props.manager, action, saved().file, () =>
+      props.session.refresh(),
+    );
   return (
     <>
       <For each={state()?.recovery ?? []}>
@@ -576,9 +583,9 @@ export function RecoveryMethods(props: {
           </div>
         )}
       </For>
-      <Show when={action.error() || saved.error}>
+      <Show when={action.error() || saved().error}>
         <p class="start-notice" role="alert">
-          {action.error() || message(saved.error)}
+          {action.error() || message(saved().error)}
         </p>
       </Show>
       <div class="monitor-actions">

@@ -1,9 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -326,26 +326,30 @@ func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *re
 	return false, nil
 }
 
-// A record stays in the stored document while it awaits an answer, so the next unlock settles it.
+// A record stays stored while it awaits an answer, so the next unlock settles it.
 func (s held) setPending(ctx context.Context, r *record, pending bool) error {
-	var raw json.RawMessage
+	var raw []byte
+	var stored [sha256.Size]byte
 	if pending {
 		var err error
 		if raw, err = json.Marshal(r); err != nil {
 			return err
 		}
+		stored = sha256.Sum256(raw)
 	}
-	if stored, queued := s.doc.Pending[r.ID]; queued == pending && bytes.Equal(stored, raw) {
+	if stored == r.stored {
 		return nil
 	}
-	next := s.doc
-	next.Pending = map[string]json.RawMessage{}
-	maps.Copy(next.Pending, s.doc.Pending)
-	delete(next.Pending, r.ID)
+	var err error
 	if pending {
-		next.Pending[r.ID] = raw
+		err = format.SavePending(ctx, s.bucket, s.sealer, r.ID, raw)
+	} else {
+		err = format.DeletePending(ctx, s.bucket, r.ID)
 	}
-	return s.commit(ctx, next)
+	if err == nil {
+		r.stored = stored
+	}
+	return err
 }
 
 func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Request) (core.Watch, error) {

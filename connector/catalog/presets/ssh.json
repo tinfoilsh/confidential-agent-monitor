@@ -2,6 +2,7 @@
   "title": "SSH server",
   "catalog": {
     "group": "generic",
+    "order": 8,
     "warning": "Allows file transfer, commands, terminals, and interactive shells on the configured server. Prefer a narrower service when possible.",
     "actions": {
       "files": { "title": "Transfer files", "effects": ["read", "write", "delete", "admin"] },

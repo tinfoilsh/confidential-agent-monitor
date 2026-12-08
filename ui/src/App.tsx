@@ -1,21 +1,19 @@
 import {
-  ErrorBoundary,
+  Errored,
   For,
   Match,
   Show,
   Switch,
   createEffect,
-  createMemo,
   createSignal,
   lazy,
   onCleanup,
-  onMount,
+  onSettled,
   untrack,
-  type JSX,
 } from "solid-js";
 import * as owner from "./owner.js";
 import { MonitorProvider, useMonitor, type MonitorOptions } from "./monitor";
-import { Activity, RequestDetail } from "./Activity";
+import { Activity } from "./Activity";
 import { ApprovalToasts } from "./Approvals";
 import { Agents, AddAgent } from "./Agents";
 import { Connections, DeviceSignInDialog, PermissionTabs } from "./Connections";
@@ -48,13 +46,11 @@ const headings: Record<string, [title: string, description: string]> = {
     "Permissions",
     "Choose what your bunkers can reach and what needs your approval.",
   ],
-  request: ["Request", ""],
 };
 const PAIR_ROUTE = "pair";
 const SECTION_OF: Record<string, string> = {
   connection: "connections",
   group: "agents",
-  request: "activity",
 };
 const parse = (path: string) => {
   try {
@@ -66,12 +62,12 @@ const parse = (path: string) => {
 
 export default function App(props: MonitorOptions) {
   return (
-    <ErrorBoundary
+    <Errored
       fallback={(error) => (
         <div class="start-page">
           <AuthScreen id="gate" title="Could not show Perimeter">
             <AuthCard icon={<Icon name="warning" />}>
-              <p role="alert">{String(error)}</p>
+              <p role="alert">{String(error())}</p>
               <button class="primary" onClick={() => location.reload()}>
                 Reload
               </button>
@@ -83,7 +79,7 @@ export default function App(props: MonitorOptions) {
       <MonitorProvider {...props}>
         <Shell />
       </MonitorProvider>
-    </ErrorBoundary>
+    </Errored>
   );
 }
 function Shell() {
@@ -109,15 +105,16 @@ function Shell() {
   // scrolls beneath it.
   let workspace!: HTMLElement;
   const [pinned, setPinned] = createSignal(false);
-  const measureHeader = (header: HTMLElement) => {
-    const resized = new ResizeObserver(() =>
+  // Runs while the header renders, so its branch owns the observer.
+  const measureHeader = () => {
+    const resized = new ResizeObserver(([{ target }]) =>
       workspace.style.setProperty(
         "--page-header-height",
-        `${header.offsetHeight}px`,
+        `${(target as HTMLElement).offsetHeight}px`,
       ),
     );
-    resized.observe(header);
     onCleanup(() => resized.disconnect());
+    return (header: HTMLElement) => resized.observe(header);
   };
   const count = (section: string) =>
     section === "activity"
@@ -140,8 +137,7 @@ function Shell() {
   };
   const NavItem = (props: { key: IconName }) => (
     <a
-      class="nav-item"
-      classList={{ on: section() === props.key && !shellShown() }}
+      class={["nav-item", { on: section() === props.key && !shellShown() }]}
       aria-current={
         section() === props.key && !shellShown() ? "page" : undefined
       }
@@ -151,8 +147,7 @@ function Shell() {
       <span>{headings[props.key][0]}</span>
       <Show when={count(props.key)}>
         <small
-          class="nav-count"
-          classList={{ "nav-attention": props.key === "activity" }}
+          class={["nav-count", { "nav-attention": props.key === "activity" }]}
         >
           {count(props.key)}
           <Show when={props.key === "activity"}>
@@ -165,7 +160,7 @@ function Shell() {
   const close = () => {
     location.hash = page();
   };
-  onMount(() => {
+  onSettled(() => {
     const hash = () => {
       // A restarted SSH tunnel can reuse this origin with a new owner session.
       if (new URLSearchParams(location.hash.slice(1)).has("session")) {
@@ -180,25 +175,30 @@ function Shell() {
     const changed = (event: MediaQueryListEvent) => setDark(event.matches);
     window.addEventListener("hashchange", hash);
     media.addEventListener("change", changed);
-    onCleanup(() => {
+    return () => {
       window.removeEventListener("hashchange", hash);
       media.removeEventListener("change", changed);
-    });
+    };
   });
-  createEffect(() => {
-    const [kind, name, view] = parse(page());
-    if (kind === "agents" && view === "terminal") m.openShell(name);
-  });
+  createEffect(
+    () => parse(page()),
+    ([kind, name, view]) => {
+      if (kind === "agents" && view === "terminal") m.openShell(name);
+    },
+  );
   const ready = () => m.view() && !m.locked() && owner.onboarded(m.view()!);
-  createEffect(() => {
-    applyTheme(theme(), dark());
-    localStorage.setItem(THEME, theme());
-  });
+  createEffect(
+    () => [theme(), dark()] as const,
+    ([theme, dark]) => {
+      applyTheme(theme, dark);
+      localStorage.setItem(THEME, theme);
+    },
+  );
   return (
     <>
       <Show when={ready()} fallback={<Gate />}>
         <div class="app-frame">
-          <div id="app" classList={{ "navigation-open": mobile() }}>
+          <div id="app" class={{ "navigation-open": mobile() }}>
             <aside id="navigation" aria-label="Perimeter navigation">
               <a class="brand" href="#activity">
                 <img
@@ -218,7 +218,7 @@ function Shell() {
                 class="mobile-toggle"
                 aria-label="Toggle navigation"
                 aria-controls="tree"
-                aria-expanded={mobile()}
+                aria-expanded={mobile() ? "true" : "false"}
                 onClick={() => setMobile(!mobile())}
               >
                 Menu
@@ -239,10 +239,13 @@ function Shell() {
                     <For each={m.shells()}>
                       {(name) => (
                         <div
-                          class="nav-item nav-shell"
-                          classList={{ on: shellShown() === name }}
+                          class={[
+                            "nav-item nav-shell",
+                            { on: shellShown() === name },
+                          ]}
                         >
                           <a
+                            class="hstack gap-8"
                             href={href("agents", name, "terminal")}
                             aria-current={
                               shellShown() === name ? "page" : undefined
@@ -250,7 +253,7 @@ function Shell() {
                             title={name}
                           >
                             <Icon name="terminal" />
-                            <span>{name}</span>
+                            <span class="truncate">{name}</span>
                           </a>
                           <button
                             type="button"
@@ -272,15 +275,15 @@ function Shell() {
             <main
               ref={workspace}
               id="workspace"
-              tabIndex={-1}
-              classList={{ "shell-shown": !!shellShown() }}
+              tabindex={-1}
+              class={{ "shell-shown": !!shellShown() }}
               onScroll={(event) => setPinned(event.currentTarget.scrollTop > 0)}
             >
               <Show when={!shellShown()}>
                 <header
-                  ref={measureHeader}
+                  ref={measureHeader()}
                   id="page-header"
-                  classList={{ pinned: pinned() }}
+                  class={{ pinned: pinned() }}
                 >
                   <div class="page-heading">
                     <div>
@@ -412,51 +415,24 @@ function Page(props: { path: string }) {
       <Match when={kind === "connection"}>
         <Connections expanded={name} />
       </Match>
-      <Match when={kind === "request"}>
-        <RequestDetail id={name} />
-      </Match>
     </Switch>
   );
 }
 function PairDialog(props: { open: boolean; close: () => void }) {
   const m = useMonitor();
-  // Keep the contents mounted through the native dialog's exit transition.
-  const opened = createMemo(
-    (previous: boolean) => props.open || previous,
-    false,
-  );
   return (
     <Modal
       id="creation-dialog"
       class="dialog-panel"
-      aria-labelledby="creation-title"
-      aria-describedby="creation-description"
+      title="Add an identity"
+      description="Choose what to add to this Perimeter."
+      notice={m.message(`#${PAIR_ROUTE}`)}
       open={props.open}
       onClose={props.close}
     >
-      <header class="dialog-header">
-        <div>
-          <h1 id="creation-title">Add an identity</h1>
-          <p id="creation-description">Choose what to add to this Perimeter.</p>
-        </div>
-        <button
-          class="dialog-close icon-button"
-          aria-label="Close dialog"
-          onClick={props.close}
-        >
-          <Icon name="close" />
-        </button>
-      </header>
       <div class="dialog-body">
-        <Show when={opened()}>
-          <AddAgent />
-        </Show>
+        <AddAgent />
       </div>
-      <Show when={m.message(`#${PAIR_ROUTE}`)}>
-        <p class="dialog-notice" role="status">
-          {m.message(`#${PAIR_ROUTE}`)}
-        </p>
-      </Show>
     </Modal>
   );
 }

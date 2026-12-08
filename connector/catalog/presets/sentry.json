@@ -2,6 +2,7 @@
   "title": "Sentry",
   "catalog": {
     "group": "mcp",
+    "order": 48,
     "actions": {
       "read": {"title": "Use read-only tools", "effects": ["read"]},
       "use": {"title": "Use tools that change things", "effects": ["write"]},

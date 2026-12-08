@@ -93,7 +93,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 17
   },
   "title": "Google Sheets",
   "http": {

@@ -1,19 +1,18 @@
 import {
   For,
   Show,
+  createDeferred,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
   createUniqueId,
-  on,
-  onMount,
+  omit,
   onCleanup,
-  splitProps,
+  onSettled,
   useContext,
   type Accessor,
-  type JSX,
 } from "solid-js";
+import type { JSX } from "@solidjs/web";
 import { normalizeProps, useMachine } from "@zag-js/solid";
 import * as tagsInput from "@zag-js/tags-input";
 import piSpinner from "@phosphor-icons/core/regular/spinner.svg?raw";
@@ -36,8 +35,7 @@ export function PiSpinner() {
 export function Loading(props: { label: string; stacked?: boolean }) {
   return (
     <p
-      class="loading-status"
-      classList={{ "loading-stacked": props.stacked }}
+      class={["loading-status", { "loading-stacked": props.stacked }]}
       role="status"
     >
       <PiSpinner />
@@ -113,15 +111,14 @@ export function AuthCardSkeleton(props: { label: string }) {
 export function SkeletonRows(props: { label: string; cards?: boolean }) {
   return (
     <div
-      class="loading-skeletons"
-      classList={{ "loading-skeleton-cards": props.cards }}
+      class={["loading-skeletons", { "loading-skeleton-cards": props.cards }]}
       role="status"
       aria-label={props.label}
     >
       <span class="sr-only">{props.label}</span>
       <For each={[0, 1]}>
         {() => (
-          <div class="loading-skeleton-row" aria-hidden="true">
+          <div class="loading-skeleton-row hstack gap-12" aria-hidden="true">
             <span class="loading-skeleton loading-skeleton-icon" />
             <div class="loading-skeleton-lines">
               <span class="loading-skeleton loading-skeleton-title" />
@@ -193,108 +190,119 @@ export function DisclosureHeading(props: {
   small?: boolean;
 }) {
   return (
-    <>
-      <span class="heading-text" classList={{ "heading-small": props.small }}>
-        <span class="heading-row">
-          <strong class="section-title">{props.title}</strong>
-        </span>
-        <Show when={props.description}>
-          <small class="section-description">{props.description}</small>
-        </Show>
+    <span class={["heading-text", { "heading-small": props.small }]}>
+      <span class="heading-row">
+        <strong class="section-title">{props.title}</strong>
       </span>
-      <span class="collection-chevron">
-        <Icon name="arrow" />
-      </span>
-    </>
+      <Show when={props.description}>
+        <small class="section-description">{props.description}</small>
+      </Show>
+    </span>
   );
 }
 
-// Keep the native modal open until its exit animation finishes.
-export function createDialogMotion(
-  element: Accessor<HTMLDialogElement>,
-  open: Accessor<boolean>,
-) {
-  let motion: Animation | undefined;
-  createEffect(() => {
-    const dialog = element(),
-      opening = open();
-    if (opening && dialog.open && !dialog.hasAttribute("data-closing")) return;
-    if (!opening && !dialog.open) return;
-    const style = dialog.open ? getComputedStyle(dialog) : undefined;
-    const from = {
-      opacity: style?.opacity ?? "0",
-      transform: style?.transform ?? "scale(.98)",
-    };
-    motion?.cancel();
-    motion = undefined;
-    if (opening && !dialog.open) dialog.showModal();
-    dialog.toggleAttribute("data-closing", !opening);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      if (!opening) dialog.close();
-      dialog.removeAttribute("data-closing");
-      return;
-    }
-    const next = dialog.animate(
-      [
-        from,
-        {
-          opacity: opening ? "1" : "0",
-          transform: opening ? "none" : "scale(.98)",
-        },
-      ],
-      {
-        duration: 120,
-        easing: opening ? "ease-out" : "ease-in",
-        fill: "forwards",
-      },
-    );
-    motion = next;
-    next.onfinish = () => {
-      if (motion !== next) return;
-      if (!opening) dialog.close();
-      next.cancel();
-      motion = undefined;
-      dialog.removeAttribute("data-closing");
-    };
-  });
-  onCleanup(() => {
-    motion?.cancel();
-    element().close();
-  });
-}
-
-export function Modal(
-  props: Omit<JSX.DialogHtmlAttributes<HTMLDialogElement>, "onClose"> & {
-    open: boolean;
+// Text entry a dialog focuses on open when nothing in it asks for autofocus.
+const DIALOG_FIELD =
+  "input:not([type=checkbox], [type=radio], [type=hidden], :disabled), textarea";
+export function Modal<T>(
+  props: Omit<
+    JSX.DialogHtmlAttributes<HTMLDialogElement>,
+    "open" | "onClose" | "title" | "children"
+  > & {
+    // Content renders from the last truthy value, so it stays while the dialog closes.
+    open: T | undefined | false;
     onClose?(): void;
+    title?: JSX.Element | ((shown: T) => JSX.Element);
+    description?: string;
+    notice?: string;
+    persistent?: boolean;
+    children: JSX.Element | ((shown: T) => JSX.Element);
   },
 ) {
-  const [own, rest] = splitProps(props, ["open", "onClose"]);
+  const rest = omit(
+    props,
+    "open",
+    "onClose",
+    "title",
+    "description",
+    "notice",
+    "persistent",
+    "children",
+  );
+  const shown = createMemo<T | undefined | false>(
+    (previous) => props.open || previous,
+  );
+  const part = (
+    content: JSX.Element | ((shown: T) => JSX.Element),
+    value: T,
+  ) => (typeof content === "function" ? content(value) : content);
+  const titleId = createUniqueId(),
+    descriptionId = createUniqueId();
   let dialog!: HTMLDialogElement;
-  createDialogMotion(
-    () => dialog,
-    () => own.open,
+  createEffect(
+    () => !!props.open,
+    (open) => {
+      if (!open) return dialog.close();
+      dialog.showModal();
+      if (!dialog.querySelector("[autofocus]"))
+        dialog.querySelector<HTMLElement>(DIALOG_FIELD)?.focus();
+    },
   );
   return (
     <dialog
+      aria-labelledby={props.title ? titleId : undefined}
+      aria-describedby={
+        props.title && props.description ? descriptionId : undefined
+      }
       {...rest}
       ref={dialog}
       onCancel={(event) => {
         event.preventDefault();
-        own.onClose?.();
+        props.onClose?.();
       }}
       onClick={(event) => {
         const r = dialog.getBoundingClientRect();
         if (
+          !props.persistent &&
           event.target === dialog &&
           (event.clientX < r.left ||
             event.clientX > r.right ||
             event.clientY < r.top ||
             event.clientY > r.bottom)
         )
-          own.onClose?.();
+          props.onClose?.();
       }}
-    />
+    >
+      <Show when={shown()} keyed>
+        {(value) => (
+          <>
+            <Show when={props.title}>
+              <header class="dialog-header">
+                <div>
+                  <h1 id={titleId}>{part(props.title, value)}</h1>
+                  <Show when={props.description}>
+                    <p id={descriptionId}>{props.description}</p>
+                  </Show>
+                </div>
+                <button
+                  class="dialog-close icon-button ghost"
+                  aria-label="Close dialog"
+                  onClick={() => props.onClose?.()}
+                >
+                  <Icon name="close" />
+                </button>
+              </header>
+            </Show>
+            {part(props.children, value)}
+          </>
+        )}
+      </Show>
+      <Show when={props.notice}>
+        <p class="dialog-notice" role="status">
+          {props.notice}
+        </p>
+      </Show>
+    </dialog>
   );
 }
 
@@ -305,6 +313,7 @@ type ConfirmRequest = {
   destructive?: boolean;
   // Asks for a line of text, starting from this one.
   value?: string;
+  placeholder?: string;
   // Names what is wrong with the text, which then cannot be submitted.
   validate?: (text: string) => string | undefined;
 };
@@ -321,10 +330,6 @@ export const askConfirm = (request: ConfirmRequest) =>
   askText(request).then((answer) => answer !== undefined);
 
 export function ConfirmDialog() {
-  // Keep the question while the dialog fades out.
-  const shown = createMemo<ConfirmRequest | undefined>(
-    (previous) => confirming() ?? previous,
-  );
   const answer = (confirmed: boolean) => {
     const current = confirming();
     setConfirming(undefined);
@@ -338,161 +343,82 @@ export function ConfirmDialog() {
       class="dialog-panel confirm-dialog"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      open={!!confirming()}
+      open={confirming()}
       onClose={() => answer(false)}
     >
-      <Show when={shown()}>
-        {(request) => (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              answer(true);
-            }}
-          >
-            <h1 id={titleId}>{request().title}</h1>
-            <p id={descriptionId}>{request().description}</p>
-            <Show when={request().value !== undefined}>
-              <input
-                ref={input}
-                aria-labelledby={titleId}
-                value={request().value}
-                required
-                autofocus
-                onInput={(event) =>
-                  event.currentTarget.setCustomValidity(
-                    request().validate?.(event.currentTarget.value) ?? "",
-                  )
-                }
-              />
-            </Show>
-            <div class="confirm-actions">
-              <button type="button" onClick={() => answer(false)}>
-                Cancel
-              </button>
-              <button
-                classList={{
-                  primary: !request().destructive,
-                  danger: request().destructive,
-                }}
-              >
-                {request().confirmLabel}
-              </button>
-            </div>
-          </form>
-        )}
-      </Show>
+      {(request) => (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            answer(true);
+          }}
+        >
+          <h1 id={titleId}>{request.title}</h1>
+          <p id={descriptionId}>{request.description}</p>
+          <Show when={request.value !== undefined}>
+            <input
+              ref={input}
+              aria-labelledby={titleId}
+              value={request.value}
+              placeholder={request.placeholder}
+              required
+              autofocus
+              onInput={(event) =>
+                event.currentTarget.setCustomValidity(
+                  request.validate?.(event.currentTarget.value) ?? "",
+                )
+              }
+            />
+          </Show>
+          <div class="confirm-actions">
+            <button type="button" onClick={() => answer(false)}>
+              Cancel
+            </button>
+            <button
+              class={{
+                primary: !request.destructive,
+                danger: request.destructive,
+              }}
+            >
+              {request.confirmLabel}
+            </button>
+          </div>
+        </form>
+      )}
     </Modal>
   );
 }
 
-// Keep native keyboard disclosure behavior while animating the full row in
-// browsers that cannot interpolate details-content from zero to auto.
-export function ResourceDisclosure(props: {
+// Renders its contents once first opened, and tells them whether it is open.
+export function Disclosure(props: {
   class: string;
   summaryClass?: string;
-  open?: boolean;
-  summary: JSX.Element;
-  children: (active: Accessor<boolean>) => JSX.Element;
-}) {
-  const [expanded, setExpanded] = createSignal(!!props.open);
-  const [visited, setVisited] = createSignal(!!props.open);
-  let element!: HTMLDetailsElement, summary!: HTMLElement;
-  let animation: Animation | undefined;
-  createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (!open) return;
-        setExpanded(true);
-        setVisited(true);
-        element.open = true;
-      },
-    ),
-  );
-  const toggle = (event: MouseEvent) => {
-    if (
-      (event.target as HTMLElement).closest(
-        "button, a, input, select, textarea",
-      )
-    )
-      return;
-    event.preventDefault();
-    const from = element.getBoundingClientRect().height;
-    animation?.cancel();
-    animation = undefined;
-    const opening = !expanded();
-    setExpanded(opening);
-    if (opening) {
-      setVisited(true);
-      element.open = true;
-    }
-    queueMicrotask(() => {
-      if (!element.isConnected) return;
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        element.open = opening;
-        return;
-      }
-      const border = element.offsetHeight - element.clientHeight;
-      const to = opening
-        ? element.getBoundingClientRect().height
-        : summary.getBoundingClientRect().height + border;
-      const next = element.animate(
-        [{ height: `${from}px` }, { height: `${to}px` }],
-        {
-          duration: 120,
-          easing: "ease-out",
-          fill: "forwards",
-        },
-      );
-      animation = next;
-      next.onfinish = () => {
-        if (animation !== next) return;
-        element.open = opening;
-        next.cancel();
-        animation = undefined;
-      };
-    });
-  };
-  onCleanup(() => animation?.cancel());
-  return (
-    <details
-      ref={element}
-      class={`resource-disclosure ${props.class}`}
-      open={props.open}
-    >
-      <summary
-        ref={summary}
-        class={`resource-row ${props.summaryClass ?? "collection-row"}`}
-        aria-expanded={expanded()}
-        onClick={toggle}
-      >
-        {props.summary}
-      </summary>
-      <div inert={!expanded()} aria-hidden={!expanded()}>
-        <Show when={visited()}>{props.children(expanded)}</Show>
-      </div>
-    </details>
-  );
-}
-export function LazyDetails(props: {
-  class?: string;
-  summaryClass?: string;
   label?: string;
+  open?: boolean;
+  chevron?: boolean;
   summary: JSX.Element;
-  children: () => JSX.Element;
+  children: (open: Accessor<boolean>) => JSX.Element;
 }) {
-  const [visited, setVisited] = createSignal(false);
+  const [open, setOpen] = createSignal(() => !!props.open);
+  const visited = createMemo((was: boolean = false) => was || open());
   return (
     <details
       class={props.class}
-      onToggle={(event) => {
-        if (event.currentTarget.open) setVisited(true);
-      }}
+      open={props.open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary class={props.summaryClass} aria-label={props.label}>
+      <summary
+        class={props.summaryClass ?? "resource-row collection-row"}
+        aria-label={props.label}
+      >
         {props.summary}
+        <Show when={props.chevron ?? true}>
+          <span class="collection-chevron">
+            <Icon name="arrow" />
+          </span>
+        </Show>
       </summary>
-      <Show when={visited()}>{props.children()}</Show>
+      <Show when={visited()}>{props.children(open)}</Show>
     </details>
   );
 }
@@ -527,7 +453,9 @@ export function Search(props: {
   autofocus?: boolean;
 }) {
   let input!: HTMLInputElement;
-  onMount(() => props.autofocus && input.focus({ preventScroll: true }));
+  onSettled(() => {
+    if (props.autofocus) input.focus({ preventScroll: true });
+  });
   return (
     <div class="search-field">
       <Icon name="search" />
@@ -581,7 +509,7 @@ export function Field(props: {
               id={id}
               aria-describedby={help() ? `${id}-help` : undefined}
               type="text"
-              classList={{ "secret-value": !!props.field.secret }}
+              class={{ "secret-value": !!props.field.secret }}
               data-concealed={props.field.secret && !shown()}
               data-1p-ignore={props.field.secret ? true : undefined}
               data-lpignore={props.field.secret ? "true" : undefined}
@@ -600,7 +528,7 @@ export function Field(props: {
                 type="button"
                 aria-controls={id}
                 aria-label={`${shown() ? "Hide" : "Show"} ${props.field.label}`}
-                aria-pressed={shown()}
+                aria-pressed={shown() ? "true" : "false"}
                 onClick={() => setShown(!shown())}
               >
                 {shown() ? "Hide" : "Show"}
@@ -621,7 +549,7 @@ export function Field(props: {
           <textarea
             id={id}
             aria-describedby={help() ? `${id}-help` : undefined}
-            rows={6}
+            rows={3}
             value={props.value}
             onInput={(e) => props.onInput(e.currentTarget.value)}
           />
@@ -666,7 +594,7 @@ function ListInput(props: {
   }));
   const api = createMemo(() => tagsInput.connect(service, normalizeProps));
   let input!: HTMLInputElement;
-  createEffect(() => input.setCustomValidity(error() ?? ""));
+  createEffect(error, (message) => input.setCustomValidity(message ?? ""));
   return (
     <div class="list-input" {...api().getRootProps()}>
       <div class="list-input-control" {...api().getControlProps()}>
@@ -727,7 +655,7 @@ export function Copy(props: {
   return (
     <button
       type="button"
-      classList={{ "icon-button": props.icon }}
+      class={{ "icon-button": props.icon }}
       aria-label={label()}
       title={props.icon ? label() : undefined}
       onClick={async () => {
@@ -847,7 +775,7 @@ export function RowMenu(props: { name: string; children: JSX.Element }) {
       <button
         ref={trigger}
         type="button"
-        class="icon-button"
+        class="icon-button ghost"
         aria-label={`More actions for ${props.name}`}
         title="More actions"
         popovertarget={id}
@@ -911,15 +839,40 @@ export function RenameItem(props: {
     </button>
   );
 }
+export function RemoveItem(props: {
+  name: string;
+  kind: string;
+  description: string;
+  changes: () => owner.Change[];
+  href?: string;
+}) {
+  const m = useMonitor();
+  return (
+    <button
+      class="danger"
+      disabled={m.busy()}
+      onClick={async () => {
+        if (
+          await askConfirm({
+            title: `Remove ${props.name}?`,
+            description: props.description,
+            confirmLabel: `Remove ${props.kind}`,
+            destructive: true,
+          })
+        )
+          await m.edit(props.changes(), props.href);
+      }}
+    >
+      Remove {props.kind}
+    </button>
+  );
+}
 export function RemoveRule(props: { agent: string; id: string }) {
   const m = useMonitor();
   return (
     <button
       disabled={m.busy()}
-      onClick={(e) => {
-        e.preventDefault();
-        void m.edit(owner.edits.removeRule(props.agent, props.id));
-      }}
+      onClick={() => void m.edit(owner.edits.removeRule(props.agent, props.id))}
     >
       Remove
     </button>
@@ -928,18 +881,24 @@ export function RemoveRule(props: { agent: string; id: string }) {
 export function createRecord<
   S extends { api: owner.OwnerApi; id: string; segment?: string },
 >(source: Accessor<S | undefined>) {
-  const lifetime = new AbortController();
-  onCleanup(() => lifetime.abort());
-  const key = createMemo(source, undefined, {
+  const key = createMemo(source, {
     equals: (a, b) =>
       !!a &&
       !!b &&
       (Object.keys(b) as (keyof S)[]).every((field) => a[field] === b[field]),
   });
-  return createResource(key, (s) =>
-    s.segment
-      ? s.api.archived(s.segment, s.id, lifetime.signal)
-      : s.api.request(s.id, lifetime.signal),
+  // Deferred, so a refetch never holds the monitor's own updates.
+  return createDeferred<owner.RequestRecord | undefined>(
+    () => {
+      const s = key();
+      if (!s) return;
+      const controller = new AbortController();
+      onCleanup(() => controller.abort());
+      return s.segment
+        ? s.api.archived(s.segment, s.id, controller.signal)
+        : s.api.request(s.id, controller.signal);
+    },
+    { loadingValue: undefined },
   );
 }
 export function download(text: string, name: string, type: string) {

@@ -1947,7 +1947,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 18
   },
   "title": "Slack",
   "http": {

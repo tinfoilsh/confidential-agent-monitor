@@ -2,6 +2,7 @@
   "title": "General network access",
   "catalog": {
     "group": "generic",
+    "order": 9,
     "warning": "The Perimeter can see where a bunker connects (host and port) but not what it sends.",
     "actions": {
       "connect": {

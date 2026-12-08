@@ -2,6 +2,7 @@
   "title": "Vercel",
   "catalog": {
     "group": "mcp",
+    "order": 52,
     "actions": {
       "read": {"title": "Use read-only tools", "effects": ["read"]},
       "use": {"title": "Use tools that change things", "effects": ["write"]},

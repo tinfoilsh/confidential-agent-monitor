@@ -63,7 +63,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 16
   },
   "title": "Google Docs",
   "http": {

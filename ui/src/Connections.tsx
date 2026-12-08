@@ -2,31 +2,34 @@ import {
   For,
   Show,
   children,
+  createDeferred,
   createMemo,
-  createResource,
   createSignal,
+  createStore,
   createUniqueId,
-  onCleanup,
-  type JSX,
+  flush,
+  onSettled,
 } from "solid-js";
-import { createStore } from "solid-js/store";
+import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
   askConfirm,
+  askText,
   ConnectorIcon,
   Copy,
   CopyField,
+  Disclosure,
   Empty,
   DisclosureHeading,
   SectionHeading,
   Field,
   Icon,
   Modal,
+  PiSpinner,
+  RemoveItem,
   RenameItem,
-  ResourceDisclosure,
   RowMenu,
   Search,
-  createDialogMotion,
   href,
   TabBar,
 } from "./components";
@@ -34,119 +37,110 @@ import { useMonitor } from "./monitor";
 import { AgentConnectionAccess } from "./Agents";
 import { SavedRules, ToolReview } from "./Approvals";
 
+const SLACK_SCOPES =
+  "bookmarks:read channels:history channels:join channels:read chat:write emoji:read files:read files:write groups:history groups:read im:history im:read im:write mpim:history mpim:read pins:read reactions:read reactions:write team:read usergroups:read users:read";
 // Slack's create-app flow opens with this bot's name and scopes filled in.
 const SLACK_APP = `/apps?new_app=1&manifest_json=${encodeURIComponent(
   JSON.stringify({
     display_information: { name: "Perimeter agent" },
     features: { bot_user: { display_name: "Perimeter agent" } },
-    oauth_config: {
-      scopes: {
-        bot: [
-          "bookmarks:read",
-          "channels:history",
-          "channels:join",
-          "channels:read",
-          "chat:write",
-          "emoji:read",
-          "files:read",
-          "files:write",
-          "groups:history",
-          "groups:read",
-          "im:history",
-          "im:read",
-          "im:write",
-          "mpim:history",
-          "mpim:read",
-          "pins:read",
-          "reactions:read",
-          "reactions:write",
-          "team:read",
-          "usergroups:read",
-          "users:read",
-        ],
-      },
-    },
+    oauth_config: { scopes: { bot: SLACK_SCOPES.split(" ") } },
   }),
 )}`;
+const CATALOG_MATCH_LIMIT = 3;
 const inCatalog =
   (search: string, group: { title: string }) =>
   (p: { name: string; title: string; aliases: string }) =>
     `${p.name} ${p.title} ${group.title} ${p.aliases}`
       .toLowerCase()
       .includes(search);
+// Ties keep the catalog's own order, which ranks presets by importance.
+const byRelevance = (search: string) => {
+  const rank = ({ title }: { title: string }) => {
+    const words = title.toLowerCase();
+    return words.startsWith(search)
+      ? 0
+      : words.split(/\W+/).some((word) => word.startsWith(search))
+        ? 1
+        : words.includes(search)
+          ? 2
+          : 3;
+  };
+  return (a: { title: string }, b: { title: string }) => rank(a) - rank(b);
+};
 
 export function DeviceSignInDialog(props: {
   attempt: (owner.DeviceSignIn & { title: string; preset: string }) | undefined;
 }) {
   const m = useMonitor();
-  // Retain the code and provider while the dialog fades out.
-  const attempt = createMemo<typeof props.attempt>(
-    (previous) => props.attempt ?? previous,
-  );
-  let dialog!: HTMLDialogElement, code!: HTMLElement;
-  createDialogMotion(
-    () => dialog,
-    () => !!props.attempt,
-  );
+  const [waiting, setWaiting] = createSignal<string>();
+  let code!: HTMLElement;
   return (
-    <dialog
-      ref={dialog}
+    <Modal
       id="device-sign-in-dialog"
       class="dialog-panel"
       aria-labelledby="device-sign-in-title"
       aria-describedby="device-sign-in-description"
-      onCancel={(event) => {
-        event.preventDefault();
-        m.cancelSignIn();
-      }}
+      open={props.attempt}
+      onClose={m.cancelSignIn}
+      persistent
     >
-      <Show when={attempt()} keyed>
-        {(attempt) => (
-          <>
-            <header class="device-sign-in-heading">
-              <ConnectorIcon preset={attempt.preset} />
-              <h1 id="device-sign-in-title">Sign in with {attempt.title}</h1>
-              <button
-                class="dialog-close icon-button"
-                aria-label="Cancel sign-in"
-                onClick={m.cancelSignIn}
+      {(attempt) => (
+        <>
+          <header class="device-sign-in-heading">
+            <ConnectorIcon preset={attempt.preset} />
+            <h1 id="device-sign-in-title">Sign in with {attempt.title}</h1>
+            <button
+              class="dialog-close icon-button ghost"
+              aria-label="Cancel sign-in"
+              onClick={m.cancelSignIn}
+            >
+              <Icon name="close" />
+            </button>
+          </header>
+          <div class="dialog-body device-sign-in-body">
+            <p id="device-sign-in-description">
+              Enter this code on the sign-in page.
+            </p>
+            <div class="device-sign-in-code">
+              <code
+                ref={code}
+                id="device-sign-in-code"
+                aria-label="One-time code"
               >
-                <Icon name="close" />
-              </button>
-            </header>
-            <div class="dialog-body device-sign-in-body">
-              <p id="device-sign-in-description">
-                Enter this code on the sign-in page.
-              </p>
-              <div class="device-sign-in-code">
-                <code
-                  ref={code}
-                  id="device-sign-in-code"
-                  aria-label="One-time code"
-                >
-                  {attempt.user_code}
-                </code>
-                <Copy
-                  text={attempt.user_code}
-                  label="Copy one-time code"
-                  target={() => code}
-                  icon
-                />
-              </div>
-              <a
-                class="button primary device-sign-in-continue"
-                href={attempt.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Continue to {attempt.title}
-                <Icon name="external" />
-              </a>
+                {attempt.user_code}
+              </code>
+              <Copy
+                text={attempt.user_code}
+                label="Copy one-time code"
+                target={() => code}
+                icon
+              />
             </div>
-          </>
-        )}
-      </Show>
-    </dialog>
+            <a
+              class="button primary device-sign-in-continue"
+              href={attempt.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setWaiting(attempt.state)}
+            >
+              <Show
+                when={waiting() === attempt.state}
+                fallback={
+                  <>
+                    Continue to {attempt.title}
+                    <Icon name="external" />
+                  </>
+                }
+              >
+                <PiSpinner />
+                Waiting for {attempt.title}…
+              </Show>
+            </a>
+          </div>
+        </>
+      )}
+    </Modal>
   );
 }
 
@@ -170,22 +164,22 @@ export function Connections(props: {
   expanded?: string;
 }) {
   return (
-    <>
-      <Show
-        when={props.view}
-        fallback={<MyConnections expanded={props.expanded} />}
-      >
-        <Show when={props.view === "catalog"} fallback={<SavedRules />}>
-          <Catalog />
-        </Show>
+    <Show
+      when={props.view}
+      fallback={<MyConnections expanded={props.expanded} />}
+    >
+      <Show when={props.view === "catalog"} fallback={<SavedRules />}>
+        <Catalog />
       </Show>
-    </>
+    </Show>
   );
 }
 function MyConnections(props: { expanded?: string }) {
   const m = useMonitor(),
     [query, setQuery] = m.search("connections");
-  if (props.expanded) setQuery("");
+  onSettled(() => {
+    if (props.expanded) setQuery("");
+  });
   const searchable = createMemo(() =>
     owner
       .serviceNames(m.view()!)
@@ -202,20 +196,14 @@ function MyConnections(props: { expanded?: string }) {
       .filter((entry) => entry.search.includes(search))
       .map((entry) => entry.name);
   });
-  const CATALOG_MATCH_LIMIT = 3;
+  const [chosen, setChosen] = createSignal<string>();
   const catalogMatches = createMemo(() => {
     const search = query().trim().toLowerCase();
     if (!search) return { shown: [], total: 0 };
     const all = owner
       .catalog(m.view()!)
-      .flatMap((group) => group.presets.filter(inCatalog(search, group)));
-    const rank = (p: (typeof all)[number]) =>
-      p.title.toLowerCase().startsWith(search)
-        ? 0
-        : p.title.toLowerCase().includes(search)
-          ? 1
-          : 2;
-    all.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+      .flatMap((group) => group.presets.filter(inCatalog(search, group)))
+      .sort(byRelevance(search));
     return { shown: all.slice(0, CATALOG_MATCH_LIMIT), total: all.length };
   });
   return (
@@ -258,8 +246,8 @@ function MyConnections(props: { expanded?: string }) {
             );
             return (
               <div class="menu-row">
-                <ResourceDisclosure
-                  class="connection-item"
+                <Disclosure
+                  class="resource-disclosure connection-item"
                   open={props.expanded === name}
                   summary={
                     <>
@@ -280,7 +268,10 @@ function MyConnections(props: { expanded?: string }) {
                       </Show>
                       <span class="resource-meta">
                         <Show when={owner.matchOnly(m.view()!, name)}>
-                          <span class="connection-status" data-state="match-only">
+                          <span
+                            class="connection-status"
+                            data-state="match-only"
+                          >
                             Match-only
                           </span>
                         </Show>
@@ -295,9 +286,6 @@ function MyConnections(props: { expanded?: string }) {
                           )}
                         </Show>
                       </span>
-                      <span class="collection-chevron">
-                        <Icon name="arrow" />
-                      </span>
                     </>
                   }
                 >
@@ -306,7 +294,7 @@ function MyConnections(props: { expanded?: string }) {
                       <Connection name={name} />
                     </div>
                   )}
-                </ResourceDisclosure>
+                </Disclosure>
                 <ServiceMenu name={name} />
               </div>
             );
@@ -314,27 +302,32 @@ function MyConnections(props: { expanded?: string }) {
         </For>
       </div>
       <Show when={catalogMatches().shown.length}>
-        <div class="resource-list collection-list catalog-peek">
+        <div class="resource-list collection-list">
           <div class="resource-heading">
-            <a href="#connections/catalog">
+            <h2>
               From the catalog{" "}
               <span class="count">{catalogMatches().total}</span>
+            </h2>
+            <a class="button" href="#connections/catalog">
+              Browse the catalog
               <Icon name="arrow" />
             </a>
           </div>
           <For each={catalogMatches().shown}>
             {(p) => (
-              <div class="catalog-peek-row">
-                <ConnectorIcon preset={p.name} />
-                <span class="collection-name">{p.title}</span>
-                <Show when={p.connections}>
-                  {(count) => <span class="muted">added ({count()})</span>}
-                </Show>
-              </div>
+              <CatalogRow
+                name={p.name}
+                added={p.connections}
+                kind={
+                  owner.CATALOG_GROUPS[m.view()!.presets[p.name].group ?? "api"]
+                }
+                onOpen={() => setChosen(p.name)}
+              />
             )}
           </For>
         </div>
       </Show>
+      <CatalogDialog preset={chosen()} onClose={() => setChosen()} />
       <Show when={!query()}>
         <GlobalPermissions />
       </Show>
@@ -389,6 +382,7 @@ function GlobalPermissions() {
 function CatalogRow(props: {
   name: string;
   added?: number;
+  kind?: string;
   onOpen: () => void;
 }) {
   const m = useMonitor();
@@ -406,6 +400,7 @@ function CatalogRow(props: {
         {m.view()!.presets[props.name].title}
       </strong>
       <span class="resource-meta">
+        <span class="muted">{props.kind}</span>
         <Show when={props.added}>
           {(count) => <span class="muted">added ({count()})</span>}
         </Show>
@@ -418,61 +413,36 @@ function CatalogRow(props: {
 }
 function CatalogDialog(props: { preset?: string; onClose: () => void }) {
   const m = useMonitor();
-  // Keep the chosen connection while the dialog fades out.
-  const shown = createMemo<string | undefined>(
-    (previous) => props.preset ?? previous,
-  );
   return (
     <Modal
       id="catalog-dialog"
       class="dialog-panel"
-      aria-labelledby="catalog-dialog-title"
-      open={!!props.preset}
+      title={(preset) => (
+        <>
+          <ConnectorIcon preset={preset} />
+          Add {m.view()!.presets[preset].title}
+        </>
+      )}
+      notice={m.message(location.hash)}
+      open={props.preset}
       onClose={props.onClose}
     >
-      <Show when={shown()} keyed>
-        {(preset) => (
-          <>
-            <header class="dialog-header">
-              <div>
-                <h1 id="catalog-dialog-title">
-                  <ConnectorIcon preset={preset} />
-                  Add {m.view()!.presets[preset].title}
-                </h1>
-              </div>
-              <button
-                class="dialog-close icon-button"
-                aria-label="Close dialog"
-                onClick={props.onClose}
-              >
-                <Icon name="close" />
-              </button>
-            </header>
-            <div class="dialog-body">
-              <AddConnection preset={preset} />
-            </div>
-            <Show when={m.message(location.hash)}>
-              {(text) => (
-                <p class="dialog-notice" role="status">
-                  {text()}
-                </p>
-              )}
-            </Show>
-          </>
-        )}
-      </Show>
+      {(preset) => (
+        <div class="dialog-body">
+          <AddConnection preset={preset} />
+        </div>
+      )}
     </Modal>
   );
 }
 const PIN_SHOWN = 12;
 // The Catalog workflow publishes each catalog as <SHA-256>.json.
 const PIN_IN_URL = /\/([0-9a-f]{64})\.json$/;
+const PIN = /^[0-9a-f]{64}$/;
 function CatalogSources(props: {
   updates: Record<string, owner.CatalogUpdate>;
 }) {
   const m = useMonitor();
-  const [adding, setAdding] = createSignal(false);
-  const [draft, setDraft] = createStore({ url: "", pin: "" });
   const catalogs = () => m.view()!.config.catalogs ?? {};
   const builtIn = () =>
     Object.values(props.updates).find((update) => update.shipped);
@@ -483,90 +453,44 @@ function CatalogSources(props: {
     if (from) changes.push({ path: ["catalogs", from], delete: true });
     return m.edit(changes);
   };
+  const add = async () => {
+    const url = (
+      await askText({
+        title: "Add source",
+        description:
+          "Paste the catalog's URL. A URL ending in <SHA-256>.json also pins it.",
+        confirmLabel: "Add source",
+        value: "",
+        placeholder:
+          "https://github.com/acme/presets/releases/download/catalog/<SHA-256>.json",
+        validate: (url) => (URL.canParse(url) ? undefined : "Enter a URL."),
+      })
+    )?.trim();
+    if (!url) return;
+    const pin =
+      PIN_IN_URL.exec(url)?.[1] ??
+      (await askText({
+        title: "Pin this source",
+        description:
+          "The URL does not name the catalog's SHA-256. Paste it to pin the source.",
+        confirmLabel: "Add source",
+        value: "",
+        validate: (pin) =>
+          PIN.test(pin) ? undefined : "64 lowercase hexadecimal characters",
+      }));
+    if (pin) await m.edit([{ path: ["catalogs", pin], value: url }]);
+  };
   return (
     <div class="resource-list collection-list">
       <div class="resource-heading">
         <h2>
           Sources <span class="count">{Object.keys(catalogs()).length}</span>
         </h2>
-        <button class="button" onClick={() => setAdding(true)}>
+        <button class="button" onClick={() => void add()}>
           <Icon name="plus" />
           Add source
         </button>
       </div>
-      <Modal
-        class="dialog-panel"
-        aria-labelledby="catalog-source-title"
-        open={adding()}
-        onClose={() => setAdding(false)}
-      >
-        <header class="dialog-header">
-          <div>
-            <h1 id="catalog-source-title">Add source</h1>
-          </div>
-          <button
-            class="dialog-close icon-button"
-            aria-label="Close dialog"
-            onClick={() => setAdding(false)}
-          >
-            <Icon name="close" />
-          </button>
-        </header>
-        <form
-          class="dialog-body form-fields"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const added = await m.edit([
-              { path: ["catalogs", draft.pin], value: draft.url },
-            ]);
-            if (!added) return;
-            setAdding(false);
-            setDraft({ url: "", pin: "" });
-          }}
-        >
-          <label>
-            Catalog URL
-            <input
-              type="url"
-              required
-              placeholder="https://github.com/acme/presets/releases/download/catalog/<SHA-256>.json"
-              value={draft.url}
-              onInput={(e) => {
-                const pinIn = (url: string) => PIN_IN_URL.exec(url)?.[1];
-                const url = e.currentTarget.value;
-                const typed = draft.pin === pinIn(draft.url) ? "" : draft.pin;
-                setDraft({ url, pin: pinIn(url) ?? typed });
-              }}
-            />
-          </label>
-          <label>
-            SHA-256
-            <input
-              class="mono"
-              required
-              pattern="[0-9a-f]{64}"
-              title="64 lowercase hexadecimal characters"
-              value={draft.pin}
-              onInput={(e) => setDraft("pin", e.currentTarget.value)}
-            />
-          </label>
-          <div class="form-actions">
-            <button class="primary" disabled={m.busy()}>
-              Add source
-            </button>
-            <button type="button" onClick={() => setAdding(false)}>
-              Cancel
-            </button>
-          </div>
-        </form>
-        <Show when={m.message(location.hash)}>
-          {(text) => (
-            <p class="dialog-notice" role="status">
-              {text()}
-            </p>
-          )}
-        </Show>
-      </Modal>
       <Show when={builtIn()}>
         {(update) => (
           <div class="resource-row collection-row">
@@ -594,8 +518,8 @@ function CatalogSources(props: {
       >
         {(pin) => (
           <div class="menu-row">
-            <ResourceDisclosure
-              class="connection-item"
+            <Disclosure
+              class="resource-disclosure connection-item"
               summary={
                 <>
                   <Icon name="globe" />
@@ -627,9 +551,6 @@ function CatalogSources(props: {
                     </Show>
                     <code>{pin.slice(0, PIN_SHOWN)}</code>
                   </span>
-                  <span class="collection-chevron">
-                    <Icon name="arrow" />
-                  </span>
                 </>
               }
             >
@@ -647,24 +568,14 @@ function CatalogSources(props: {
                   />
                 </div>
               )}
-            </ResourceDisclosure>
+            </Disclosure>
             <RowMenu name={catalogs()[pin]}>
-              <button
-                class="danger"
-                disabled={m.busy()}
-                onClick={async () =>
-                  (await askConfirm({
-                    title: "Remove this source?",
-                    description:
-                      "Its connections leave the catalog. With no sources left, you see only the built-in presets.",
-                    confirmLabel: "Remove source",
-                    destructive: true,
-                  })) &&
-                  void m.edit([{ path: ["catalogs", pin], delete: true }])
-                }
-              >
-                Remove source
-              </button>
+              <RemoveItem
+                name="this source"
+                kind="source"
+                description="Its connections leave the catalog. With no sources left, you see only the built-in presets."
+                changes={() => [{ path: ["catalogs", pin], delete: true }]}
+              />
             </RowMenu>
           </div>
         )}
@@ -680,13 +591,15 @@ function Catalog() {
   const [sources, setSources] = createSignal(false);
   const catalogs = () => m.view()!.config.catalogs ?? {};
   // The view shows an edit before the Perimeter saves it; the revision moves once it has.
-  const [checked] = createResource(
-    () => m.view()!.revision,
-    () =>
-      m
+  const checked = createDeferred(
+    () => {
+      void m.view()!.revision;
+      return m
         .api()!
         .catalogUpdates()
-        .catch((): Record<string, owner.CatalogUpdate> => ({})),
+        .catch((): Record<string, owner.CatalogUpdate> => ({}));
+    },
+    { loadingValue: {} },
   );
   // A check from before the last change can name a version that is listed by now.
   const updates = createMemo(() =>
@@ -704,7 +617,9 @@ function Catalog() {
         group.group,
         {
           ...group,
-          presets: group.presets.filter(inCatalog(search, group)),
+          presets: group.presets
+            .filter(inCatalog(search, group))
+            .sort(byRelevance(search)),
         },
       ]),
     );
@@ -732,7 +647,7 @@ function Catalog() {
           class="icon-button"
           aria-label="Catalog sources"
           title="Catalog sources"
-          aria-expanded={sources()}
+          aria-expanded={sources() ? "true" : "false"}
           onClick={() => setSources(!sources())}
         >
           <Icon name="setting" />
@@ -786,9 +701,15 @@ function Catalog() {
   );
 }
 function ConnectionWarning(props: { warning?: string }) {
-  return <Show when={props.warning}>
-    {(warning) => <p class="connection-warning" role="note">{warning()}</p>}
-  </Show>;
+  return (
+    <Show when={props.warning}>
+      {(warning) => (
+        <p class="connection-warning" role="note">
+          {warning()}
+        </p>
+      )}
+    </Show>
+  );
 }
 
 function ApiFields(props: {
@@ -985,7 +906,11 @@ export function AddConnection(props: { preset: string }) {
                             : field
                         }
                         value={values[field.key]}
-                        onInput={(value) => setValues(field.key, value)}
+                        onInput={(value) =>
+                          setValues((values) => {
+                            values[field.key] = value;
+                          })
+                        }
                         help={
                           field.generate
                             ? "Leave blank to have the Perimeter generate a key. Its private half never leaves the Perimeter."
@@ -1000,9 +925,12 @@ export function AddConnection(props: { preset: string }) {
                         type="button"
                         class="link"
                         aria-controls={id}
-                        aria-expanded={!!tokens[field.key]}
+                        aria-expanded={tokens[field.key] ? "true" : "false"}
                         onClick={() => {
-                          setTokens(field.key, !tokens[field.key]);
+                          setTokens((tokens) => {
+                            tokens[field.key] = !tokens[field.key];
+                          });
+                          flush();
                           if (tokens[field.key])
                             document
                               .getElementById(id)
@@ -1052,10 +980,7 @@ export function AddConnection(props: { preset: string }) {
           </label>
         </Show>
         <div class="form-actions">
-          <button
-            classList={{ primary: !signIns().length }}
-            disabled={m.busy()}
-          >
+          <button class={{ primary: !signIns().length }} disabled={m.busy()}>
             {signIns().length ? "Add without signing in" : "Add connection"}
           </button>
           <For each={signIns()}>
@@ -1184,7 +1109,10 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
       )
         return;
       for (const [key, text] of Object.entries(entered))
-        if (drafts[key] === text) setDrafts(key, undefined);
+        if (drafts[key] === text)
+          setDrafts((drafts) => {
+            delete drafts[key];
+          });
     } catch (cause) {
       m.report(cause);
     }
@@ -1230,7 +1158,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                   <Field
                     field={field}
                     value={values[field.key]}
-                    onInput={(value) => setValues(field.key, value)}
+                    onInput={(value) =>
+                      setValues((values) => {
+                        values[field.key] = value;
+                      })
+                    }
                   />
                 )}
               </For>
@@ -1300,7 +1232,9 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                               },
                             })
                           )
-                            setDrafts(key, undefined);
+                            setDrafts((drafts) => {
+                              delete drafts[key];
+                            });
                         }}
                       >
                         {field().stored ? "Generate new key" : "Generate key"}
@@ -1327,7 +1261,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                                     : owner.fieldText(c, c.default) || c.hint,
                               }}
                               value={clients[c.key] ?? ""}
-                              onInput={(text) => setClients(c.key, text)}
+                              onInput={(text) =>
+                                setClients((clients) => {
+                                  clients[c.key] = text;
+                                })
+                              }
                             />
                           )}
                         </For>
@@ -1345,7 +1283,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                               {generate()}
                               <button
                                 type="button"
-                                onClick={() => setDrafts(key, "")}
+                                onClick={() =>
+                                  setDrafts((drafts) => {
+                                    drafts[key] = "";
+                                  })
+                                }
                               >
                                 {field().ready ? "Replace" : "Enter credential"}
                               </button>
@@ -1364,7 +1306,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                                   : field().hint,
                               }}
                               value={drafts[key] ?? ""}
-                              onInput={(text) => setDrafts(key, text)}
+                              onInput={(text) =>
+                                setDrafts((drafts) => {
+                                  drafts[key] = text;
+                                })
+                              }
                             />
                           }
                         >
@@ -1373,7 +1319,11 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                               <Field
                                 field={c}
                                 value={drafts[c.key] ?? ""}
-                                onInput={(text) => setDrafts(c.key, text)}
+                                onInput={(text) =>
+                                  setDrafts((drafts) => {
+                                    drafts[c.key] = text;
+                                  })
+                                }
                               />
                             )}
                           </For>
@@ -1436,25 +1386,27 @@ function TinfoilKeySelect(props: {
 }) {
   const m = useMonitor();
   const id = createUniqueId();
-  const [keys] = createResource(() => m.options.tinfoilApiKeys!());
-  const current = () => owner.tinfoilKeyOf(m.view()!, props.name);
-  const listed = () => (keys.error ? undefined : keys());
+  // Undefined while loading and null when the keys could not be loaded.
+  const keys = createMemo(() => m.options.tinfoilApiKeys!().catch(() => null), {
+    loadingValue: undefined,
+  });
+  const current = () => props.field.fingerprint;
   const known = () =>
-    !!listed()?.some((k) => owner.keyFingerprint(k.key) === current());
+    !!keys()?.some((k) => owner.keyFingerprint(k.key) === current());
   return (
     <Show
-      when={!keys.error && (keys.loading || !!listed()?.length)}
+      when={keys() === undefined || !!keys()?.length}
       fallback={props.fallback()}
     >
       <div class="field">
         <label for={id}>{props.field.label}</label>
         <select
           id={id}
-          disabled={!listed() || m.busy()}
+          disabled={!keys() || m.busy()}
           onChange={(event) => {
             // The form saves on change too; this choice saves itself.
             event.stopPropagation();
-            const chosen = listed()?.find(
+            const chosen = keys()?.find(
               (k) => owner.keyFingerprint(k.key) === event.currentTarget.value,
             );
             if (!chosen) return;
@@ -1470,14 +1422,14 @@ function TinfoilKeySelect(props: {
               after the list loads still show the chosen key. */}
           <Show when={!known()}>
             <option value="" disabled selected>
-              {keys.loading
+              {keys() === undefined
                 ? "Loading keys…"
                 : props.field.stored
                   ? "Current key"
                   : "Choose an API key"}
             </option>
           </Show>
-          <For each={listed()}>
+          <For each={keys()}>
             {(k) => (
               <option
                 value={owner.keyFingerprint(k.key)}
@@ -1520,7 +1472,10 @@ function Connection(props: { name: string }) {
   });
   return (
     <div class="connection-detail">
-      <Show when={connection()} fallback={<Empty title="Connection not found" />}>
+      <Show
+        when={connection()}
+        fallback={<Empty title="Connection not found" />}
+      >
         <Show when={owner.presetOf(m.view()!, props.name).warning}>
           {(warning) => (
             <section class="connection-section">
@@ -1553,6 +1508,15 @@ function Connection(props: { name: string }) {
                   <p class="muted" role="alert">
                     Can't connect: {review().error}
                   </p>
+                  <button
+                    class="button"
+                    disabled={m.busy()}
+                    onClick={() =>
+                      void m.perform((client) => client.retry(props.name))
+                    }
+                  >
+                    Retry
+                  </button>
                 </Show>
                 <Show when={review().blocked}>
                   <ToolReview name={props.name} review={review()} />
@@ -1672,8 +1636,8 @@ function Connection(props: { name: string }) {
                   {(text) => {
                     let code!: HTMLPreElement;
                     return (
-                      <ResourceDisclosure
-                        class="section-disclosure setup-disclosure"
+                      <Disclosure
+                        class="resource-disclosure section-disclosure setup-disclosure"
                         summary={
                           <DisclosureHeading title="Codex setup" small />
                         }
@@ -1683,10 +1647,10 @@ function Connection(props: { name: string }) {
                             <p>
                               Save this in <code>~/.codex/config.toml</code>,
                               then run Codex in your Perimeter-connected bunker
-                              or with <code>perimeter run -- codex</code>. Choose
-                              a model available to your ChatGPT account. Grant
-                              your bunker access to this connection, then approve
-                              its requests when asked.
+                              or with <code>perimeter run -- codex</code>.
+                              Choose a model available to your ChatGPT account.
+                              Grant your bunker access to this connection, then
+                              approve its requests when asked.
                             </p>
                             <pre ref={code}>{text()}</pre>
                             <Copy text={text()} target={() => code} />
@@ -1701,7 +1665,7 @@ function Connection(props: { name: string }) {
                             </p>
                           </div>
                         )}
-                      </ResourceDisclosure>
+                      </Disclosure>
                     );
                   }}
                 </Show>
@@ -1760,8 +1724,8 @@ function MatchOnlySetting(props: { name: string }) {
         </label>
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
-            Match-only mode is on. Requests this connection does not recognize are
-            treated like Custom API requests, so access and effect settings
+            Match-only mode is on. Requests this connection does not recognize
+            are treated like Custom API requests, so access and effect settings
             still apply.
           </p>
         </Show>
@@ -1783,25 +1747,13 @@ function ServiceMenu(props: { name: string }) {
           href={(to) => href("connections", to)}
         />
       </Show>
-      <button
-        class="danger"
-        disabled={m.busy()}
-        onClick={async () => {
-          if (
-            (await askConfirm({
-              title: `Remove ${props.name}?`,
-              description:
-                "Bunkers lose access to this connection, and its saved credentials are deleted.",
-              confirmLabel: "Remove connection",
-              destructive: true,
-            })) &&
-            (await m.edit(owner.edits.removeConnection(m.view()!, props.name)))
-          )
-            location.hash = "#connections";
-        }}
-      >
-        Remove connection
-      </button>
+      <RemoveItem
+        name={props.name}
+        kind="connection"
+        description="Bunkers lose access to this connection, and its saved credentials are deleted."
+        changes={() => owner.edits.removeConnection(props.name)}
+        href="#connections"
+      />
     </RowMenu>
   );
 }

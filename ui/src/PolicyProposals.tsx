@@ -1,11 +1,13 @@
-import { For, Show, createMemo, onMount } from "solid-js";
-import * as owner from "./owner.js";
 import {
-  ConnectorIcon,
-  Icon,
-  ResourceDisclosure,
-  createRecord,
-} from "./components";
+  Errored,
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  refresh,
+} from "solid-js";
+import * as owner from "./owner.js";
+import { ConnectorIcon, Disclosure, Icon, createRecord } from "./components";
 import { useMonitor } from "./monitor";
 import "./policy-proposals.css";
 
@@ -139,7 +141,10 @@ const itemText = (view: owner.View, item: Item, value: owner.Json) =>
               : typeof value === "object"
                 ? JSON.stringify(value, null, 2)
                 : String(value) || "Empty";
-export const proposalPreset = (proposal: owner.RequestRecord, view: owner.View) => {
+export const proposalPreset = (
+  proposal: owner.RequestRecord,
+  view: owner.View,
+) => {
   for (const change of proposal.changes ?? []) {
     if (
       change.path.join("/") ===
@@ -255,12 +260,14 @@ function ChangeValue(props: { item: Item; before?: owner.Json }) {
         <For each={list(after())}>
           {(entry) => (
             <span
-              class="badge"
-              classList={{
-                "diff-added":
-                  props.before !== undefined &&
-                  !list(props.before).includes(entry),
-              }}
+              class={[
+                "badge",
+                {
+                  "diff-added":
+                    props.before !== undefined &&
+                    !list(props.before).includes(entry),
+                },
+              ]}
             >
               {String(entry)}
             </span>
@@ -303,15 +310,17 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
     <>
       <Show when={groups().setup.length}>
         <section class="proposal-group">
-          <header class="proposal-connection">
+          <header class="proposal-connection hstack gap-12">
             <ConnectorIcon preset={preset()} />
             <span class="proposal-summary">
               <strong>{props.record.facts.connection}</strong>
               <small>{m.view()!.presets[preset()]?.title}</small>
             </span>
             <span
-              class="badge"
-              classList={{ "status-new": added(), "status-denied": removed() }}
+              class={[
+                "badge",
+                { "status-new": added(), "status-denied": removed() },
+              ]}
             >
               {added()
                 ? "New connection"
@@ -374,8 +383,9 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
 // Rows for the pending proposals, inside a list that the caller provides.
 export function ConnectionProposals(props: { id?: string }) {
   const m = useMonitor();
-  onMount(() => {
-    if (props.id)
+  const requested = () => props.id;
+  createEffect(requested, (id) => {
+    if (id)
       queueMicrotask(() => {
         const summary = document.querySelector<HTMLElement>(
           ".proposal-connection-item[open] > summary",
@@ -401,9 +411,9 @@ export function ConnectionProposals(props: { id?: string }) {
         const proposal = () =>
           m.pendingProposals().find((record) => record.id === id)!;
         return (
-          <ResourceDisclosure
-            class="proposal-connection-item"
-            summaryClass="collection-row proposal-connection-row"
+          <Disclosure
+            class="resource-disclosure proposal-connection-item"
+            summaryClass="resource-row collection-row proposal-connection-row"
             open={props.id === id}
             summary={
               <>
@@ -414,9 +424,6 @@ export function ConnectionProposals(props: { id?: string }) {
                 <span class="resource-meta">
                   <ProposalBadge proposal={proposal()} />
                 </span>
-                <span class="collection-chevron">
-                  <Icon name="arrow" />
-                </span>
               </>
             }
           >
@@ -425,7 +432,7 @@ export function ConnectionProposals(props: { id?: string }) {
                 <ConnectionProposalDetail proposal={proposal()} />
               </Show>
             )}
-          </ResourceDisclosure>
+          </Disclosure>
         );
       }}
     </For>
@@ -434,36 +441,44 @@ export function ConnectionProposals(props: { id?: string }) {
 
 function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
   const m = useMonitor();
-  const [full, { refetch }] = createRecord(() => ({
+  const full = createRecord(() => ({
     api: m.api()!,
     id: props.proposal.id,
     segment: props.proposal.segment,
   }));
-  const loaded = () => (full.error ? undefined : full());
-  const decide = async (decision: "once" | "deny") => {
-    if (m.busy() || !loaded()) return;
-    if (await m.decide(props.proposal, decision, loaded()))
+  const decide = async (
+    decision: "once" | "deny",
+    shown: owner.RequestRecord,
+  ) => {
+    if (m.busy()) return;
+    if (await m.decide(props.proposal, decision, shown))
       location.hash = "#activity";
-    else void refetch();
+    else void refresh(full);
   };
-  return (
+  // Without the full record, the card answers from the summary.
+  const card = (
+    loaded: () => owner.RequestRecord | undefined,
+    error?: () => unknown,
+  ) => (
     <div class="proposal-card proposal-card-inline">
       <div class="proposal-body">
         <div class="proposal-context">
           <p>
-            <strong>Reason:</strong> {loaded()?.facts.title ?? props.proposal.facts.title}
+            <strong>Reason:</strong>{" "}
+            {loaded()?.facts.title ?? props.proposal.facts.title}
           </p>
           <p class="proposal-byline">
             <ProposerByline proposal={props.proposal} />
           </p>
         </div>
-        <Show when={full.error}>
-          <p role="alert">{String(full.error)}</p>
+        <Show when={error}>
+          <p role="alert">{String(error!())}</p>
         </Show>
         <Show
           when={
-            m.view()!.presets[proposalPreset(loaded() ?? props.proposal, m.view()!)]
-              ?.warning
+            m.view()!.presets[
+              proposalPreset(loaded() ?? props.proposal, m.view()!)
+            ]?.warning
           }
         >
           {(warning) => (
@@ -472,7 +487,10 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
             </p>
           )}
         </Show>
-        <Show when={loaded()} fallback={!full.error && <p class="muted">Loading changes…</p>}>
+        <Show
+          when={loaded()}
+          fallback={!error && <p class="muted">Loading changes…</p>}
+        >
           {(proposal) => <ProposalChanges record={proposal()} />}
         </Show>
       </div>
@@ -480,18 +498,23 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
         <button
           class="allow"
           disabled={m.busy() || !loaded()}
-          onClick={() => void decide("once")}
+          onClick={() => void decide("once", loaded()!)}
         >
           Approve changes
         </button>
         <button
           class="danger"
           disabled={m.busy() || !loaded()}
-          onClick={() => void decide("deny")}
+          onClick={() => void decide("deny", loaded()!)}
         >
           Reject
         </button>
       </footer>
     </div>
+  );
+  return (
+    <Errored fallback={(error) => card(() => undefined, error)}>
+      {card(full)}
+    </Errored>
   );
 }

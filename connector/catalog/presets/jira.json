@@ -3177,7 +3177,8 @@
         "secret": true
       }
     ],
-    "group": "api"
+    "group": "api",
+    "order": 21
   },
   "title": "Jira",
   "http": {

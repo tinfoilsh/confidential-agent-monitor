@@ -2,7 +2,7 @@ import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
-import { sshPublicKey, toBase64, unb64u, type MKBinding } from "./contract";
+import { sshPublicKey, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
@@ -191,7 +191,7 @@ export async function openMonitor({
     async () => openChannel(url, [await session({ open: "rpc" })], signal),
     refresh,
   );
-  const storageKey = toBase64(unb64u(resource.storage_key, 32));
+  const storageKey = unb64u(resource.storage_key, 32).toBase64();
   // Each call carries the newest generation seen.
   const request: Request = (method, path, body = null, at) =>
     call(

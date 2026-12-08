@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -32,13 +33,13 @@ func canonical(tool *sdk.Tool) string {
 	return string(b)
 }
 
-func (pin *Snapshot) pinned() (instructions string, tools map[string]string) {
-	tools = map[string]string{}
+func (pin *Snapshot) pinned() (instructions string, tools map[string]*sdk.Tool) {
+	tools = map[string]*sdk.Tool{}
 	if pin == nil {
 		return "", tools
 	}
 	for _, t := range pin.Tools {
-		tools[t.Name] = canonical(t)
+		tools[t.Name] = t
 	}
 	return pin.Instructions, tools
 }
@@ -46,7 +47,7 @@ func (pin *Snapshot) pinned() (instructions string, tools map[string]string) {
 func (pin *Snapshot) Approved(cur *Snapshot) (ok []*sdk.Tool, blocked []string) {
 	instructions, tools := pin.pinned()
 	for _, t := range cur.Tools {
-		if instructions == cur.Instructions && tools[t.Name] == canonical(t) {
+		if instructions == cur.Instructions && canonical(tools[t.Name]) == canonical(t) {
 			ok = append(ok, t)
 		} else {
 			blocked = append(blocked, t.Name)
@@ -55,23 +56,67 @@ func (pin *Snapshot) Approved(cur *Snapshot) (ok []*sdk.Tool, blocked []string) 
 	return ok, blocked
 }
 
-func (pin *Snapshot) Diff(cur *Snapshot) (changes []string) {
+type Change struct {
+	Kind         string            `json:"kind"`
+	Name         string            `json:"name"`
+	Instructions bool              `json:"instructions,omitempty"`
+	Tool         *sdk.Tool         `json:"tool,omitempty"`
+	Fields       map[string]string `json:"fields,omitempty"`
+	Text         string            `json:"text,omitempty"`
+}
+
+func members(v any) (m map[string]json.RawMessage) {
+	raw, _ := json.Marshal(v)
+	json.Unmarshal(raw, &m)
+	return m
+}
+
+// The tool's fields, input schema keywords and parameters that differ from its pinned definition.
+func changedFields(prev, cur *sdk.Tool) map[string]string {
+	changed := map[string]string{}
+	compare := func(prefix string, before, after map[string]json.RawMessage) {
+		for key, old := range before {
+			if next, has := after[key]; !has {
+				changed[prefix+key] = "Removed"
+			} else if !bytes.Equal(old, next) {
+				changed[prefix+key] = "Changed"
+			}
+		}
+		for key := range after {
+			if _, had := before[key]; !had {
+				changed[prefix+key] = "Added"
+			}
+		}
+	}
+	old, next := members(prev), members(cur)
+	oldSchema, newSchema := members(old["inputSchema"]), members(next["inputSchema"])
+	oldParameters, newParameters := members(oldSchema["properties"]), members(newSchema["properties"])
+	delete(old, "inputSchema")
+	delete(next, "inputSchema")
+	delete(oldSchema, "properties")
+	delete(newSchema, "properties")
+	compare("", old, next)
+	compare("inputSchema.", oldSchema, newSchema)
+	compare("parameter: ", oldParameters, newParameters)
+	return changed
+}
+
+func (pin *Snapshot) Diff(cur *Snapshot) (changes []Change) {
 	instructions, old := pin.pinned()
 	if cur.Instructions != instructions {
-		changes = append(changes, "~ instructions:\n"+cur.Instructions)
+		changes = append(changes, Change{Kind: "Changed", Instructions: true, Text: cur.Instructions})
 	}
 	for _, t := range cur.Tools {
-		pretty, _ := json.MarshalIndent(t, "  ", "  ")
 		switch prev, seen := old[t.Name]; {
 		case !seen:
-			changes = append(changes, "+ "+t.Name+"\n  "+string(pretty))
-		case prev != canonical(t):
-			changes = append(changes, "~ "+t.Name+"\n  "+string(pretty))
+			changes = append(changes, Change{Kind: "New", Name: t.Name, Tool: t})
+		case canonical(prev) != canonical(t):
+			changes = append(changes, Change{Kind: "Changed", Name: t.Name, Tool: t, Fields: changedFields(prev, t)})
 		}
 		delete(old, t.Name)
 	}
 	for _, name := range slices.Sorted(maps.Keys(old)) {
-		changes = append(changes, "- "+name)
+		changes = append(changes, Change{Kind: "Removed", Name: name, Tool: old[name]})
 	}
 	return changes
 }

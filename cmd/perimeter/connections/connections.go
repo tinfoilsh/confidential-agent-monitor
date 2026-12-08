@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,7 @@ const (
 	maxMailBytes       = 25 << 20
 	maxMQTTPacket      = 1 << 20
 	maxMQTTPending     = 16
+	fingerprintBytes   = 8
 )
 
 var (
@@ -442,6 +444,16 @@ func PublicKey(protocol, connection string, raw json.RawMessage) string {
 		return ""
 	}
 	return ssh.AuthorizedKey(private, keyComment(connection))
+}
+
+// A Tinfoil API key is long and random, so a short hash can name it without revealing it.
+func KeyFingerprint(protocol string, raw json.RawMessage) string {
+	var key string
+	if protocol != "tinfoil" && protocol != "tinfoil-mcp" || json.Unmarshal(raw, &key) != nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:fingerprintBytes])
 }
 
 func parseCLI(spec config.ConnectionSpec, p *Setup) error {

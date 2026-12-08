@@ -2,6 +2,7 @@
   "title": "Custom MCP server",
   "catalog": {
     "group": "generic",
+    "order": 11,
     "warning": "The server supplies its own instructions and tool definitions. Review them carefully before accepting.",
     "actions": {
       "read": { "title": "Use read-only tools", "effects": ["read"] },
