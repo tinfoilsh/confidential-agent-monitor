@@ -114,6 +114,8 @@ export type PresetField = {
   oauth?: Json;
   compose?: Json;
   optional?: boolean;
+  // The kinds of key the Perimeter can make for this credential, the default first, so nobody ever holds its private half.
+  generate?: string[];
 };
 export type PresetAction = { title: string; effects?: string[] };
 export type Preset = {
@@ -174,6 +176,7 @@ export type View = {
       kind: string;
       placeholder?: string;
       account?: string;
+      public_key?: string;
     }[]
   >;
   presets: Record<string, Preset>;
@@ -254,6 +257,12 @@ export type OwnerApi = {
     credentials?: { [connection: string]: Credentials },
     signal?: AbortSignal,
   ): Promise<View>;
+  importSSHConfig(
+    view: View,
+    config: string,
+    knownHosts: string,
+    signal?: AbortSignal,
+  ): Promise<View>;
   decide(
     id: string,
     decision: Choice,
@@ -332,6 +341,7 @@ export type McpTool = {
 export type Credentials = { [name: string]: Json | null };
 export type CredentialField = PresetField & {
   account?: string;
+  public_key?: string;
   status: string;
   stored: boolean;
   ready: boolean;
@@ -662,6 +672,19 @@ export function ownerApi(
         { changes, credentials, revision },
         signal,
       ),
+    async importSSHConfig(view, config, knownHosts, signal) {
+      const { servers } = await post<{ servers: { [alias: string]: Json } }>(
+        "/ssh-config",
+        { config, known_hosts: knownHosts },
+        signal,
+      );
+      return snapshot(
+        "POST",
+        "/policy/edits",
+        { ...edits.importSSH(view, servers), revision },
+        signal,
+      );
+    },
     decide: (id, decision, gaps, signal) =>
       snapshot(
         "POST",
@@ -864,6 +887,8 @@ export const onboarded = (view: View) =>
 const connections = (view: View) => view.config.connections ?? {};
 export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
+export const SSH_PRESET = "ssh";
+const SHARED_SSH_KEY = "ssh-config";
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
@@ -1451,6 +1476,7 @@ export function readField(f: PresetField, raw: string): Json {
   if (f.json) return v ? JSON.parse(v) : {};
   const read = (s: string) => {
     if (f.number && s === "") s = fieldText(f, f.default);
+    if (f.optional && s === "") return s;
     const error = fieldError(f, s);
     if (error) throw new Error(error);
     return f.number ? Number(s) : s;
@@ -2277,16 +2303,55 @@ export const edits = {
                 values,
               )
             : f.secret && values[f.key] === ""
-              ? null
+              ? f.generate
+                ? { generate: f.generate[0] }
+                : null
               : values[f.key];
-      if (!f.credential)
+      if (f.credential) {
+        if (value !== null) credentials[f.key] = value;
+      } else if (!f.optional || value !== "")
         for (const path of paths(f)) putPath(connection, path, value, setup);
-      else if (value !== null) credentials[f.key] = value;
     }
     return {
       changes: sourceChanges({ connections: { [name]: connection } }),
       credentials,
     };
+  },
+  // A server already set up under its name keeps its key and access.
+  importSSH(
+    view: View,
+    servers: { [alias: string]: Json },
+  ): { changes: Change[]; credentials: { [connection: string]: Credentials } } {
+    const preset = view.presets[SSH_PRESET],
+      key = setupFields(view, SSH_PRESET).find((f) => f.generate)!;
+    const changes: Change[] = [],
+      credentials: { [connection: string]: Credentials } = {};
+    for (const [alias, ssh] of Object.entries(servers)) {
+      const name = alias.replaceAll(".", "-"),
+        existing = connections(view)[name];
+      if (!NAME.test(name))
+        throw new Error(
+          `Rename the host ${alias} using letters, numbers, dots, and hyphens.`,
+        );
+      if (!existing) {
+        changes.push(
+          ...sourceChanges({
+            connections: {
+              [name]: { preset: SSH_PRESET, ...preset.defaults, ssh },
+            },
+          }),
+        );
+        credentials[name] = {
+          [key.key]: { generate: key.generate![0], share: SHARED_SSH_KEY },
+        };
+      } else if (existing.preset === SSH_PRESET)
+        changes.push({ path: ["connections", name, "ssh"], value: ssh });
+      else
+        throw new Error(
+          `A connection named ${name} already exists. Rename the host ${alias} in the SSH config.`,
+        );
+    }
+    return { changes, credentials };
   },
   addCustomApi(
     view: View,
@@ -2362,7 +2427,8 @@ export const edits = {
       );
     for (const f of plainFields(view, name))
       if (Object.hasOwn(values, f.key) && !same(f.value, values[f.key]))
-        for (const path of paths(f)) set(path, values[f.key]);
+        for (const path of paths(f))
+          set(path, f.optional && values[f.key] === "" ? null : values[f.key]);
     for (const f of credentialFields(view, name)) {
       const { mode, value } = credentials[f.key] ?? {};
       const whole =
@@ -2378,11 +2444,10 @@ export const edits = {
     }
     return {
       changes: [...changed].map((key) => {
-        const path = JSON.parse(key);
-        return {
-          path: ["connections", name, ...path],
-          value: atPath(updated, path),
-        };
+        const at = JSON.parse(key),
+          path = ["connections", name, ...at],
+          value = atPath(updated, at);
+        return value === null ? { path, delete: true } : { path, value };
       }),
       credentials: stored,
     };

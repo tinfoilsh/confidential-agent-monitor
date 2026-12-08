@@ -1,4 +1,4 @@
-package session
+package ssh
 
 type SSHFacts struct {
 	Request   string       `json:"request"`

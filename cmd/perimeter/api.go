@@ -136,6 +136,11 @@ type editsInput struct {
 	Credentials format.Secrets    `json:"credentials,omitempty"`
 }
 
+type sshConfigInput struct {
+	Config     string `json:"config"`
+	KnownHosts string `json:"known_hosts"`
+}
+
 type answerInput struct {
 	Answer
 	Revision uint64 `json:"revision"`
@@ -214,8 +219,18 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				}
 			}
 		}
+		if err := generateCredentials(input.Credentials); err != nil {
+			return nil, err
+		}
 		err := s.writeSettings(r.Context(), settingsWrite{changes: input.Changes, credentials: input.Credentials, check: reviewed(input.Revision)})
 		return s.viewAfter(r, err)
+	}))
+	mux.Handle("POST /ssh-config", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(_ *http.Request, input sshConfigInput) (any, error) {
+		servers, err := connections.ImportSSHConfig(input.Config, input.KnownHosts)
+		if err != nil {
+			return nil, httpError{err, http.StatusBadRequest}
+		}
+		return map[string]any{"servers": servers}, nil
 	}))
 
 	mux.Handle("POST /enroll", authorizedHandler(m, maxDocumentBytes, enrollCalls, func(r *http.Request, input map[string]config.Enrollment) (any, error) {
@@ -398,6 +413,36 @@ type fieldMetadata struct {
 	Kind        string `json:"kind"`
 	Placeholder string `json:"placeholder,omitempty"`
 	Account     string `json:"account,omitempty"`
+	PublicKey   string `json:"public_key,omitempty"`
+}
+
+// A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
+// Those sent with the same "share" in one request get one key.
+func generateCredentials(credentials format.Secrets) error {
+	shared := map[string]json.RawMessage{}
+	for _, values := range credentials {
+		for name, raw := range values {
+			var request struct {
+				Generate string `json:"generate"`
+				Share    string `json:"share"`
+			}
+			if json.Unmarshal(raw, &request) != nil || request.Generate == "" {
+				continue
+			}
+			generated := shared[request.Share]
+			if generated == nil {
+				var err error
+				if generated, err = connections.GenerateCredential(request.Generate); err != nil {
+					return httpError{err, http.StatusBadRequest}
+				}
+			}
+			if request.Share != "" {
+				shared[request.Share] = generated
+			}
+			values[name] = generated
+		}
+	}
+	return nil
 }
 
 type ownerView struct {
@@ -430,8 +475,10 @@ func (s held) view(r *http.Request) (ownerView, error) {
 	for name, status := range s.table.Connections() {
 		v.Status[name] = status
 		for secret, placeholder := range st.connections[name].placeholders {
-			kind, account := credential.Describe(doc.Credentials.Get(format.SecretID{Connection: name, Name: secret}))
-			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account})
+			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
+			kind, account := credential.Describe(raw)
+			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
+				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw)})
 		}
 	}
 	for _, fields := range v.Fields {
