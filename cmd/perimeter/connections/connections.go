@@ -427,20 +427,18 @@ func keyComment(connection string) string {
 	return clientName + "-" + connection
 }
 
-// GenerateCredential makes a credential of the kind a preset's field offers to generate, stored as the owner would have entered it.
-func GenerateCredential(kind, connection string) (json.RawMessage, error) {
-	key, err := ssh.GenerateKey(kind, keyComment(connection))
+func GenerateCredential(kind string) (json.RawMessage, error) {
+	key, err := ssh.GenerateKey(kind)
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(key)
 }
 
-// PublicKey is the authorized_keys line of an SSH connection's login key, which is no secret.
 // Only a key stored as text has one to show; a key in a file is not read for a view.
-func PublicKey(protocol, connection, name string, raw json.RawMessage) string {
+func PublicKey(protocol, connection string, raw json.RawMessage) string {
 	var private string
-	if protocol != "ssh" && protocol != "sftp" || name != "key" || json.Unmarshal(raw, &private) != nil {
+	if protocol != "ssh" && protocol != "sftp" || json.Unmarshal(raw, &private) != nil {
 		return ""
 	}
 	return ssh.AuthorizedKey(private, keyComment(connection))

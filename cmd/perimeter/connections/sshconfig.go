@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -33,7 +34,6 @@ type knownHost struct {
 	key      gossh.PublicKey
 }
 
-// ImportSSHConfig makes an SSH connection's setup for each host an OpenSSH client configuration names, pinned to the key known_hosts lists for it.
 func ImportSSHConfig(source, knownHosts string) (map[string]*ssh.SSH, error) {
 	if unsupportedDirective.MatchString(source) {
 		return nil, errors.New("ssh config: Include and Match are not supported")
@@ -64,7 +64,6 @@ func ImportSSHConfig(source, knownHosts string) (map[string]*ssh.SSH, error) {
 	return servers, nil
 }
 
-// server is how OpenSSH reaches alias, with the user and port a ProxyJump entry names in place of the config's.
 func (im importer) server(alias, user string, port, depth int) (*ssh.SSH, error) {
 	if depth > maxJumps {
 		return nil, fmt.Errorf("ssh config: %s jumps through more than %d hosts", alias, maxJumps)
@@ -95,11 +94,13 @@ func (im importer) server(alias, user string, port, depth int) (*ssh.SSH, error)
 		return s, nil
 	}
 	for i, hop := range strings.Split(jump, ",") {
-		user, host, port, err := parseHop(hop)
-		if err != nil {
-			return nil, fmt.Errorf("ssh config: %s has an invalid ProxyJump: %w", alias, err)
+		// A ProxyJump entry is [user@]host[:port], bare or as an ssh:// URI.
+		u, err := url.Parse("ssh://" + strings.TrimPrefix(strings.TrimSpace(hop), "ssh://"))
+		if err != nil || u.Hostname() == "" {
+			return nil, fmt.Errorf("ssh config: %s has an invalid ProxyJump %q", alias, hop)
 		}
-		via, err := im.server(host, user, port, depth+1)
+		port, _ := strconv.Atoi(u.Port())
+		via, err := im.server(u.Hostname(), u.User.Username(), port, depth+1)
 		if err != nil {
 			return nil, err
 		}
@@ -110,24 +111,6 @@ func (im importer) server(alias, user string, port, depth int) (*ssh.SSH, error)
 		s.Jump = via
 	}
 	return s, nil
-}
-
-// A ProxyJump entry is [user@]host[:port].
-func parseHop(hop string) (user, host string, port int, err error) {
-	host = strings.TrimSpace(hop)
-	if i := strings.LastIndex(host, "@"); i >= 0 {
-		user, host = host[:i], host[i+1:]
-	}
-	if h, p, split := net.SplitHostPort(host); split == nil {
-		if port, err = strconv.Atoi(p); err != nil {
-			return "", "", 0, fmt.Errorf("port %s", p)
-		}
-		host = h
-	}
-	if host == "" {
-		return "", "", 0, errors.New("no host")
-	}
-	return user, host, port, nil
 }
 
 func parseKnownHosts(source string) ([]knownHost, error) {
@@ -145,7 +128,6 @@ func parseKnownHosts(source string) ([]knownHost, error) {
 	return known, nil
 }
 
-// hostKey is the first key known_hosts lists for name, as an authorized_keys line.
 func (im importer) hostKey(name string) string {
 	for _, k := range im.known {
 		for _, pattern := range k.patterns {

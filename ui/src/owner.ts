@@ -888,7 +888,6 @@ const connections = (view: View) => view.config.connections ?? {};
 export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
 export const SSH_PRESET = "ssh";
-// Servers imported together share one generated key, named for this in its comment.
 const SHARED_SSH_KEY = "ssh-config";
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));

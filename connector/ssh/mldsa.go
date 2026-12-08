@@ -100,18 +100,17 @@ func (s compositeSigner) Sign(_ io.Reader, data []byte) (*ssh.Signature, error) 
 	return &ssh.Signature{Format: KeyAlgoMLDSA44Ed25519, Blob: append(sig, ed25519.Sign(s.ed25519, m)...)}, nil
 }
 
-// marshalPrivateKey is ssh.MarshalPrivateKey that also writes composite keys, unencrypted as OpenSSH does.
-func marshalPrivateKey(key any, comment string) (*pem.Block, error) {
+func marshalPrivateKey(key any) (*pem.Block, error) {
 	s, ok := key.(compositeSigner)
 	if !ok {
-		return ssh.MarshalPrivateKey(key, comment)
+		return ssh.MarshalPrivateKey(key, "")
 	}
 	var check uint32
 	if err := binary.Read(rand.Reader, binary.BigEndian, &check); err != nil {
 		return nil, err
 	}
 	public := s.PublicKey().(compositeKey)
-	private := ssh.Marshal(compositePrivate{check, check, KeyAlgoMLDSA44Ed25519, public.raw(), slices.Concat(s.mldsa.Bytes(), s.ed25519.Seed()), comment, nil})
+	private := ssh.Marshal(compositePrivate{check, check, KeyAlgoMLDSA44Ed25519, public.raw(), slices.Concat(s.mldsa.Bytes(), s.ed25519.Seed()), "", nil})
 	for i := byte(1); len(private)%privateKeyBlock != 0; i++ {
 		private = append(private, i)
 	}
@@ -119,7 +118,6 @@ func marshalPrivateKey(key any, comment string) (*pem.Block, error) {
 	return &pem.Block{Type: "OPENSSH PRIVATE KEY", Bytes: append([]byte(privateKeyMagic), file...)}, nil
 }
 
-// parsePrivateKey is ssh.ParsePrivateKey that also reads unencrypted composite keys.
 func parsePrivateKey(data []byte) (ssh.Signer, error) {
 	signer, err := ssh.ParsePrivateKey(data)
 	block, _ := pem.Decode(data)

@@ -12,8 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// GenerateKey makes a login key of the given type in OpenSSH's private key format, so a key can exist that nobody has ever held.
-func GenerateKey(kind, comment string) (string, error) {
+func GenerateKey(kind string) (string, error) {
 	var key any
 	var err error
 	switch kind {
@@ -29,22 +28,17 @@ func GenerateKey(kind, comment string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	block, err := marshalPrivateKey(key, comment)
+	block, err := marshalPrivateKey(key)
 	if err != nil {
 		return "", err
 	}
 	return string(pem.EncodeToMemory(block)), nil
 }
 
-// AuthorizedKey is the authorized_keys line that lets a private key log in, or empty if the key does not parse.
 func AuthorizedKey(private, comment string) string {
 	signer, err := parsePrivateKey([]byte(private))
 	if err != nil {
 		return ""
 	}
-	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))
-	if comment != "" {
-		line += " " + comment
-	}
-	return line
+	return strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey()))) + " " + comment
 }

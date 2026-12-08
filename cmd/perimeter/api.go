@@ -413,15 +413,14 @@ type fieldMetadata struct {
 	Kind        string `json:"kind"`
 	Placeholder string `json:"placeholder,omitempty"`
 	Account     string `json:"account,omitempty"`
-	// PublicKey is the authorized_keys line of an SSH connection's login key, which is no secret.
-	PublicKey string `json:"public_key,omitempty"`
+	PublicKey   string `json:"public_key,omitempty"`
 }
 
 // A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
 // Those sent with the same "share" in one request get one key.
 func generateCredentials(credentials format.Secrets) error {
 	shared := map[string]json.RawMessage{}
-	for connection, values := range credentials {
+	for _, values := range credentials {
 		for name, raw := range values {
 			var request struct {
 				Generate string `json:"generate"`
@@ -433,7 +432,7 @@ func generateCredentials(credentials format.Secrets) error {
 			generated := shared[request.Share]
 			if generated == nil {
 				var err error
-				if generated, err = connections.GenerateCredential(request.Generate, cmp.Or(request.Share, connection)); err != nil {
+				if generated, err = connections.GenerateCredential(request.Generate); err != nil {
 					return httpError{err, http.StatusBadRequest}
 				}
 			}
@@ -479,7 +478,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
 			kind, account := credential.Describe(raw)
 			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
-				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, secret, raw)})
+				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw)})
 		}
 	}
 	for _, fields := range v.Fields {
