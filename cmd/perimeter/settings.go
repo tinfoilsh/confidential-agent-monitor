@@ -154,7 +154,6 @@ func (s *state) prepareSettings(ctx context.Context, lib config.PresetLoader, so
 	if st := s.settings.Load(); st != nil {
 		current = st.connections
 	}
-	status := s.table.Connections()
 	for _, name := range slices.Sorted(maps.Keys(next.Connections)) {
 		spec, err := next.Spec(name)
 		if err != nil {
@@ -169,9 +168,6 @@ func (s *state) prepareSettings(ctx context.Context, lib config.PresetLoader, so
 		}
 		if exists && c.Protocol == spec.Protocol && !rebuild(name) && len(credentials[name]) == 0 {
 			next.connections[name] = c
-			if status[name].State != core.StateReady {
-				plan.updates = append(plan.updates, name)
-			}
 			continue
 		}
 		p, err := connections.Parse(spec)
@@ -378,6 +374,20 @@ func guardedDialer(allowed []netip.Prefix, network string) *net.Dialer {
 
 func (st *settings) guardedClient() *http.Client {
 	return &http.Client{Transport: connections.UserAgentTransport{RoundTripper: netx.Transport(guardedDialer(st.AllowNetworks, "tcp").DialContext)}, CheckRedirect: netx.RefuseRedirects}
+}
+
+func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	name := r.PathValue("connection")
+	st := m.settings.Load()
+	c := st.connections[name]
+	if c == nil {
+		return nil, httpError{fmt.Errorf("no connection %s", name), http.StatusNotFound}
+	}
+	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(st, c))
+	m.table.Start()
+	return m.viewAfter(r, nil)
 }
 
 func (s *state) connectorOpener(st *settings, c *installed) core.Opener {

@@ -1322,6 +1322,15 @@ function Connection(props: { name: string }) {
                   <p class="muted" role="alert">
                     Can't connect: {review().error}
                   </p>
+                  <button
+                    class="button"
+                    disabled={m.busy()}
+                    onClick={() =>
+                      void m.perform((client) => client.retry(props.name))
+                    }
+                  >
+                    Retry
+                  </button>
                 </Show>
                 <Show when={review().blocked}>
                   <ToolReview name={props.name} review={review()} />

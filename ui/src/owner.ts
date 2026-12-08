@@ -290,6 +290,7 @@ export type OwnerApi = {
       | { code?: string; client_id?: string; error?: string; cancel?: boolean },
     signal?: AbortSignal,
   ): Promise<View | { pending: true } | null>;
+  retry(connection: string, signal?: AbortSignal): Promise<View>;
 };
 export type ShellOpen = {
   cols: number;
@@ -633,6 +634,13 @@ export function ownerApi(
         "POST",
         `/sign-in/${encodeURIComponent(state)}`,
         typeof result === "string" ? { code: result } : result,
+        signal,
+      ),
+    retry: (connection, signal) =>
+      snapshot(
+        "POST",
+        `/connections/${encodeURIComponent(connection)}/retry`,
+        {},
         signal,
       ),
   };
