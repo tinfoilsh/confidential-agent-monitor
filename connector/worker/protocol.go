@@ -35,7 +35,8 @@ func (dial dialFunc) transport(l Limits) *http.Transport {
 }
 
 const (
-	maxMessage = 4 << 20
+	// Gate facts carry the inspected body (up to 8 MiB of JSON), grown by escaping.
+	maxMessage = 64 << 20
 	maxHeader  = 16 << 10
 )
 
