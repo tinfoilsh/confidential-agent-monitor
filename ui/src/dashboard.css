@@ -679,16 +679,6 @@ button.allow:hover:not(:disabled),
 .approval-list > details[open] > summary {
   background: var(--open-head);
 }
-.resource-heading > a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 600;
-  text-decoration: none;
-}
-.resource-heading > a:hover {
-  text-decoration: underline;
-}
 .approval-tools-body {
   display: grid;
   gap: 12px;

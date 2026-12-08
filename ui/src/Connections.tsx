@@ -25,6 +25,7 @@ import {
   Field,
   Icon,
   Modal,
+  PiSpinner,
   RemoveItem,
   RenameItem,
   RowMenu,
@@ -58,6 +59,7 @@ export function DeviceSignInDialog(props: {
   attempt: (owner.DeviceSignIn & { title: string; preset: string }) | undefined;
 }) {
   const m = useMonitor();
+  const [waiting, setWaiting] = createSignal<string>();
   let code!: HTMLElement;
   return (
     <Modal
@@ -106,9 +108,20 @@ export function DeviceSignInDialog(props: {
               href={attempt.url}
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => setWaiting(attempt.state)}
             >
-              Continue to {attempt.title}
-              <Icon name="external" />
+              <Show
+                when={waiting() === attempt.state}
+                fallback={
+                  <>
+                    Continue to {attempt.title}
+                    <Icon name="external" />
+                  </>
+                }
+              >
+                <PiSpinner />
+                Waiting for {attempt.title}…
+              </Show>
             </a>
           </div>
         </>
@@ -287,7 +300,7 @@ function MyConnections(props: { expanded?: string }) {
               From the catalog{" "}
               <span class="count">{catalogMatches().total}</span>
             </h2>
-            <a href="#connections/catalog">
+            <a class="button" href="#connections/catalog">
               Browse the catalog
               <Icon name="arrow" />
             </a>
