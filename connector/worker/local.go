@@ -19,21 +19,8 @@ import (
 const listenerFD = 3
 
 type Local struct {
-	Limit   int
 	Command func(broker string) (*exec.Cmd, error)
 	Limits  Limits
-	mu      sync.Mutex
-	active  int
-}
-
-func (m *Local) acquire() (func(), error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.active >= m.Limit {
-		return nil, errors.New("connector worker limit reached")
-	}
-	m.active++
-	return func() { m.mu.Lock(); m.active--; m.mu.Unlock() }, nil
 }
 
 func unixDial(socket string) dialFunc {
@@ -46,20 +33,11 @@ func (m *Local) Start(ctx context.Context, config []byte, broker http.Handler) (
 	if err := ctx.Err(); err != nil {
 		return Endpoint{}, err
 	}
-	release, err := m.acquire()
-	if err != nil {
-		return Endpoint{}, err
-	}
-	ok := false
-	defer func() {
-		if !ok {
-			release()
-		}
-	}()
 	directory, err := os.MkdirTemp("", "monitor-worker-")
 	if err != nil {
 		return Endpoint{}, err
 	}
+	ok := false
 	defer func() {
 		if !ok {
 			os.RemoveAll(directory)
@@ -108,7 +86,6 @@ func (m *Local) Start(ctx context.Context, config []byte, broker http.Handler) (
 		c.Close()
 		<-brokerDone
 		os.RemoveAll(directory)
-		release()
 		close(done)
 	}()
 	ok = true
