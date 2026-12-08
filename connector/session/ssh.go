@@ -30,6 +30,8 @@ const (
 
 var refusedRequests = []string{"auth-agent-req@openssh.com", "x11-req"}
 
+var errUnlisted = errors.New("a connection to several servers relays only commands, shells, terminals and file transfer")
+
 type SSH struct {
 	Host    string `json:"host"`
 	Port    int    `json:"port"`
@@ -179,23 +181,27 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		s := newStream(ctx, conn, gate)
 		t.serve(s, host, target, upstream{dial, key}, func(server *Server, up *ssh.Client, nc ssh.NewChannel) {
 			relayChannel(up, nc, func(r *ssh.Request) error {
-				return s.gate(s.ctx, facts.Capture(t.describe(server, eventForSSH(r)), nil))
+				o, unlisted := t.describe(server, eventForSSH(r))
+				return cmp.Or(s.gate(s.ctx, facts.Capture(o, unlisted)), unlisted)
 			})
 		})
 	}
 }
 
-func (t *SSH) describe(server *Server, r *SSHRequest) facts.Observation {
+// A request with no action of its server would be decided without the server's access, so it is captured as refused.
+func (t *SSH) describe(server *Server, r *SSHRequest) (facts.Observation, error) {
 	o := r.Describe(server.Name)
-	if t.Multiple() {
-		o.Parameters["host"] = server.Name
-		if o.Operation.Action != "" {
-			i := slices.IndexFunc(serverActions, func(a serverAction) bool { return a.key == o.Operation.Action })
-			o.Operation.Action = server.ID + "." + o.Operation.Action
-			o.Operation.Effects = serverActions[i].effects
-		}
+	if !t.Multiple() {
+		return o, nil
 	}
-	return o
+	o.Parameters["host"] = server.Name
+	i := slices.IndexFunc(serverActions, func(a serverAction) bool { return a.key == o.Operation.Action })
+	if i < 0 {
+		return o, errUnlisted
+	}
+	o.Operation.Action = server.ID + "." + o.Operation.Action
+	o.Operation.Effects = serverActions[i].effects
+	return o, nil
 }
 
 func (t *SSH) serve(s *stream, host ssh.Signer, target connector.Target, u upstream, pump func(*Server, *ssh.Client, ssh.NewChannel)) {
