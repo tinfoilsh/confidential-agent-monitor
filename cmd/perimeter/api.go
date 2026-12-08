@@ -263,11 +263,21 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		s.locked(func(h held) { newest = h.summaries(shows) })
 		return newest, nil
 	}))
-	mux.Handle("GET /requests/{id}", authorizedLockedHandler(m, subjectReadCalls(config.RequestsRead, pendingRecordSubject), func(h held, r *http.Request, _ struct{}) (any, error) {
-		if record := h.findRecord(r.PathValue("id")); record != nil {
-			return *record, nil
+	mux.Handle("GET /requests/{id}", authorizedHandler(m, 0, subjectReadCalls(config.RequestsRead, pendingRecordSubject), func(r *http.Request, _ struct{}) (any, error) {
+		var live *record
+		s.locked(func(h held) {
+			if found := h.findRecord(r.PathValue("id")); found != nil {
+				copied := *found
+				live = &copied
+			}
+		})
+		switch {
+		case live == nil:
+			return nil, errRecordGone
+		case live.segment != "":
+			return s.readAuditRecord(r.Context(), live.segment, live.ID)
 		}
-		return nil, errRecordGone
+		return live, nil
 	}))
 	mux.Handle("POST /requests/{id}", authorizedHandler(m, maxDocumentBytes, answerCalls, func(r *http.Request, input answerInput) (any, error) {
 		return m.viewAfter(r, s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision))

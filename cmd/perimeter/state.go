@@ -173,6 +173,13 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		}
 		source = string(file)
 	}
+	interrupted, err := format.LoadPending(ctx, s.bucket, sealer)
+	if err != nil {
+		return false, err
+	}
+	for id, raw := range doc.Pending {
+		interrupted[id] = raw
+	}
 	cfg, err := config.Load(source, s.presetLoader(ctx, sealer), connections.Operations)
 	if err != nil {
 		return false, err
@@ -183,7 +190,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	}
 
 	s.mu.Lock()
-	interrupted := doc.Pending
 	doc.Pending = nil
 	s.doc, s.hostID = doc, hostID
 	s.storageKey, s.sealer = bytes.Clone(key), sealer
@@ -213,6 +219,11 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	s.mu.Unlock()
 	if err != nil {
 		return false, err
+	}
+	for id := range interrupted {
+		if err := format.DeletePending(ctx, s.bucket, id); err != nil {
+			log.Printf("interrupted record %s: %v", id, err)
+		}
 	}
 	s.table.Start()
 	return initialized, nil

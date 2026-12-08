@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,6 +65,12 @@ type record struct {
 	Scope    map[string]any     `json:"scope"`
 	Reviews  []Review           `json:"reviews,omitempty"`
 	Changes  []tomledit.Change  `json:"changes,omitempty"`
+
+	// Once audited, a record keeps only its summary; its audit segment holds the facts.
+	segment string
+	summary summaryFacts
+	// The digest of the record as stored while it awaits an answer.
+	stored [sha256.Size]byte
 }
 
 type savedAnswer struct {
@@ -92,6 +99,9 @@ type summaryFacts struct {
 }
 
 func (r *record) summaryFacts() (f summaryFacts) {
+	if r.segment != "" {
+		return r.summary
+	}
 	_ = json.Unmarshal(r.Facts, &f)
 	return f
 }
@@ -163,7 +173,8 @@ func (s held) auditRecord(r *record) {
 	if line, err := json.Marshal(r); err != nil {
 		log.Printf("audit record %s: %v", r.ID, err)
 	} else {
-		s.audit.Append(line)
+		r.summary = r.summaryFacts()
+		r.segment, r.Facts = s.audit.Append(line), nil
 	}
 	s.announce(r)
 }

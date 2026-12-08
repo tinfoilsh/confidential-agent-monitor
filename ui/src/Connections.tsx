@@ -54,6 +54,20 @@ const inCatalog =
     `${p.name} ${p.title} ${group.title} ${p.aliases}`
       .toLowerCase()
       .includes(search);
+// Ties keep the catalog's own order, which ranks presets by importance.
+const byRelevance = (search: string) => {
+  const rank = ({ title }: { title: string }) => {
+    const words = title.toLowerCase();
+    return words.startsWith(search)
+      ? 0
+      : words.split(/\W+/).some((word) => word.startsWith(search))
+        ? 1
+        : words.includes(search)
+          ? 2
+          : 3;
+  };
+  return (a: { title: string }, b: { title: string }) => rank(a) - rank(b);
+};
 
 export function DeviceSignInDialog(props: {
   attempt: (owner.DeviceSignIn & { title: string; preset: string }) | undefined;
@@ -188,14 +202,8 @@ function MyConnections(props: { expanded?: string }) {
     if (!search) return { shown: [], total: 0 };
     const all = owner
       .catalog(m.view()!)
-      .flatMap((group) => group.presets.filter(inCatalog(search, group)));
-    const rank = (p: (typeof all)[number]) =>
-      p.title.toLowerCase().startsWith(search)
-        ? 0
-        : p.title.toLowerCase().includes(search)
-          ? 1
-          : 2;
-    all.sort((a, b) => rank(a) - rank(b) || a.title.localeCompare(b.title));
+      .flatMap((group) => group.presets.filter(inCatalog(search, group)))
+      .sort(byRelevance(search));
     return { shown: all.slice(0, CATALOG_MATCH_LIMIT), total: all.length };
   });
   return (
@@ -609,7 +617,9 @@ function Catalog() {
         group.group,
         {
           ...group,
-          presets: group.presets.filter(inCatalog(search, group)),
+          presets: group.presets
+            .filter(inCatalog(search, group))
+            .sort(byRelevance(search)),
         },
       ]),
     );

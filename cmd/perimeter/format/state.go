@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
 	"gocloud.dev/blob"
@@ -15,7 +16,10 @@ import (
 
 const StateVersion = 6
 
-const documentObject = "monitor.enc"
+const (
+	documentObject = "monitor.enc"
+	pendingPrefix  = "pending/"
+)
 
 type Keys struct {
 	HostKey string `json:"host_key"`
@@ -91,6 +95,34 @@ func Save(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer, d D
 		return err
 	}
 	return bucket.WriteAll(ctx, documentObject, sealer.SealState(plain), nil)
+}
+
+// A record awaiting an answer is stored as its own object, so saving it leaves the document as it is.
+func SavePending(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer, id string, record []byte) error {
+	return bucket.WriteAll(ctx, pendingPrefix+id, sealer.Seal(pendingPrefix+id, record), nil)
+}
+
+func DeletePending(ctx context.Context, bucket *blob.Bucket, id string) error {
+	if err := bucket.Delete(ctx, pendingPrefix+id); gcerrors.Code(err) != gcerrors.NotFound {
+		return err
+	}
+	return nil
+}
+
+func LoadPending(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer) (map[string][]byte, error) {
+	records := map[string][]byte{}
+	keys, err := Storage(bucket).List(ctx, pendingPrefix, "")
+	for _, key := range keys {
+		var raw []byte
+		if raw, err = bucket.ReadAll(ctx, key); err == nil {
+			raw, err = sealer.Open(key, raw)
+		}
+		if err != nil {
+			return nil, err
+		}
+		records[strings.TrimPrefix(key, pendingPrefix)] = raw
+	}
+	return records, err
 }
 
 func documentMissing(ctx context.Context, bucket *blob.Bucket, err error) (bool, error) {
