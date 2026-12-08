@@ -54,6 +54,8 @@ const SANDBOX_CVM_BUILDS = new Map([
 // Sizes a sandbox chooses for itself; its host bounds them.
 const SANDBOX_RESOURCES = ["cpus", "memory", "gpus"];
 const GPU_CONTAINER = { runtime: "nvidia", gpus: "all" };
+// A volume a sandbox may add beside its template's: data only, mounted at /mnt/<name>.
+const EXTRA_VOLUME = /^[a-z0-9][a-z0-9-]*$/;
 // A sandbox image by digest, from a Tinfoil release or its owner's own build.
 const SANDBOX_IMAGE = /^([a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64})$/;
 // Toolchain packs a sandbox release may measure, newest first.
@@ -306,10 +308,23 @@ export const sandboxImage = (
   },
 ) => {
   const expected = pinned(templates, config, SANDBOX_CVM_BUILDS);
-  const gpus = attested(config)?.gpus;
+  const { gpus, volumes } = attested(config) ?? {};
   if (gpus !== undefined) {
     expected.gpus = gpus;
     Object.assign(expected.containers[0], GPU_CONTAINER);
+  }
+  for (const volume of Array.isArray(volumes)
+    ? volumes.slice(expected.volumes.length)
+    : []) {
+    const name = volume?.name;
+    if (
+      typeof name !== "string" ||
+      !EXTRA_VOLUME.test(name) ||
+      expected.volumes.some((v: { name: string }) => v.name === name)
+    )
+      reject("unexpected volume");
+    expected.volumes.push({ name });
+    expected.containers[0].persistent_volumes.push(`${name}:/mnt/${name}`);
   }
   if (expect.mode === "perimeterless") {
     expected["cvm-network"] = { "inbound-ports": PERIMETERLESS_INBOUND_PORTS };
