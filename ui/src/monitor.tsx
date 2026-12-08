@@ -450,16 +450,26 @@ function createMonitor(options: MonitorOptions) {
           .catch(() => {});
     };
   });
-  // Each first approval is tried once, so a failing save is not retried on every refresh.
+  // Each first approval is tried once per session, so a failing save is not retried on every refresh.
   const triedApprovals = new Set<string>();
+  let triedClient: unknown;
   createEffect(
     () => {
-      const current = view();
-      return current && api() && !busy() && !locked()
-        ? owner.setupToolApprovals(current)
-        : ([] as owner.Change[]);
+      const current = view(),
+        client = api();
+      return {
+        client,
+        changes:
+          current && client && !busy() && !locked()
+            ? owner.setupToolApprovals(current)
+            : [],
+      };
     },
-    (changes) => {
+    ({ client, changes }) => {
+      if (client !== triedClient) {
+        triedApprovals.clear();
+        triedClient = client;
+      }
       const key = JSON.stringify(changes);
       if (!changes.length || triedApprovals.has(key)) return;
       triedApprovals.add(key);

@@ -582,9 +582,6 @@ export function SavedRules() {
                 <RuleText rule={rule()} agent={name} id={id}>
                   <small>
                     {name} · {rule().connection}
-                    {rule().operation
-                      ? ""
-                      : " · Inactive: saved before approvals named an operation"}
                   </small>
                 </RuleText>
               </a>

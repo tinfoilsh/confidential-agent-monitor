@@ -56,6 +56,8 @@ export function TabBar<T extends string>(props: {
   };
   // Left, Right, Home and End move between options, wrapping; Up and Down leave a radio as it is.
   const keyboard = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
     const all = [...tabs()];
     const index = all.findIndex((tab) => tab.contains(event.target as Node));
     const next = {
