@@ -91,6 +91,61 @@ describe("raw TCP setup and access", () => {
   });
 });
 
+describe("raw TCP refuses SSH", () => {
+  const field = (v: owner.View) =>
+    owner.setupFields(v, "tcp").find((f) => f.key === "refuse_ssh")!;
+  test("is on for a new connection and can be turned off", () => {
+    const v = view();
+    const f = field(v);
+    expect(owner.readField(f, owner.fieldText(f, f.default))).toBe(true);
+    for (const refuse_ssh of [true, false]) {
+      const name = `added-${refuse_ssh}`;
+      owner.applyChanges(
+        v.config,
+        owner.edits.addConnection(v, "tcp", {
+          name,
+          values: {
+            hosts: ["*"],
+            refuse_ssh: owner.readField(f, String(refuse_ssh)),
+          },
+          answers: tcp.catalog.defaults,
+        }).changes,
+      );
+      expect(v.config.connections![name].tcp).toMatchObject({ refuse_ssh });
+    }
+  });
+  test("stays off for a connection saved without it", () => {
+    const v = view();
+    v.config.connections!.network.tcp = { hosts: ["*"] };
+    const f = owner
+      .plainFields(v, "network")
+      .find((f) => f.key === "refuse_ssh")!;
+    expect(f.value).toBe(false);
+    const values = Object.fromEntries(
+      owner
+        .plainFields(v, "network")
+        .map((f) => [f.key, owner.readField(f, owner.fieldText(f, f.value))]),
+    );
+    expect(
+      owner.edits.saveConnection(v, "network", {
+        values,
+        client: {},
+        credentials: {},
+      }).changes,
+    ).toEqual([]);
+    values.refuse_ssh = true;
+    expect(
+      owner.edits.saveConnection(v, "network", {
+        values,
+        client: {},
+        credentials: {},
+      }).changes,
+    ).toEqual([
+      { path: ["connections", "network", "tcp", "refuse_ssh"], value: true },
+    ]);
+  });
+});
+
 describe("SSH connection ports", () => {
   test.each([
     [undefined, 22],

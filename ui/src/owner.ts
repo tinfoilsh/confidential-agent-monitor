@@ -104,6 +104,7 @@ export type PresetField = {
   json?: boolean;
   list?: boolean;
   number?: boolean;
+  boolean?: boolean;
   min?: number;
   max?: number;
   edit_only?: boolean;
@@ -1416,7 +1417,7 @@ const fieldValue = (
 ): Json =>
   atPath(c, f.path ?? paths(f)[0]) ??
   atPath(preset?.connection, f.path ?? paths(f)[0]) ??
-  (f.list ? [] : f.json ? {} : "");
+  (f.list ? [] : f.json ? {} : f.boolean ? false : "");
 export const setupFields = (view: View, preset: string) =>
   fieldsOf(view.presets[preset]).filter((f) => !f.edit_only);
 export const clientFields = (view: View, name: string) =>
@@ -1449,6 +1450,7 @@ export const fieldError = (f: PresetField, s: string) => {
 export function readField(f: PresetField, raw: string): Json {
   const v = f.secret ? raw : raw.trim();
   if (f.json) return v ? JSON.parse(v) : {};
+  if (f.boolean) return v === "true";
   const read = (s: string) => {
     if (f.number && s === "") s = fieldText(f, f.default);
     const error = fieldError(f, s);
@@ -1863,7 +1865,7 @@ function onboardingChanges(
         contents: "anyone",
         strangers: true,
         sends: "anyone",
-        tcp: { hosts: ["*"] },
+        tcp: { hosts: ["*"], refuse_ssh: true },
       },
     },
     policies: { [policy]: KNOWN_ONLY_RULE },
