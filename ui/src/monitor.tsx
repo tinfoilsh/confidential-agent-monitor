@@ -196,17 +196,23 @@ function createMonitor(options: MonitorOptions) {
               fetch: observe,
             })),
   );
+  // A write that returns the requests with its view stands in for the next read.
+  let written: owner.Snapshot | undefined;
   // A failed read keeps the view on screen; edits overlay it until they settle.
   const [snapshot, setSnapshot] = createOptimistic<owner.Snapshot | undefined>(
     async (previous = options.snapshot) => {
-      const source = api();
+      const source = api(),
+        wrote = written;
+      written = undefined;
       if (!source) return;
       const controller = new AbortController();
       onCleanup(() => controller.abort());
       try {
-        const next = await source.read(
-          AbortSignal.any([controller.signal, lifetime.signal]),
-        );
+        const next =
+          wrote ??
+          (await source.read(
+            AbortSignal.any([controller.signal, lifetime.signal]),
+          ));
         setLocked(false);
         setError("");
         if (!options.client)
@@ -319,8 +325,10 @@ function createMonitor(options: MonitorOptions) {
       if (to) location.hash = to;
       const write = writes.then(() => current() && task(source));
       writes = write.catch(() => {});
-      yield write;
+      const result = yield write;
       if (!current()) return false;
+      if (result?.requests)
+        written = { view: result, requests: result.requests };
       if (text) notify(text, to ?? from);
       return true;
     } catch (cause) {

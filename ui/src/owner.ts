@@ -269,7 +269,7 @@ export type OwnerApi = {
     decision: Choice,
     gaps?: string[],
     signal?: AbortSignal,
-  ): Promise<null>;
+  ): Promise<View>;
   enroll(
     identities: {
       [name: string]: { key: string; routes: boolean; restore: boolean };
@@ -620,7 +620,7 @@ export function ownerApi(
         `/requests/${encodeURIComponent(id)}`,
         { decision, gaps, revision },
         signal,
-      ).then(() => null),
+      ),
     enroll: (identities, signal) =>
       snapshot("POST", "/enroll", identities, signal),
     signIn: (connection, name, redirect, credential, signal) =>

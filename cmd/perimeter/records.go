@@ -96,6 +96,16 @@ func (r *record) summaryFacts() (f summaryFacts) {
 	return f
 }
 
+func (s held) summaries(shows func(subject string) bool) []recordSummary {
+	newest := []recordSummary{}
+	for _, record := range slices.Backward(slices.Collect(s.records.All())) {
+		if shows(record.summaryFacts().Principal.Name) {
+			newest = append(newest, summarize(record))
+		}
+	}
+	return newest
+}
+
 func summarize(r *record) recordSummary {
 	v := recordSummary{ID: r.ID, State: r.State, Time: r.Time, Expires: r.Expires, Summary: true, Facts: r.summaryFacts()}
 	for _, review := range r.Reviews {
