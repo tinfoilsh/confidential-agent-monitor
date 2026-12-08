@@ -41,7 +41,6 @@ const (
 )
 
 const (
-	maxWorkers        = 32
 	workerBroker      = "/broker.sock"
 	workerTmpBytes    = "67108864"
 	workerMemoryLimit = "256MiB"
@@ -148,7 +147,7 @@ func main() {
 		}
 	}
 	if *connectorWorkers {
-		workers = &worker.Local{Limit: maxWorkers, Limits: workerLimits, Command: worker.Bubblewrap{Root: *workerRoot, Broker: workerBroker, TmpBytes: workerTmpBytes,
+		workers = &worker.Local{Limits: workerLimits, Command: worker.Bubblewrap{Root: *workerRoot, Broker: workerBroker, TmpBytes: workerTmpBytes,
 			MemoryLimit: workerMemoryLimit, MaxProcs: workerMaxProcs, Args: []string{"--" + serveWorkerFlag}}.Command}
 	}
 
