@@ -3,6 +3,7 @@ import {
   Show,
   createEffect,
   createMemo,
+  createOptimistic,
   createSignal,
   createUniqueId,
   onSettled,
@@ -628,8 +629,7 @@ function AccessSelect<T extends string>(props: {
   onChange: (value: T) => Promise<boolean> | void;
 }) {
   // The server resolves the shown value, so the choice is held until its edit returns.
-  const [chosen, setChosen] = createSignal<T>();
-  let latest = 0;
+  const [chosen, setChosen] = createOptimistic<T | undefined>(undefined);
   const value = () => chosen() ?? props.value;
   return (
     <select
@@ -639,12 +639,10 @@ function AccessSelect<T extends string>(props: {
       title={props.title}
       value={value() ?? ""}
       onClick={(event) => event.stopPropagation()}
-      onChange={async (event) => {
-        const choice = event.currentTarget.value as T,
-          change = ++latest;
+      onChange={(event) => {
+        const choice = event.currentTarget.value as T;
         setChosen(() => choice);
-        await props.onChange(choice);
-        if (change === latest) setChosen(undefined);
+        void props.onChange(choice);
       }}
     >
       <Show when={value() === null}>
