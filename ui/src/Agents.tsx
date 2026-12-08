@@ -811,9 +811,11 @@ export function AgentConnectionAccess(props: {
   const [expanded, setExpanded] = createSignal(
     !!props.defaultOpen && (entry().reaches || entry().overrides > 0),
   );
+  // The shared tree has the holder's shape; reading entry().actions would settle every closed row's tree.
   const singleAction = () => {
-    const nodes = entry().actions;
-    return nodes.length === 1 && !nodes[0].children.length;
+    const nodes =
+      m.view()!.config.action_trees?.[props.connection] ?? entry().actions;
+    return nodes.length === 1 && !nodes[0].children?.length;
   };
   const leaves = (nodes: owner.AccessNode[]): number =>
     nodes.reduce(
@@ -832,10 +834,13 @@ export function AgentConnectionAccess(props: {
     node.title.toLowerCase().includes(q) ||
     node.children.some((child) => matches(child, q));
   // Whole top-level groups match, so setting a group still covers every action in it.
-  const shown = createMemo(() => {
-    const q = query().trim().toLowerCase();
-    return entry().actions.filter((node) => matches(node, q));
-  });
+  const shown = createMemo(
+    () => {
+      const q = query().trim().toLowerCase();
+      return entry().actions.filter((node) => matches(node, q));
+    },
+    { lazy: true },
+  );
   const rules = createMemo(() =>
     Object.entries(
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
@@ -995,9 +1000,30 @@ export function AgentConnectionAccess(props: {
     </div>
   );
 }
+// Past this many connections, the ones a holder neither reaches nor sets wait behind a button.
+const SHORT_CONNECTION_LIST = 20;
 // Named for its bunker, so the rows below read as that bunker's settings.
 function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
+  const [all, setAll] = createSignal(false);
+  // A listed row stays, so turning its connection off does not pull it from under the pointer.
+  const kept = new Set<string>();
+  const listed = createMemo(() => {
+    const access = owner
+      .agentAccess(m.view()!, props.name, undefined, props.holder)
+      .filter((entry) => entry.connection !== owner.BUNKERS);
+    for (const entry of access)
+      if (entry.reaches || entry.own) kept.add(entry.connection);
+    const shown = access
+      .map((entry) => entry.connection)
+      .filter(
+        (connection) =>
+          all() ||
+          access.length <= SHORT_CONNECTION_LIST ||
+          kept.has(connection),
+      );
+    return { shown, hidden: access.length - shown.length };
+  });
   return (
     <section
       class="stack gap-12"
@@ -1022,11 +1048,7 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
             title={m.view()!.presets[owner.BUNKERS].title}
           />
         </Show>
-        <For
-          each={Object.keys(m.view()!.config.connections ?? {}).filter(
-            (connection) => connection !== owner.BUNKERS,
-          )}
-        >
+        <For each={listed().shown}>
           {(connection) => (
             <AgentConnectionAccess
               name={props.name}
@@ -1040,6 +1062,14 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
             />
           )}
         </For>
+        <Show when={listed().hidden}>
+          <p>
+            <button type="button" class="link" onClick={() => setAll(true)}>
+              Show {listed().hidden} more{" "}
+              {listed().hidden === 1 ? "connection" : "connections"}
+            </button>
+          </p>
+        </Show>
         <Show
           when={
             !owner

@@ -1224,15 +1224,16 @@ export function agentAccess(
   only?: string,
   holder: Holder = "identities",
 ) {
-  const known: Record<string, Connection> = {
-    [BUNKERS]: { preset: BUNKERS } as Connection,
-    ...connections(view),
-  };
+  const known =
+    only === undefined
+      ? undefined
+      : (connections(view)[only] ??
+        (only === BUNKERS ? ({ preset: BUNKERS } as Connection) : undefined));
   const entries: [string, Connection][] =
     only === undefined
       ? Object.entries(connections(view))
-      : known[only]
-        ? [[only, known[only]]]
+      : known
+        ? [[only, known]]
         : [];
   const resolved =
       (holder === "groups"
