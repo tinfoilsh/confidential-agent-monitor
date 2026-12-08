@@ -23,8 +23,8 @@ import (
 const (
 	maxServers = 1024
 	maxJumps   = 8
-	// A listed server on its own port outranks any host pattern of a general connection.
-	serverClaim = 1 << 16
+	// A listed server on its own port outranks any host pattern of a general connection; no policy holds a pattern this long.
+	serverClaim = 1 << 30
 )
 
 // Logging in to a server is a session on it.
