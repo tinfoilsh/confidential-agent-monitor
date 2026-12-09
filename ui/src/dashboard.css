@@ -2169,6 +2169,11 @@ button.access-toggle:hover:not(:disabled) {
   display: block;
   color: var(--bad);
 }
+.access-action-leaf {
+  color: var(--muted);
+  font-size: var(--font-detail);
+  opacity: 0.6;
+}
 .access-action-group[open] > summary .access-group-title > .icon {
   transform: rotate(90deg);
 }

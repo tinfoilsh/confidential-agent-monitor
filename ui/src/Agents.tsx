@@ -708,11 +708,13 @@ function Actions(props: {
     return props.onSet(actions);
   };
   // A chain of single children is one row, set at its deepest action.
-  const merge = (node: owner.AccessNode): owner.AccessNode =>
+  const merge = (
+    node: owner.AccessNode & { lead?: string },
+  ): owner.AccessNode & { lead?: string } =>
     node.children.length === 1
       ? merge({
           ...node.children[0],
-          title: `${node.title} · ${node.children[0].title}`,
+          lead: node.lead ? `${node.lead} · ${node.title}` : node.title,
         })
       : node;
   // Keyed by action name: node objects are rebuilt on every view update,
@@ -725,6 +727,8 @@ function Actions(props: {
       {(key) => {
         const node = () => byKey().get(key)!;
         const value = () => display(node());
+        const label = () =>
+          node().lead ? `${node().lead} · ${node().title}` : node().title;
         const controls = () => (
           <>
             <span
@@ -736,7 +740,13 @@ function Actions(props: {
               <Show when={node().children.length}>
                 <Icon name="arrow" />
               </Show>
-              {node().title}
+              <Show
+                when={node().lead && !node().children.length}
+                fallback={label()}
+              >
+                {node().lead}
+                <small class="access-action-leaf"> · {node().title}</small>
+              </Show>
               <Show when={value() === null}>
                 <span class="access-modified" title="Actions inside differ">
                   *
@@ -751,13 +761,13 @@ function Actions(props: {
             <span class="access-action-leader" aria-hidden="true" />
             <Show when={props.own?.[node().key]}>
               <ResetAccess
-                label={`${node().title}${props.noun ? ` ${props.noun}` : ""}`}
+                label={`${label()}${props.noun ? ` ${props.noun}` : ""}`}
                 onReset={() => set(node(), null)}
               />
             </Show>
             <AccessSelect
               kind="mode"
-              label={`${node().title} ${props.noun ?? "permission"}`}
+              label={`${label()} ${props.noun ?? "permission"}`}
               value={value()}
               title={owner.provenance(node(), props.holder)}
               options={owner.MODES}
@@ -790,7 +800,7 @@ function Actions(props: {
               class="access-action-group"
               summaryClass="access-action hstack gap-12"
               persist={props.persist && `${props.persist}/${key}`}
-              label={node().title}
+              label={label()}
               chevron={false}
               summary={controls()}
             >
