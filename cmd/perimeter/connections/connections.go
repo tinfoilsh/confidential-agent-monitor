@@ -44,6 +44,7 @@ const (
 	DomainSuffix       = ".perimeter"
 	placeholderPrefix  = "tfm_"
 	maxBodyBytes       = 8 << 20
+	maxParsedBodyBytes = 1 << 20
 	maxSignedBodyBytes = 16 << 20
 	DialTimeout        = 30 * time.Second
 	RelayDrain         = 10 * time.Second
@@ -173,9 +174,7 @@ func parseTCP(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Claim, p.Hosts = t.Claim, t.Hosts
-	p.Flow = func(facts.Observation) Flow {
-		return Flow{SendsTo: config.AudienceAnyone, Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustUntrusted}}
-	}
+	p.Flow = func(facts.Observation) Flow { return opaqueFlow }
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		return connector.Instance{Serve: t.Handler(h.Dial, RelayDrain)}, nil
 	}
@@ -215,7 +214,7 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
 			transport := netx.Transport(h.Dial)
 			defer transport.CloseIdleConnections()
-			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes}.Serve(ctx, conn, name, target, gate)
+			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes}.Serve(ctx, conn, name, target, gate)
 		}}, nil
 	}
 	return applyHTTPSetup(p, setup, set)
@@ -273,8 +272,8 @@ func applyHTTPSetup(p *Setup, setup *web.Setup, set slots.Set) error {
 			return Flow{}
 		case o.Operation.Action == web.SignInAction:
 			return Flow{SendsTo: config.AudienceMe, Returns: config.InitialLabel}
-		case o.Operation.Action == web.CustomAction && o.Operation.ID == "":
-			return Flow{SendsTo: config.SendsToConnection}
+		case o.Operation.Action == facts.CustomAction && o.Operation.ID == "":
+			return opaqueFlow
 		}
 		return Flow{SendsTo: sends[o.Operation.ID]}
 	}
@@ -567,6 +566,8 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 }
 
 func sendsToConnection(facts.Observation) Flow { return Flow{SendsTo: config.SendsToConnection} }
+
+var opaqueFlow = Flow{SendsTo: config.AudienceAnyone, Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustUntrusted}}
 
 var privateActions = map[string]bool{config.RequestsRead: true, config.AuditRead: true}
 

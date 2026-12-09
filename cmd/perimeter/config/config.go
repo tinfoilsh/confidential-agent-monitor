@@ -140,6 +140,7 @@ type Config struct {
 	Presets    map[string]*catalog.Preset `json:"-"`
 	operations map[string]map[string]facts.Observation
 	specs      map[string]ConnectionSpec
+	trees      map[string][]ActionNode
 }
 
 type PresetLoader func(*Config) (map[string]*catalog.Preset, error)
@@ -240,6 +241,10 @@ func (c *Config) validate(operations OperationLister) error {
 				return fmt.Errorf("connection %s: invalid effects for operation %s", name, id)
 			}
 		}
+	}
+	c.trees = map[string][]ActionNode{}
+	for _, name := range c.connectionNames() {
+		c.trees[name] = c.actionTree(name)
 	}
 	for name, group := range c.Groups {
 		if err := c.validateAccess(tomlPath("groups", name, "connections"), group.Connections); err != nil {
@@ -497,14 +502,10 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		connection.Setup = map[string]json.RawMessage{spec.Protocol: spec.Config}
 		v.Connections[name] = connection
 	}
-	trees := map[string][]ActionNode{}
-	for _, connection := range c.connectionNames() {
-		trees[connection] = c.actionTree(connection)
-	}
 	owned := func(identity string, groups []string, connection string) ownerResolved {
 		r, t := c.resolve(identity, groups, connection)
 		o := ownerResolved{Resolved: r}
-		o.Settings, o.Nodes = t.indexed(trees[connection])
+		o.Settings, o.Nodes = t.indexed(c.trees[connection])
 		return o
 	}
 	resolved := map[string]map[string]ownerResolved{}
@@ -522,7 +523,7 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 			resolvedGroups[name][connection] = owned("", []string{name}, connection)
 		}
 	}
-	return OwnerConfig{Config: v, Resolved: resolved, ResolvedGroups: resolvedGroups, ActionTrees: trees, Stale: c.staleRules()}, nil
+	return OwnerConfig{Config: v, Resolved: resolved, ResolvedGroups: resolvedGroups, ActionTrees: c.trees, Stale: c.staleRules()}, nil
 }
 
 func (c *Config) Effective() (string, error) {

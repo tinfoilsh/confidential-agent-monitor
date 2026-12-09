@@ -179,13 +179,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		}
 		source = string(file)
 	}
-	interrupted, err := format.LoadPending(ctx, s.bucket, sealer)
-	if err != nil {
-		return false, err
-	}
-	for id, raw := range doc.Pending {
-		interrupted[id] = raw
-	}
 	cfg, err := config.Load(source, s.presetLoader(ctx, sealer), connections.Operations)
 	if err != nil {
 		return false, err
@@ -196,7 +189,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	}
 
 	s.mu.Lock()
-	doc.Pending = nil
 	s.doc, s.hostID = doc, hostID
 	s.storageKey, s.sealer = bytes.Clone(key), sealer
 	s.audit = sealedlog.New(format.Storage(s.bucket), auditPrefix, auditLimits, sealer.Seal, sealer.Open,
@@ -211,20 +203,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		if migration != nil {
 			h.auditOwnerCall(facts.Observation{Title: "Migrated policy", Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(migration.Policy, plan.source)},
 				"notices": migration.Notices}}, nil)
-		}
-		for id, raw := range interrupted {
-			// Settled only once its stored copy is gone, so a later unlock cannot settle it again.
-			if err := format.DeletePending(context.WithoutCancel(ctx), s.bucket, id); err != nil {
-				log.Printf("interrupted record %s: %v", id, err)
-				continue
-			}
-			r, err := decodeRecord(raw)
-			if err != nil {
-				log.Printf("interrupted record: %v", err)
-				continue
-			}
-			h.records.Add(r)
-			h.settleRecord(r, errRestarted)
 		}
 	}
 	s.mu.Unlock()

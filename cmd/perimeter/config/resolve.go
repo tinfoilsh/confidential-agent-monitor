@@ -111,6 +111,8 @@ type tiers struct {
 	actions map[string]Setting
 	unset   string
 	reaches bool
+	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest of them.
+	unmatched *Setting
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -118,6 +120,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	if len(effects) == 0 {
 		effects = []string{EffectUnknown}
 	}
+	capped := t.unmatched != nil && unmatched(lineage, effects)
 	modes := map[string]Setting{}
 	for _, e := range effects {
 		s, covered := Setting{ModeOff, t.unset}, false
@@ -132,9 +135,51 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 				break
 			}
 		}
+		if capped && modeRank[t.unmatched.Mode] < modeRank[s.Mode] {
+			s = *t.unmatched
+		}
 		modes[e] = s
 	}
 	return modes
+}
+
+func unmatched(lineage, effects []string) bool {
+	return slices.Contains(effects, EffectUnknown) || slices.Equal(lineage, []string{facts.CustomAction})
+}
+
+// Only top-level and overridden nodes can be strictest: any other node resolves as its nearest such ancestor, over fewer effects.
+func (t tiers) capUnmatched(nodes []ActionNode) tiers {
+	anchors := slices.Clone(nodes)
+	for _, b := range slices.Concat(t.blocks...) {
+		for a := range b.access.Actions {
+			anchors = append(anchors, find(nodes, a)...)
+		}
+	}
+	var worst *Setting
+	for _, n := range anchors {
+		if n.Key == facts.CustomAction {
+			continue
+		}
+		if s := t.setting(n); worst == nil || compareSettings(s, *worst) < 0 {
+			worst = &s
+		}
+	}
+	t.unmatched = worst
+	return t
+}
+
+func find(nodes []ActionNode, key string) []ActionNode {
+	for i, a := range slices.Backward(catalog.Lineage(key)) {
+		j := slices.IndexFunc(nodes, func(n ActionNode) bool { return n.Key == a })
+		switch {
+		case j < 0:
+			return nil
+		case i == 0:
+			return nodes[j : j+1]
+		}
+		nodes = nodes[j].Children
+	}
+	return nil
 }
 
 func strictest(settings map[string]Setting) Setting {
@@ -206,12 +251,12 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
 	r, t := c.resolve(identity, groups, connection)
-	r.Tree = t.tree(c.actionTree(connection))
+	r.Tree = t.tree(c.trees[connection])
 	return r
 }
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection, nil)
+	t := c.tiersFor(identity, groups, connection, nil).capUnmatched(c.trees[connection])
 	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -246,6 +291,9 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
+	}
+	if unmatched(lineage, effects) {
+		t = t.capUnmatched(c.trees[connection])
 	}
 	return t.modes(lineage, effects)
 }

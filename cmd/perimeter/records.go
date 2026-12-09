@@ -5,7 +5,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,8 +72,6 @@ type record struct {
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
 	summary summaryFacts
-	// The digest of the record as stored while it awaits an answer.
-	stored [sha256.Size]byte
 	// Closed once the request waiting on the record has taken its answers.
 	taken chan struct{}
 }

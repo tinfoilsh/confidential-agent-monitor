@@ -12,7 +12,7 @@ const (
 	legacyOwnerService = "admin"
 )
 
-// Record rewrites an audit or pending record stored before version 5 in the current shape; any other record is returned as it is.
+// Record rewrites an audit record stored before version 5 in the current shape; any other record is returned as it is.
 func Record(line []byte) ([]byte, error) {
 	var old struct {
 		State        format.RecordState   `json:"state"`

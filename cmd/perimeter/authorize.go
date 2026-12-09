@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -63,7 +62,6 @@ var (
 	errRemoved      = refuse(format.CausePrecondition, "this agent's identity was removed")
 	errChanged      = refuse(format.CausePrecondition, "configuration changed; retry the request")
 	errAuditBacklog = refuse(format.CausePrecondition, "the Perimeter cannot write its audit log; requests are refused until storage recovers")
-	errRestarted    = refuse(format.CausePrecondition, "the Perimeter restarted before this request was answered; retry it")
 	errRejected     = refuse(format.CauseRejected, "this request was denied")
 	errExpired      = refuse(format.CauseExpired, "waiting for approval in the Perimeter timed out")
 )
@@ -252,7 +250,6 @@ func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
 	if r == nil {
 		return refused
 	}
-	refused = cmp.Or(refused, precondition(s.setPending(s.life, r, false)))
 	if refused == nil {
 		refused = precondition(s.charge(ctx, a.name, req))
 	}
@@ -339,9 +336,6 @@ func gapIDs(gaps []config.Requirement) []string {
 }
 
 func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *refusal) {
-	if err := s.setPending(ctx, r, true); err != nil {
-		return false, precondition(err)
-	}
 	if fresh {
 		s.announce(r)
 	}
@@ -361,32 +355,6 @@ func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *re
 		return false, errExpired
 	}
 	return false, nil
-}
-
-// A record stays stored while it awaits an answer, so the next unlock settles it.
-func (s held) setPending(ctx context.Context, r *record, pending bool) error {
-	var raw []byte
-	var stored [sha256.Size]byte
-	if pending {
-		var err error
-		if raw, err = json.Marshal(r); err != nil {
-			return err
-		}
-		stored = sha256.Sum256(raw)
-	}
-	if stored == r.stored {
-		return nil
-	}
-	var err error
-	if pending {
-		err = format.SavePending(ctx, s.bucket, s.sealer, r.ID, raw)
-	} else {
-		err = format.DeletePending(ctx, s.bucket, r.ID)
-	}
-	if err == nil {
-		r.stored = stored
-	}
-	return err
 }
 
 func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Request) (core.Watch, error) {

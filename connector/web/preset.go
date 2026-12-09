@@ -112,7 +112,7 @@ func Operations(definition json.RawMessage, matchOnly bool) (map[string]facts.Ob
 		ops[id] = facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
 	}
 	if matchOnly {
-		ops[CustomAction] = facts.Observation{Operation: &facts.Operation{ID: CustomAction, Action: CustomAction, Effects: customEffects}}
+		ops[facts.CustomAction] = facts.Observation{Operation: &facts.Operation{ID: facts.CustomAction, Action: facts.CustomAction, Effects: customEffects}}
 	}
 	return ops, nil
 }
@@ -709,7 +709,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 			return f, errNoncanonicalPath
 		}
 		if config.MatchOnly && !h.WebSocket {
-			f.Operation = &facts.Operation{Action: CustomAction, Effects: customEffects}
+			f.Operation = &facts.Operation{Action: facts.CustomAction, Effects: customEffects}
 		}
 		return f, nil
 	}

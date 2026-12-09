@@ -78,7 +78,7 @@ func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domai
 		r.Out.Header = http.Header{"Authorization": {"Bearer " + key}, "Content-Type": {"application/json"}}
 	}})
 	serve := func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
-		handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBody}
+		handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBody, ParseLimit: maxBody}
 		privateHost := ""
 		if target.Host == "" {
 			privateHost = name + domain

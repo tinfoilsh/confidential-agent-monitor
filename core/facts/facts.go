@@ -22,6 +22,8 @@ type Operation struct {
 	Effects []string `json:"effects"`
 }
 
+const CustomAction = "request"
+
 type Observation struct {
 	Operation  *Operation     `json:"operation"`
 	Parameters map[string]any `json:"parameters"`
