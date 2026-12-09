@@ -20,7 +20,7 @@
         "title": "Read"
       },
       "agents.repos.tasks.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "agents.tasks": {
         "title": "Tasks"
@@ -29,7 +29,7 @@
         "title": "Read"
       },
       "app": {
-        "title": "App"
+        "title": "Authenticated app"
       },
       "app.hook": {
         "title": "Hook"
@@ -50,7 +50,7 @@
         "title": "Attempts"
       },
       "app.hook.deliveries.attempts.write": {
-        "title": "Create and edit"
+        "title": "Redeliver"
       },
       "app.hook.deliveries.read": {
         "title": "Read"
@@ -68,7 +68,7 @@
         "title": "Access tokens"
       },
       "app.installations.access_tokens.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "app.installations.delete": {
         "title": "Delete"
@@ -80,10 +80,10 @@
         "title": "Suspended"
       },
       "app.installations.suspended.delete": {
-        "title": "Delete"
+        "title": "Unsuspend"
       },
       "app.installations.suspended.write": {
-        "title": "Create and edit"
+        "title": "Suspend"
       },
       "app.read": {
         "title": "Read"
@@ -95,10 +95,10 @@
         "title": "Conversions"
       },
       "app_manifests.conversions.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "applications": {
-        "title": "Applications"
+        "title": "App authorizations"
       },
       "applications.delete": {
         "title": "Delete"
@@ -119,10 +119,10 @@
         "title": "Scoped"
       },
       "applications.token.scoped.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "apps": {
-        "title": "Apps"
+        "title": "Public apps"
       },
       "apps.read": {
         "title": "Read"
@@ -179,7 +179,7 @@
         "title": "Credentials"
       },
       "credentials.share": {
-        "title": "Share"
+        "title": "Revoke"
       },
       "emojis": {
         "title": "Emojis"
@@ -203,7 +203,7 @@
         "title": "Read"
       },
       "enterprises.actions.cache.retention_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "enterprises.actions.cache.storage_limit": {
         "title": "Storage limit"
@@ -212,7 +212,7 @@
         "title": "Read"
       },
       "enterprises.actions.cache.storage_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "enterprises.actions.oidc": {
         "title": "Oidc"
@@ -233,7 +233,7 @@
         "title": "Read"
       },
       "enterprises.actions.oidc.customization.properties.repo.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "enterprises.code_security": {
         "title": "Code security"
@@ -248,7 +248,7 @@
         "title": "Read"
       },
       "enterprises.code_security.configurations.defaults.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "enterprises.code_security.configurations.delete": {
         "title": "Delete"
@@ -263,7 +263,7 @@
         "title": "Read"
       },
       "enterprises.code_security.configurations.write": {
-        "title": "Create and edit"
+        "title": "Create, edit and attach"
       },
       "enterprises.copilot": {
         "title": "Copilot"
@@ -329,10 +329,10 @@
         "title": "Manage"
       },
       "enterprises.copilot.policies.coding_agent.organizations.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "enterprises.copilot.policies.coding_agent.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "enterprises.dependabot": {
         "title": "Dependabot"
@@ -350,13 +350,13 @@
         "title": "Default level"
       },
       "enterprises.dependabot.repository_access.default_level.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "enterprises.dependabot.repository_access.read": {
         "title": "Read"
       },
       "enterprises.dependabot.repository_access.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "events": {
         "title": "Events"
@@ -386,7 +386,7 @@
         "title": "Send"
       },
       "gists.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "gists.commits": {
         "title": "Commits"
@@ -395,7 +395,7 @@
         "title": "Read"
       },
       "gists.delete": {
-        "title": "Delete"
+        "title": "Delete and unstar"
       },
       "gists.forks": {
         "title": "Forks"
@@ -404,7 +404,7 @@
         "title": "Read"
       },
       "gists.forks.write": {
-        "title": "Create and edit"
+        "title": "Fork"
       },
       "gists.public": {
         "title": "Public"
@@ -422,7 +422,7 @@
         "title": "Read"
       },
       "gists.write": {
-        "title": "Create and edit"
+        "title": "Create, edit and star"
       },
       "gitignore": {
         "title": "Gitignore"
@@ -446,19 +446,19 @@
         "title": "Apply pending issue suggestions"
       },
       "graphql.apply_pending_issue_suggestions.write": {
-        "title": "Create and edit"
+        "title": "Apply"
       },
       "graphql.assignees_from_assignable": {
         "title": "Assignees from assignable"
       },
       "graphql.assignees_from_assignable.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.assignees_to_assignable": {
         "title": "Assignees to assignable"
       },
       "graphql.assignees_to_assignable.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.attribution_invitation": {
         "title": "Attribution invitation"
@@ -470,16 +470,16 @@
         "title": "Blocked by"
       },
       "graphql.blocked_by.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.blocked_by.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.branch": {
         "title": "Branch"
       },
       "graphql.branch.write": {
-        "title": "Create and edit"
+        "title": "Merge"
       },
       "graphql.branch_protection_rule": {
         "title": "Branch protection rule"
@@ -491,49 +491,49 @@
         "title": "Change user status"
       },
       "graphql.change_user_status.write": {
-        "title": "Create and edit"
+        "title": "Change"
       },
       "graphql.clear_labels_from_labelable": {
         "title": "Clear labels from labelable"
       },
       "graphql.clear_labels_from_labelable.delete": {
-        "title": "Delete"
+        "title": "Clear"
       },
       "graphql.clear_project_v2_item_field_value": {
         "title": "Clear project v2 item field value"
       },
       "graphql.clear_project_v2_item_field_value.delete": {
-        "title": "Delete"
+        "title": "Clear"
       },
       "graphql.commit_on_branch": {
         "title": "Commit on branch"
       },
       "graphql.commit_on_branch.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "graphql.convert_project_card_note_to_issue": {
         "title": "Convert project card note to issue"
       },
       "graphql.convert_project_card_note_to_issue.write": {
-        "title": "Create and edit"
+        "title": "Convert"
       },
       "graphql.convert_project_v2_draft_issue_item_to_issue": {
         "title": "Convert project v2 draft issue item to issue"
       },
       "graphql.convert_project_v2_draft_issue_item_to_issue.write": {
-        "title": "Create and edit"
+        "title": "Convert"
       },
       "graphql.convert_pull_request_to_draft": {
         "title": "Convert pull request to draft"
       },
       "graphql.convert_pull_request_to_draft.write": {
-        "title": "Create and edit"
+        "title": "Convert"
       },
       "graphql.decline_topic_suggestion": {
         "title": "Decline topic suggestion"
       },
       "graphql.decline_topic_suggestion.write": {
-        "title": "Create and edit"
+        "title": "Decline"
       },
       "graphql.deployment": {
         "title": "Deployment"
@@ -548,19 +548,19 @@
         "title": "Deployment status"
       },
       "graphql.deployment_status.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "graphql.deployments": {
         "title": "Deployments"
       },
       "graphql.deployments.execute": {
-        "title": "Run"
+        "title": "Approve and reject"
       },
       "graphql.dequeue_pull_request": {
         "title": "Dequeue pull request"
       },
       "graphql.dequeue_pull_request.write": {
-        "title": "Create and edit"
+        "title": "Dequeue"
       },
       "graphql.discussion": {
         "title": "Discussion"
@@ -569,7 +569,7 @@
         "title": "Delete"
       },
       "graphql.discussion.write": {
-        "title": "Create and edit"
+        "title": "Create, edit, close and reopen"
       },
       "graphql.discussion_comment": {
         "title": "Discussion comment"
@@ -581,31 +581,31 @@
         "title": "Send"
       },
       "graphql.discussion_comment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.discussion_poll_vote": {
         "title": "Discussion poll vote"
       },
       "graphql.discussion_poll_vote.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.dismiss_pull_request_review": {
         "title": "Dismiss pull request review"
       },
       "graphql.dismiss_pull_request_review.write": {
-        "title": "Create and edit"
+        "title": "Dismiss"
       },
       "graphql.dismiss_repository_vulnerability_alert": {
         "title": "Dismiss repository vulnerability alert"
       },
       "graphql.dismiss_repository_vulnerability_alert.write": {
-        "title": "Create and edit"
+        "title": "Dismiss"
       },
       "graphql.enqueue_pull_request": {
         "title": "Enqueue pull request"
       },
       "graphql.enqueue_pull_request.write": {
-        "title": "Create and edit"
+        "title": "Enqueue"
       },
       "graphql.enterprise_admin": {
         "title": "Enterprise admin"
@@ -794,7 +794,7 @@
         "title": "Manage"
       },
       "graphql.environment.write": {
-        "title": "Create and edit"
+        "title": "Pin"
       },
       "graphql.ip_allow_list_enabled_setting": {
         "title": "Ip allow list enabled setting"
@@ -827,7 +827,7 @@
         "title": "Delete"
       },
       "graphql.issue.write": {
-        "title": "Create and edit"
+        "title": "Close, reopen, pin, unpin and transfer"
       },
       "graphql.issue_comment": {
         "title": "Issue comment"
@@ -836,7 +836,7 @@
         "title": "Delete"
       },
       "graphql.issue_comment.write": {
-        "title": "Create and edit"
+        "title": "Edit, pin and unpin"
       },
       "graphql.issue_field": {
         "title": "Issue field"
@@ -851,28 +851,28 @@
         "title": "Delete"
       },
       "graphql.issue_field_value.write": {
-        "title": "Create and edit"
+        "title": "Create, edit and set"
       },
       "graphql.issue_issue_type": {
         "title": "Issue issue type"
       },
       "graphql.issue_issue_type.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.issue_references": {
         "title": "Issue references"
       },
       "graphql.issue_references.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.issue_references.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.issue_status": {
         "title": "Issue status"
       },
       "graphql.issue_status.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "graphql.issue_type": {
         "title": "Issue type"
@@ -893,31 +893,31 @@
         "title": "Labels from labelable"
       },
       "graphql.labels_from_labelable.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.labels_to_labelable": {
         "title": "Labels to labelable"
       },
       "graphql.labels_to_labelable.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.link_project_v2_to_repository": {
         "title": "Link project v2 to repository"
       },
       "graphql.link_project_v2_to_repository.write": {
-        "title": "Create and edit"
+        "title": "Link"
       },
       "graphql.link_project_v2_to_team": {
         "title": "Link project v2 to team"
       },
       "graphql.link_project_v2_to_team.write": {
-        "title": "Create and edit"
+        "title": "Link"
       },
       "graphql.link_repository_to_project": {
         "title": "Link repository to project"
       },
       "graphql.link_repository_to_project.write": {
-        "title": "Create and edit"
+        "title": "Link"
       },
       "graphql.linked_branch": {
         "title": "Linked branch"
@@ -926,37 +926,37 @@
         "title": "Delete"
       },
       "graphql.linked_branch.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "graphql.lockable": {
         "title": "Lockable"
       },
       "graphql.lockable.write": {
-        "title": "Create and edit"
+        "title": "Lock and unlock"
       },
       "graphql.mark_discussion_comment_as_answer": {
         "title": "Mark discussion comment as answer"
       },
       "graphql.mark_discussion_comment_as_answer.write": {
-        "title": "Create and edit"
+        "title": "Mark"
       },
       "graphql.mark_file_as_viewed": {
         "title": "Mark file as viewed"
       },
       "graphql.mark_file_as_viewed.write": {
-        "title": "Create and edit"
+        "title": "Mark"
       },
       "graphql.mark_project_v2_as_template": {
         "title": "Mark project v2 as template"
       },
       "graphql.mark_project_v2_as_template.write": {
-        "title": "Create and edit"
+        "title": "Mark"
       },
       "graphql.mark_pull_request_ready_for_review": {
         "title": "Mark pull request ready for review"
       },
       "graphql.mark_pull_request_ready_for_review.write": {
-        "title": "Create and edit"
+        "title": "Mark"
       },
       "graphql.migration_source": {
         "title": "Migration source"
@@ -974,7 +974,7 @@
         "title": "Minimize comment"
       },
       "graphql.minimize_comment.write": {
-        "title": "Create and edit"
+        "title": "Minimize"
       },
       "graphql.notification_restriction_setting": {
         "title": "Notification restriction setting"
@@ -986,7 +986,7 @@
         "title": "Organization"
       },
       "graphql.organization.write": {
-        "title": "Create and edit"
+        "title": "Follow and unfollow"
       },
       "graphql.organization_allow_private_repository_forking_setting": {
         "title": "Organization allow private repository forking setting"
@@ -1052,7 +1052,7 @@
         "title": "Pending issue suggestions"
       },
       "graphql.pending_issue_suggestions.write": {
-        "title": "Create and edit"
+        "title": "Reject"
       },
       "graphql.project": {
         "title": "Project"
@@ -1061,7 +1061,7 @@
         "title": "Delete"
       },
       "graphql.project.write": {
-        "title": "Create and edit"
+        "title": "Create, edit, clone and import"
       },
       "graphql.project_card": {
         "title": "Project card"
@@ -1070,7 +1070,7 @@
         "title": "Delete"
       },
       "graphql.project_card.write": {
-        "title": "Create and edit"
+        "title": "Add, edit and move"
       },
       "graphql.project_column": {
         "title": "Project column"
@@ -1079,7 +1079,7 @@
         "title": "Delete"
       },
       "graphql.project_column.write": {
-        "title": "Create and edit"
+        "title": "Add, edit and move"
       },
       "graphql.project_v2": {
         "title": "Project v2"
@@ -1088,19 +1088,19 @@
         "title": "Delete"
       },
       "graphql.project_v2.write": {
-        "title": "Create and edit"
+        "title": "Create, edit and copy"
       },
       "graphql.project_v2_collaborators": {
         "title": "Project v2 collaborators"
       },
       "graphql.project_v2_collaborators.share": {
-        "title": "Share"
+        "title": "Edit"
       },
       "graphql.project_v2_draft_issue": {
         "title": "Project v2 draft issue"
       },
       "graphql.project_v2_draft_issue.write": {
-        "title": "Create and edit"
+        "title": "Add and edit"
       },
       "graphql.project_v2_field": {
         "title": "Project v2 field"
@@ -1115,7 +1115,7 @@
         "title": "Project v2 issue field"
       },
       "graphql.project_v2_issue_field.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "graphql.project_v2_item": {
         "title": "Project v2 item"
@@ -1124,25 +1124,25 @@
         "title": "Delete"
       },
       "graphql.project_v2_item.write": {
-        "title": "Create and edit"
+        "title": "Archive and unarchive"
       },
       "graphql.project_v2_item_by_id": {
         "title": "Project v2 item by id"
       },
       "graphql.project_v2_item_by_id.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.project_v2_item_field_value": {
         "title": "Project v2 item field value"
       },
       "graphql.project_v2_item_field_value.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.project_v2_item_position": {
         "title": "Project v2 item position"
       },
       "graphql.project_v2_item_position.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.project_v2_status_update": {
         "title": "Project v2 status update"
@@ -1178,19 +1178,19 @@
         "title": "Pull request"
       },
       "graphql.pull_request.write": {
-        "title": "Create and edit"
+        "title": "Close, reopen, archive and unarchive"
       },
       "graphql.pull_request_auto_merge": {
         "title": "Pull request auto merge"
       },
       "graphql.pull_request_auto_merge.write": {
-        "title": "Create and edit"
+        "title": "Enable and disable"
       },
       "graphql.pull_request_branch": {
         "title": "Pull request branch"
       },
       "graphql.pull_request_branch.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.pull_request_creation_cap_bypass_users": {
         "title": "Pull request creation cap bypass users"
@@ -1205,7 +1205,7 @@
         "title": "Delete"
       },
       "graphql.pull_request_review.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.pull_request_review_comment": {
         "title": "Pull request review comment"
@@ -1217,7 +1217,7 @@
         "title": "Send"
       },
       "graphql.pull_request_review_comment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.pull_request_review_thread": {
         "title": "Pull request review thread"
@@ -1241,10 +1241,10 @@
         "title": "Reaction"
       },
       "graphql.reaction.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.reaction.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.ref": {
         "title": "Ref"
@@ -1259,28 +1259,28 @@
         "title": "Refs"
       },
       "graphql.refs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.relates_to": {
         "title": "Relates to"
       },
       "graphql.relates_to.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.relates_to.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.reorder_environment": {
         "title": "Reorder environment"
       },
       "graphql.reorder_environment.write": {
-        "title": "Create and edit"
+        "title": "Reorder"
       },
       "graphql.replace_actors_for_assignable": {
         "title": "Replace actors for assignable"
       },
       "graphql.replace_actors_for_assignable.write": {
-        "title": "Create and edit"
+        "title": "Replace"
       },
       "graphql.repository": {
         "title": "Repository"
@@ -1337,43 +1337,43 @@
         "title": "Reprioritize sub issue"
       },
       "graphql.reprioritize_sub_issue.write": {
-        "title": "Create and edit"
+        "title": "Reprioritize"
       },
       "graphql.request_copilot_code_review": {
         "title": "Request copilot code review"
       },
       "graphql.request_copilot_code_review.write": {
-        "title": "Create and edit"
+        "title": "Request"
       },
       "graphql.request_reviews": {
         "title": "Request reviews"
       },
       "graphql.request_reviews.write": {
-        "title": "Create and edit"
+        "title": "Request"
       },
       "graphql.request_reviews_by_login": {
         "title": "Request reviews by login"
       },
       "graphql.request_reviews_by_login.write": {
-        "title": "Create and edit"
+        "title": "Request"
       },
       "graphql.rerequest_check_suite": {
         "title": "Rerequest check suite"
       },
       "graphql.rerequest_check_suite.execute": {
-        "title": "Run"
+        "title": "Request again"
       },
       "graphql.rerequest_reviews": {
         "title": "Rerequest reviews"
       },
       "graphql.rerequest_reviews.write": {
-        "title": "Create and edit"
+        "title": "Request again"
       },
       "graphql.resolve_review_thread": {
         "title": "Resolve review thread"
       },
       "graphql.resolve_review_thread.write": {
-        "title": "Create and edit"
+        "title": "Resolve"
       },
       "graphql.retire_sponsors_tier": {
         "title": "Retire sponsors tier"
@@ -1385,7 +1385,7 @@
         "title": "Revert pull request"
       },
       "graphql.revert_pull_request.write": {
-        "title": "Create and edit"
+        "title": "Revert"
       },
       "graphql.run": {
         "title": "Run"
@@ -1415,13 +1415,13 @@
         "title": "Make payments"
       },
       "graphql.sponsorship.write": {
-        "title": "Create and edit"
+        "title": "Cancel"
       },
       "graphql.sponsorship_preferences": {
         "title": "Sponsorship preferences"
       },
       "graphql.sponsorship_preferences.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.sponsorships": {
         "title": "Sponsorships"
@@ -1433,37 +1433,37 @@
         "title": "Star"
       },
       "graphql.star.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.star.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.sub_issue": {
         "title": "Sub issue"
       },
       "graphql.sub_issue.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.sub_issue.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.submit_pull_request_review": {
         "title": "Submit pull request review"
       },
       "graphql.submit_pull_request_review.send": {
-        "title": "Send"
+        "title": "Submit"
       },
       "graphql.subscription": {
         "title": "Subscription"
       },
       "graphql.subscription.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.suite": {
         "title": "Suite"
       },
       "graphql.suite.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "graphql.suite_preferences": {
         "title": "Suite preferences"
@@ -1487,88 +1487,88 @@
         "title": "Template repository"
       },
       "graphql.template_repository.write": {
-        "title": "Create and edit"
+        "title": "Clone"
       },
       "graphql.topic_suggestion": {
         "title": "Topic suggestion"
       },
       "graphql.topic_suggestion.write": {
-        "title": "Create and edit"
+        "title": "Accept"
       },
       "graphql.topics": {
         "title": "Topics"
       },
       "graphql.topics.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.unlink_project_v2_from_repository": {
         "title": "Unlink project v2 from repository"
       },
       "graphql.unlink_project_v2_from_repository.write": {
-        "title": "Create and edit"
+        "title": "Unlink"
       },
       "graphql.unlink_project_v2_from_team": {
         "title": "Unlink project v2 from team"
       },
       "graphql.unlink_project_v2_from_team.write": {
-        "title": "Create and edit"
+        "title": "Unlink"
       },
       "graphql.unlink_repository_from_project": {
         "title": "Unlink repository from project"
       },
       "graphql.unlink_repository_from_project.write": {
-        "title": "Create and edit"
+        "title": "Unlink"
       },
       "graphql.unmark_discussion_comment_as_answer": {
         "title": "Unmark discussion comment as answer"
       },
       "graphql.unmark_discussion_comment_as_answer.write": {
-        "title": "Create and edit"
+        "title": "Unmark"
       },
       "graphql.unmark_file_as_viewed": {
         "title": "Unmark file as viewed"
       },
       "graphql.unmark_file_as_viewed.write": {
-        "title": "Create and edit"
+        "title": "Unmark"
       },
       "graphql.unmark_issue_as": {
         "title": "Unmark issue as"
       },
       "graphql.unmark_issue_as.write": {
-        "title": "Create and edit"
+        "title": "Unmark"
       },
       "graphql.unmark_project_v2_as_template": {
         "title": "Unmark project v2 as template"
       },
       "graphql.unmark_project_v2_as_template.write": {
-        "title": "Create and edit"
+        "title": "Unmark"
       },
       "graphql.unminimize_comment": {
         "title": "Unminimize comment"
       },
       "graphql.unminimize_comment.write": {
-        "title": "Create and edit"
+        "title": "Unminimize"
       },
       "graphql.unresolve_review_thread": {
         "title": "Unresolve review thread"
       },
       "graphql.unresolve_review_thread.write": {
-        "title": "Create and edit"
+        "title": "Unresolve"
       },
       "graphql.upvote": {
         "title": "Upvote"
       },
       "graphql.upvote.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "graphql.upvote.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "graphql.user": {
         "title": "Account"
       },
       "graphql.user.write": {
-        "title": "Create and edit"
+        "title": "Follow and unfollow"
       },
       "graphql.user_interaction_limit": {
         "title": "User interaction limit"
@@ -1589,7 +1589,7 @@
         "title": "User lists for item"
       },
       "graphql.user_lists_for_item.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graphql.verifiable_domain": {
         "title": "Verifiable domain"
@@ -1616,7 +1616,7 @@
         "title": "Token"
       },
       "installation.token.delete": {
-        "title": "Delete"
+        "title": "Revoke"
       },
       "issues": {
         "title": "Issues"
@@ -1715,7 +1715,7 @@
         "title": "Threads"
       },
       "notifications.threads.delete": {
-        "title": "Delete"
+        "title": "Mark as done"
       },
       "notifications.threads.read": {
         "title": "Read"
@@ -1733,10 +1733,10 @@
         "title": "Read"
       },
       "notifications.threads.write": {
-        "title": "Create and edit"
+        "title": "Mark as read"
       },
       "notifications.write": {
-        "title": "Create and edit"
+        "title": "Mark as read"
       },
       "octocat": {
         "title": "Octocat"
@@ -1757,7 +1757,7 @@
         "title": "Open and edit pull requests"
       },
       "organizations": {
-        "title": "Organizations"
+        "title": "Organization billing, cache limits and directory"
       },
       "organizations.actions": {
         "title": "Actions"
@@ -1772,7 +1772,7 @@
         "title": "Read"
       },
       "organizations.actions.cache.retention_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "organizations.actions.cache.storage_limit": {
         "title": "Storage limit"
@@ -1781,7 +1781,7 @@
         "title": "Read"
       },
       "organizations.actions.cache.storage_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "organizations.read": {
         "title": "Read"
@@ -1937,7 +1937,7 @@
         "title": "Read"
       },
       "orgs.actions.oidc.customization.properties.repo.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.actions.oidc.customization.sub": {
         "title": "Sub"
@@ -1946,7 +1946,7 @@
         "title": "Read"
       },
       "orgs.actions.oidc.customization.sub.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.actions.permissions": {
         "title": "Permissions"
@@ -1988,7 +1988,7 @@
         "title": "Manage"
       },
       "orgs.actions.permissions.repositories.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "orgs.actions.permissions.repositories.read": {
         "title": "Read"
@@ -2018,13 +2018,13 @@
         "title": "Manage"
       },
       "orgs.actions.permissions.self_hosted_runners.repositories.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "orgs.actions.permissions.self_hosted_runners.repositories.read": {
         "title": "Read"
       },
       "orgs.actions.permissions.share": {
-        "title": "Share"
+        "title": "Set"
       },
       "orgs.actions.permissions.workflow": {
         "title": "Workflow"
@@ -2054,7 +2054,7 @@
         "title": "Delete"
       },
       "orgs.actions.runner_groups.execute": {
-        "title": "Run"
+        "title": "Create"
       },
       "orgs.actions.runner_groups.hosted_runners": {
         "title": "Hosted runners"
@@ -2069,28 +2069,28 @@
         "title": "Repositories"
       },
       "orgs.actions.runner_groups.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.actions.runner_groups.repositories.read": {
         "title": "Read"
       },
       "orgs.actions.runner_groups.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.actions.runner_groups.runners": {
         "title": "Runners"
       },
       "orgs.actions.runner_groups.runners.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.actions.runner_groups.runners.read": {
         "title": "Read"
       },
       "orgs.actions.runner_groups.runners.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.actions.runner_groups.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.actions.runners": {
         "title": "Runners"
@@ -2120,13 +2120,13 @@
         "title": "Labels"
       },
       "orgs.actions.runners.labels.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.actions.runners.labels.read": {
         "title": "Read"
       },
       "orgs.actions.runners.labels.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.actions.runners.read": {
         "title": "Read"
@@ -2135,13 +2135,13 @@
         "title": "Registration token"
       },
       "orgs.actions.runners.registration_token.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.actions.runners.token": {
         "title": "Token"
       },
       "orgs.actions.runners.token.delete": {
-        "title": "Delete"
+        "title": "Create removal token"
       },
       "orgs.actions.secrets": {
         "title": "Secrets"
@@ -2165,13 +2165,13 @@
         "title": "Repositories"
       },
       "orgs.actions.secrets.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.actions.secrets.repositories.read": {
         "title": "Read"
       },
       "orgs.actions.secrets.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.actions.variables": {
         "title": "Variables"
@@ -2186,13 +2186,13 @@
         "title": "Repositories"
       },
       "orgs.actions.variables.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.actions.variables.repositories.read": {
         "title": "Read"
       },
       "orgs.actions.variables.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.actions.variables.write": {
         "title": "Create and edit"
@@ -2225,13 +2225,13 @@
         "title": "Repositories"
       },
       "orgs.agents.secrets.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.agents.secrets.repositories.read": {
         "title": "Read"
       },
       "orgs.agents.secrets.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.agents.variables": {
         "title": "Variables"
@@ -2246,13 +2246,13 @@
         "title": "Repositories"
       },
       "orgs.agents.variables.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.agents.variables.repositories.read": {
         "title": "Read"
       },
       "orgs.agents.variables.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.agents.variables.write": {
         "title": "Create and edit"
@@ -2279,10 +2279,10 @@
         "title": "Read"
       },
       "orgs.artifacts.metadata.deployment_record.cluster.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.artifacts.metadata.deployment_record.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.artifacts.metadata.deployment_records": {
         "title": "Deployment records"
@@ -2294,7 +2294,7 @@
         "title": "Storage record"
       },
       "orgs.artifacts.metadata.storage_record.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.artifacts.metadata.storage_records": {
         "title": "Storage records"
@@ -2339,13 +2339,13 @@
         "title": "Blocks"
       },
       "orgs.blocks.delete": {
-        "title": "Delete"
+        "title": "Unblock"
       },
       "orgs.blocks.read": {
         "title": "Read"
       },
       "orgs.blocks.write": {
-        "title": "Create and edit"
+        "title": "Block"
       },
       "orgs.campaigns": {
         "title": "Campaigns"
@@ -2369,7 +2369,7 @@
         "title": "Read"
       },
       "orgs.code_scanning.ai_scan.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.code_scanning.alerts": {
         "title": "Alerts"
@@ -2390,10 +2390,10 @@
         "title": "Read"
       },
       "orgs.code_security.configurations.defaults.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.code_security.configurations.delete": {
-        "title": "Delete"
+        "title": "Delete and detach"
       },
       "orgs.code_security.configurations.read": {
         "title": "Read"
@@ -2405,7 +2405,7 @@
         "title": "Read"
       },
       "orgs.code_security.configurations.write": {
-        "title": "Create and edit"
+        "title": "Create, edit and attach"
       },
       "orgs.codespaces": {
         "title": "Codespaces"
@@ -2420,10 +2420,10 @@
         "title": "Delete"
       },
       "orgs.codespaces.access.selected_users.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "orgs.codespaces.access.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.codespaces.read": {
         "title": "Read"
@@ -2450,13 +2450,13 @@
         "title": "Repositories"
       },
       "orgs.codespaces.secrets.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.codespaces.secrets.repositories.read": {
         "title": "Read"
       },
       "orgs.codespaces.secrets.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.copilot": {
         "title": "Copilot"
@@ -2477,19 +2477,19 @@
         "title": "Selected teams"
       },
       "orgs.copilot.billing.selected_teams.delete": {
-        "title": "Delete"
+        "title": "Cancel"
       },
       "orgs.copilot.billing.selected_teams.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "orgs.copilot.billing.selected_users": {
         "title": "Selected users"
       },
       "orgs.copilot.billing.selected_users.delete": {
-        "title": "Delete"
+        "title": "Cancel"
       },
       "orgs.copilot.billing.selected_users.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "orgs.copilot.coding_agent": {
         "title": "Coding agent"
@@ -2507,13 +2507,13 @@
         "title": "Manage"
       },
       "orgs.copilot.coding_agent.permissions.repositories.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "orgs.copilot.coding_agent.permissions.repositories.read": {
         "title": "Read"
       },
       "orgs.copilot.coding_agent.permissions.share": {
-        "title": "Share"
+        "title": "Set"
       },
       "orgs.copilot.content_exclusion": {
         "title": "Content exclusion"
@@ -2522,7 +2522,7 @@
         "title": "Read"
       },
       "orgs.copilot.content_exclusion.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.copilot.metrics": {
         "title": "Metrics"
@@ -2579,13 +2579,13 @@
         "title": "Collaborators"
       },
       "orgs.copilot_spaces.collaborators.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.copilot_spaces.collaborators.read": {
         "title": "Read"
       },
       "orgs.copilot_spaces.collaborators.share": {
-        "title": "Share"
+        "title": "Add and edit"
       },
       "orgs.copilot_spaces.delete": {
         "title": "Delete"
@@ -2627,13 +2627,13 @@
         "title": "Default level"
       },
       "orgs.dependabot.repository_access.default_level.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.dependabot.repository_access.read": {
         "title": "Read"
       },
       "orgs.dependabot.repository_access.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.dependabot.secrets": {
         "title": "Secrets"
@@ -2657,13 +2657,13 @@
         "title": "Repositories"
       },
       "orgs.dependabot.secrets.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.dependabot.secrets.repositories.read": {
         "title": "Read"
       },
       "orgs.dependabot.secrets.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "orgs.docker": {
         "title": "Docker"
@@ -2711,7 +2711,7 @@
         "title": "Attempts"
       },
       "orgs.hooks.deliveries.attempts.write": {
-        "title": "Create and edit"
+        "title": "Redeliver"
       },
       "orgs.hooks.deliveries.read": {
         "title": "Read"
@@ -2720,7 +2720,7 @@
         "title": "Pings"
       },
       "orgs.hooks.pings.send": {
-        "title": "Send"
+        "title": "Ping"
       },
       "orgs.hooks.read": {
         "title": "Read"
@@ -2786,7 +2786,7 @@
         "title": "Interaction limits"
       },
       "orgs.interaction_limits.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.interaction_limits.pulls": {
         "title": "Pulls"
@@ -2798,25 +2798,25 @@
         "title": "Read"
       },
       "orgs.interaction_limits.pulls.creation_cap.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.interaction_limits.read": {
         "title": "Read"
       },
       "orgs.interaction_limits.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.invitations": {
         "title": "Invitations"
       },
       "orgs.invitations.delete": {
-        "title": "Delete"
+        "title": "Cancel"
       },
       "orgs.invitations.read": {
         "title": "Read"
       },
       "orgs.invitations.share": {
-        "title": "Share"
+        "title": "Invite"
       },
       "orgs.invitations.teams": {
         "title": "Teams"
@@ -2867,7 +2867,7 @@
         "title": "Read"
       },
       "orgs.members.codespaces.write": {
-        "title": "Create and edit"
+        "title": "Stop"
       },
       "orgs.members.copilot": {
         "title": "Copilot"
@@ -2876,7 +2876,7 @@
         "title": "Read"
       },
       "orgs.members.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.members.read": {
         "title": "Read"
@@ -2888,7 +2888,7 @@
         "title": "Manage"
       },
       "orgs.memberships.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.memberships.read": {
         "title": "Read"
@@ -2903,10 +2903,10 @@
         "title": "Read"
       },
       "orgs.migrations.repos": {
-        "title": "Repositories"
+        "title": "Repository locks"
       },
       "orgs.migrations.repos.delete": {
-        "title": "Delete"
+        "title": "Unlock"
       },
       "orgs.migrations.repositories": {
         "title": "Repositories"
@@ -2915,7 +2915,7 @@
         "title": "Read"
       },
       "orgs.migrations.write": {
-        "title": "Create and edit"
+        "title": "Start"
       },
       "orgs.organization_roles": {
         "title": "Organization roles"
@@ -2930,7 +2930,7 @@
         "title": "Manage"
       },
       "orgs.organization_roles.teams.delete": {
-        "title": "Delete"
+        "title": "Revoke"
       },
       "orgs.organization_roles.teams.read": {
         "title": "Read"
@@ -2942,7 +2942,7 @@
         "title": "Manage"
       },
       "orgs.organization_roles.users.delete": {
-        "title": "Delete"
+        "title": "Revoke"
       },
       "orgs.organization_roles.users.read": {
         "title": "Read"
@@ -2954,7 +2954,7 @@
         "title": "Manage"
       },
       "orgs.outside_collaborators.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.outside_collaborators.read": {
         "title": "Read"
@@ -2978,10 +2978,10 @@
         "title": "Read"
       },
       "orgs.packages.versions.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "orgs.packages.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "orgs.personal_access_token_requests": {
         "title": "Personal access token requests"
@@ -2996,7 +2996,7 @@
         "title": "Read"
       },
       "orgs.personal_access_token_requests.share": {
-        "title": "Share"
+        "title": "Review"
       },
       "orgs.personal_access_tokens": {
         "title": "Personal access tokens"
@@ -3011,7 +3011,7 @@
         "title": "Read"
       },
       "orgs.personal_access_tokens.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.private_registries": {
         "title": "Private registries"
@@ -3038,7 +3038,7 @@
         "title": "Drafts"
       },
       "orgs.projects_v2.drafts.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.projects_v2.fields": {
         "title": "Fields"
@@ -3047,7 +3047,7 @@
         "title": "Read"
       },
       "orgs.projects_v2.fields.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "orgs.projects_v2.items": {
         "title": "Items"
@@ -3059,7 +3059,7 @@
         "title": "Read"
       },
       "orgs.projects_v2.items.write": {
-        "title": "Create and edit"
+        "title": "Add and edit"
       },
       "orgs.projects_v2.read": {
         "title": "Read"
@@ -3074,7 +3074,7 @@
         "title": "Read"
       },
       "orgs.projects_v2.views.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.properties": {
         "title": "Properties"
@@ -3098,10 +3098,10 @@
         "title": "Delete"
       },
       "orgs.properties.installations.values.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.properties.installations.write": {
-        "title": "Create and edit"
+        "title": "Register"
       },
       "orgs.properties.schema": {
         "title": "Schema"
@@ -3122,19 +3122,19 @@
         "title": "Read"
       },
       "orgs.properties.values.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.public_members": {
         "title": "Public members"
       },
       "orgs.public_members.delete": {
-        "title": "Delete"
+        "title": "Make private"
       },
       "orgs.public_members.read": {
         "title": "Read"
       },
       "orgs.public_members.write": {
-        "title": "Create and edit"
+        "title": "Make public"
       },
       "orgs.read": {
         "title": "Read"
@@ -3146,7 +3146,7 @@
         "title": "Read"
       },
       "orgs.repos.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "orgs.rulesets": {
         "title": "Rulesets"
@@ -3200,7 +3200,7 @@
         "title": "Read"
       },
       "orgs.secret_scanning.pattern_configurations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orgs.security_advisories": {
         "title": "Security advisories"
@@ -3221,7 +3221,7 @@
         "title": "Manage"
       },
       "orgs.security_managers.teams.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.settings": {
         "title": "Settings"
@@ -3236,16 +3236,16 @@
         "title": "Repositories"
       },
       "orgs.settings.immutable_releases.repositories.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "orgs.settings.immutable_releases.repositories.read": {
         "title": "Read"
       },
       "orgs.settings.immutable_releases.repositories.write": {
-        "title": "Create and edit"
+        "title": "Enable and replace"
       },
       "orgs.settings.immutable_releases.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "orgs.settings.network_configurations": {
         "title": "Network configurations"
@@ -3293,7 +3293,7 @@
         "title": "Manage"
       },
       "orgs.teams.memberships.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.teams.memberships.read": {
         "title": "Read"
@@ -3308,7 +3308,7 @@
         "title": "Manage"
       },
       "orgs.teams.repos.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "orgs.teams.repos.read": {
         "title": "Read"
@@ -3362,7 +3362,7 @@
         "title": "Read"
       },
       "repos.actions.cache.retention_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.actions.cache.storage_limit": {
         "title": "Storage limit"
@@ -3371,7 +3371,7 @@
         "title": "Read"
       },
       "repos.actions.cache.storage_limit.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.actions.cache.usage": {
         "title": "Usage"
@@ -3398,7 +3398,7 @@
         "title": "Jobs"
       },
       "repos.actions.jobs.execute": {
-        "title": "Run"
+        "title": "Rerun"
       },
       "repos.actions.jobs.logs": {
         "title": "Logs"
@@ -3431,7 +3431,7 @@
         "title": "Read"
       },
       "repos.actions.oidc.customization.sub.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.actions.organization_secrets": {
         "title": "Organization secrets"
@@ -3497,7 +3497,7 @@
         "title": "Read"
       },
       "repos.actions.permissions.share": {
-        "title": "Share"
+        "title": "Set"
       },
       "repos.actions.permissions.workflow": {
         "title": "Workflow"
@@ -3548,13 +3548,13 @@
         "title": "Labels"
       },
       "repos.actions.runners.labels.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.actions.runners.labels.read": {
         "title": "Read"
       },
       "repos.actions.runners.labels.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "repos.actions.runners.read": {
         "title": "Read"
@@ -3563,13 +3563,13 @@
         "title": "Registration token"
       },
       "repos.actions.runners.registration_token.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.actions.runners.token": {
         "title": "Token"
       },
       "repos.actions.runners.token.delete": {
-        "title": "Delete"
+        "title": "Create removal token"
       },
       "repos.actions.runs": {
         "title": "Runs"
@@ -3617,22 +3617,22 @@
         "title": "Deployment protection rule"
       },
       "repos.actions.runs.deployment_protection_rule.execute": {
-        "title": "Run"
+        "title": "Review"
       },
       "repos.actions.runs.execute": {
-        "title": "Run"
+        "title": "Approve, rerun and cancel"
       },
       "repos.actions.runs.failed_jobs": {
         "title": "Failed jobs"
       },
       "repos.actions.runs.failed_jobs.execute": {
-        "title": "Run"
+        "title": "Rerun"
       },
       "repos.actions.runs.force": {
         "title": "Force"
       },
       "repos.actions.runs.force.execute": {
-        "title": "Run"
+        "title": "Force cancel"
       },
       "repos.actions.runs.jobs": {
         "title": "Jobs"
@@ -3653,7 +3653,7 @@
         "title": "Pending deployments"
       },
       "repos.actions.runs.pending_deployments.execute": {
-        "title": "Run"
+        "title": "Review"
       },
       "repos.actions.runs.pending_deployments.read": {
         "title": "Read"
@@ -3722,7 +3722,7 @@
         "title": "Read"
       },
       "repos.actions.workflows.write": {
-        "title": "Create and edit"
+        "title": "Enable and disable"
       },
       "repos.activity": {
         "title": "Activity"
@@ -3788,7 +3788,7 @@
         "title": "Read"
       },
       "repos.attestations.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.autolinks": {
         "title": "Autolinks"
@@ -3800,19 +3800,19 @@
         "title": "Read"
       },
       "repos.autolinks.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.automated_security_fixes": {
         "title": "Automated security fixes"
       },
       "repos.automated_security_fixes.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "repos.automated_security_fixes.read": {
         "title": "Read"
       },
       "repos.automated_security_fixes.write": {
-        "title": "Create and edit"
+        "title": "Enable"
       },
       "repos.branches": {
         "title": "Branches"
@@ -3833,7 +3833,7 @@
         "title": "Read"
       },
       "repos.branches.protection.enforce_admins.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.branches.protection.read": {
         "title": "Read"
@@ -3848,7 +3848,7 @@
         "title": "Read"
       },
       "repos.branches.protection.required_pull_request_reviews.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.branches.protection.required_signatures": {
         "title": "Required signatures"
@@ -3860,7 +3860,7 @@
         "title": "Read"
       },
       "repos.branches.protection.required_signatures.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.branches.protection.required_status_checks": {
         "title": "Required status checks"
@@ -3869,22 +3869,22 @@
         "title": "Contexts"
       },
       "repos.branches.protection.required_status_checks.contexts.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.branches.protection.required_status_checks.contexts.read": {
         "title": "Read"
       },
       "repos.branches.protection.required_status_checks.contexts.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "repos.branches.protection.required_status_checks.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.branches.protection.required_status_checks.read": {
         "title": "Read"
       },
       "repos.branches.protection.required_status_checks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.branches.protection.restrictions": {
         "title": "Restrictions"
@@ -3896,7 +3896,7 @@
         "title": "Manage"
       },
       "repos.branches.protection.restrictions.apps.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.branches.protection.restrictions.apps.read": {
         "title": "Read"
@@ -3914,7 +3914,7 @@
         "title": "Manage"
       },
       "repos.branches.protection.restrictions.teams.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.branches.protection.restrictions.teams.read": {
         "title": "Read"
@@ -3926,19 +3926,19 @@
         "title": "Manage"
       },
       "repos.branches.protection.restrictions.users.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.branches.protection.restrictions.users.read": {
         "title": "Read"
       },
       "repos.branches.protection.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.branches.read": {
         "title": "Read"
       },
       "repos.branches.write": {
-        "title": "Create and edit"
+        "title": "Rename"
       },
       "repos.check_runs": {
         "title": "Check runs"
@@ -3956,7 +3956,7 @@
         "title": "Rerequest"
       },
       "repos.check_runs.rerequest.execute": {
-        "title": "Run"
+        "title": "Request again"
       },
       "repos.check_runs.write": {
         "title": "Create and edit"
@@ -3974,7 +3974,7 @@
         "title": "Preferences"
       },
       "repos.check_suites.preferences.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.check_suites.read": {
         "title": "Read"
@@ -3983,10 +3983,10 @@
         "title": "Rerequest"
       },
       "repos.check_suites.rerequest.write": {
-        "title": "Create and edit"
+        "title": "Request again"
       },
       "repos.check_suites.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.code_quality": {
         "title": "Code quality"
@@ -4004,7 +4004,7 @@
         "title": "Read"
       },
       "repos.code_quality.setup.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.code_scanning": {
         "title": "Code scanning"
@@ -4016,7 +4016,7 @@
         "title": "Read"
       },
       "repos.code_scanning.ai_scan.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.code_scanning.alerts": {
         "title": "Alerts"
@@ -4028,13 +4028,13 @@
         "title": "Commits"
       },
       "repos.code_scanning.alerts.autofix.commits.write": {
-        "title": "Create and edit"
+        "title": "Commit"
       },
       "repos.code_scanning.alerts.autofix.read": {
         "title": "Read"
       },
       "repos.code_scanning.alerts.autofix.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.code_scanning.alerts.instances": {
         "title": "Instances"
@@ -4046,7 +4046,7 @@
         "title": "Read"
       },
       "repos.code_scanning.alerts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.code_scanning.analyses": {
         "title": "Analyses"
@@ -4082,7 +4082,7 @@
         "title": "Read"
       },
       "repos.code_scanning.codeql.variant_analyses.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.code_scanning.default_setup": {
         "title": "Default setup"
@@ -4091,7 +4091,7 @@
         "title": "Read"
       },
       "repos.code_scanning.default_setup.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.code_scanning.sarifs": {
         "title": "Sarifs"
@@ -4100,7 +4100,7 @@
         "title": "Read"
       },
       "repos.code_scanning.sarifs.write": {
-        "title": "Create and edit"
+        "title": "Upload"
       },
       "repos.code_security_configuration": {
         "title": "Code security configuration"
@@ -4166,13 +4166,13 @@
         "title": "Read"
       },
       "repos.codespaces.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.collaborators": {
         "title": "Collaborators"
       },
       "repos.collaborators.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.collaborators.permission": {
         "title": "Permission"
@@ -4184,7 +4184,7 @@
         "title": "Read"
       },
       "repos.collaborators.share": {
-        "title": "Share"
+        "title": "Add"
       },
       "repos.comments": {
         "title": "Comments"
@@ -4208,7 +4208,7 @@
         "title": "Read"
       },
       "repos.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.commits": {
         "title": "Commits"
@@ -4319,7 +4319,7 @@
         "title": "Read"
       },
       "repos.dependabot.alerts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.dependabot.secrets": {
         "title": "Secrets"
@@ -4370,7 +4370,7 @@
         "title": "Snapshots"
       },
       "repos.dependency_graph.snapshots.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.deployments": {
         "title": "Deployments"
@@ -4388,10 +4388,10 @@
         "title": "Read"
       },
       "repos.deployments.statuses.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.deployments.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.dispatches": {
         "title": "Dispatches"
@@ -4427,13 +4427,13 @@
         "title": "Read"
       },
       "repos.environments.deployment_protection_rules.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "repos.environments.deployment_protection_rules.read": {
         "title": "Read"
       },
       "repos.environments.deployment_protection_rules.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.environments.read": {
         "title": "Read"
@@ -4484,13 +4484,13 @@
         "title": "Read"
       },
       "repos.forks.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.generate": {
         "title": "Generate"
       },
       "repos.generate.generate": {
-        "title": "Generate"
+        "title": "Create from template"
       },
       "repos.git": {
         "title": "Git"
@@ -4502,7 +4502,7 @@
         "title": "Read"
       },
       "repos.git.blobs.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.git.commits": {
         "title": "Commits"
@@ -4511,7 +4511,7 @@
         "title": "Read"
       },
       "repos.git.commits.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.git.matching_refs": {
         "title": "Matching refs"
@@ -4541,7 +4541,7 @@
         "title": "Read"
       },
       "repos.git.tags.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.git.trees": {
         "title": "Trees"
@@ -4550,7 +4550,7 @@
         "title": "Read"
       },
       "repos.git.trees.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.hash_algorithm": {
         "title": "Hash algorithm"
@@ -4583,7 +4583,7 @@
         "title": "Attempts"
       },
       "repos.hooks.deliveries.attempts.write": {
-        "title": "Create and edit"
+        "title": "Redeliver"
       },
       "repos.hooks.deliveries.read": {
         "title": "Read"
@@ -4592,7 +4592,7 @@
         "title": "Pings"
       },
       "repos.hooks.pings.send": {
-        "title": "Send"
+        "title": "Ping"
       },
       "repos.hooks.read": {
         "title": "Read"
@@ -4607,13 +4607,13 @@
         "title": "Immutable releases"
       },
       "repos.immutable_releases.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "repos.immutable_releases.read": {
         "title": "Read"
       },
       "repos.immutable_releases.write": {
-        "title": "Create and edit"
+        "title": "Enable"
       },
       "repos.import": {
         "title": "Import"
@@ -4625,10 +4625,10 @@
         "title": "Read"
       },
       "repos.import.authors.write": {
-        "title": "Create and edit"
+        "title": "Map"
       },
       "repos.import.delete": {
-        "title": "Delete"
+        "title": "Cancel"
       },
       "repos.import.large_files": {
         "title": "Large files"
@@ -4640,13 +4640,13 @@
         "title": "Lfs"
       },
       "repos.import.lfs.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.import.read": {
         "title": "Read"
       },
       "repos.import.write": {
-        "title": "Create and edit"
+        "title": "Start and edit"
       },
       "repos.installation": {
         "title": "Installation"
@@ -4658,7 +4658,7 @@
         "title": "Interaction limits"
       },
       "repos.interaction_limits.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.interaction_limits.pulls": {
         "title": "Pulls"
@@ -4667,13 +4667,13 @@
         "title": "Bypass list"
       },
       "repos.interaction_limits.pulls.bypass_list.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.interaction_limits.pulls.bypass_list.read": {
         "title": "Read"
       },
       "repos.interaction_limits.pulls.bypass_list.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.interaction_limits.pulls.creation_cap": {
         "title": "Creation cap"
@@ -4682,13 +4682,13 @@
         "title": "Read"
       },
       "repos.interaction_limits.pulls.creation_cap.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.interaction_limits.read": {
         "title": "Read"
       },
       "repos.interaction_limits.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "repos.invitations": {
         "title": "Invitations"
@@ -4700,7 +4700,7 @@
         "title": "Read"
       },
       "repos.invitations.share": {
-        "title": "Share"
+        "title": "Edit"
       },
       "repos.issue_types": {
         "title": "Issue types"
@@ -4715,13 +4715,13 @@
         "title": "Assignees"
       },
       "repos.issues.assignees.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.issues.assignees.read": {
         "title": "Read"
       },
       "repos.issues.assignees.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "repos.issues.comments": {
         "title": "Comments"
@@ -4730,7 +4730,7 @@
         "title": "Comment"
       },
       "repos.issues.comments.delete": {
-        "title": "Delete"
+        "title": "Delete and unpin"
       },
       "repos.issues.comments.reactions": {
         "title": "Reactions"
@@ -4748,10 +4748,10 @@
         "title": "Read"
       },
       "repos.issues.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit and pin"
       },
       "repos.issues.delete": {
-        "title": "Delete"
+        "title": "Unlock"
       },
       "repos.issues.dependencies": {
         "title": "Dependencies"
@@ -4760,13 +4760,13 @@
         "title": "Blocked by"
       },
       "repos.issues.dependencies.blocked_by.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.issues.dependencies.blocked_by.read": {
         "title": "Read"
       },
       "repos.issues.dependencies.blocked_by.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "repos.issues.dependencies.blocking": {
         "title": "Blocking"
@@ -4790,19 +4790,19 @@
         "title": "Read"
       },
       "repos.issues.issue_field_values.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "repos.issues.labels": {
         "title": "Labels"
       },
       "repos.issues.labels.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.issues.labels.read": {
         "title": "Read"
       },
       "repos.issues.labels.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "repos.issues.open": {
         "title": "Open and edit"
@@ -4832,19 +4832,19 @@
         "title": "Relates to"
       },
       "repos.issues.relates_to.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.issues.relates_to.read": {
         "title": "Read"
       },
       "repos.issues.relates_to.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "repos.issues.sub_issue": {
         "title": "Sub issue"
       },
       "repos.issues.sub_issue.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.issues.sub_issues": {
         "title": "Sub issues"
@@ -4853,13 +4853,13 @@
         "title": "Priority"
       },
       "repos.issues.sub_issues.priority.write": {
-        "title": "Create and edit"
+        "title": "Reprioritize"
       },
       "repos.issues.sub_issues.read": {
         "title": "Read"
       },
       "repos.issues.sub_issues.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "repos.issues.suggestions": {
         "title": "Suggestions"
@@ -4868,13 +4868,13 @@
         "title": "Dismiss"
       },
       "repos.issues.suggestions.dismiss.write": {
-        "title": "Create and edit"
+        "title": "Dismiss"
       },
       "repos.issues.suggestions.read": {
         "title": "Read"
       },
       "repos.issues.suggestions.write": {
-        "title": "Create and edit"
+        "title": "Approve"
       },
       "repos.issues.timeline": {
         "title": "Timeline"
@@ -4883,7 +4883,7 @@
         "title": "Read"
       },
       "repos.issues.write": {
-        "title": "Create and edit"
+        "title": "Lock"
       },
       "repos.keys": {
         "title": "Keys"
@@ -4892,7 +4892,7 @@
         "title": "Delete"
       },
       "repos.keys.execute": {
-        "title": "Run"
+        "title": "Add"
       },
       "repos.keys.read": {
         "title": "Read"
@@ -4925,7 +4925,7 @@
         "title": "Merges"
       },
       "repos.merges.write": {
-        "title": "Create and edit"
+        "title": "Merge"
       },
       "repos.milestones": {
         "title": "Milestones"
@@ -4952,7 +4952,7 @@
         "title": "Read"
       },
       "repos.notifications.write": {
-        "title": "Create and edit"
+        "title": "Mark as read"
       },
       "repos.pages": {
         "title": "Pages"
@@ -4961,7 +4961,7 @@
         "title": "Builds"
       },
       "repos.pages.builds.execute": {
-        "title": "Run"
+        "title": "Request"
       },
       "repos.pages.builds.latest": {
         "title": "Latest"
@@ -4979,13 +4979,13 @@
         "title": "Deployments"
       },
       "repos.pages.deployments.execute": {
-        "title": "Run"
+        "title": "Cancel"
       },
       "repos.pages.deployments.read": {
         "title": "Read"
       },
       "repos.pages.deployments.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.pages.health": {
         "title": "Health"
@@ -5000,19 +5000,19 @@
         "title": "Create and edit"
       },
       "repos.pay": {
-        "title": "Make payments"
+        "title": "Transfer"
       },
       "repos.private_vulnerability_reporting": {
         "title": "Private vulnerability reporting"
       },
       "repos.private_vulnerability_reporting.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "repos.private_vulnerability_reporting.read": {
         "title": "Read"
       },
       "repos.private_vulnerability_reporting.write": {
-        "title": "Create and edit"
+        "title": "Enable"
       },
       "repos.properties": {
         "title": "Properties"
@@ -5024,7 +5024,7 @@
         "title": "Read"
       },
       "repos.properties.values.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.pulls": {
         "title": "Pulls"
@@ -5033,13 +5033,13 @@
         "title": "Branch"
       },
       "repos.pulls.branch.write": {
-        "title": "Create and edit"
+        "title": "Update"
       },
       "repos.pulls.codespaces": {
         "title": "Codespaces"
       },
       "repos.pulls.codespaces.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.pulls.comments": {
         "title": "Comments"
@@ -5072,7 +5072,7 @@
         "title": "Send"
       },
       "repos.pulls.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.pulls.commits": {
         "title": "Commits"
@@ -5096,7 +5096,7 @@
         "title": "Read"
       },
       "repos.pulls.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "repos.pulls.read": {
         "title": "Read"
@@ -5105,7 +5105,7 @@
         "title": "Requested reviewers"
       },
       "repos.pulls.requested_reviewers.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "repos.pulls.requested_reviewers.read": {
         "title": "Read"
@@ -5114,10 +5114,10 @@
         "title": "Rerequest"
       },
       "repos.pulls.requested_reviewers.rerequest.write": {
-        "title": "Create and edit"
+        "title": "Request again"
       },
       "repos.pulls.requested_reviewers.write": {
-        "title": "Create and edit"
+        "title": "Request"
       },
       "repos.pulls.reviews": {
         "title": "Reviews"
@@ -5135,13 +5135,13 @@
         "title": "Dismissals"
       },
       "repos.pulls.reviews.dismissals.write": {
-        "title": "Create and edit"
+        "title": "Dismiss"
       },
       "repos.pulls.reviews.events": {
         "title": "Events"
       },
       "repos.pulls.reviews.events.send": {
-        "title": "Send"
+        "title": "Submit"
       },
       "repos.pulls.reviews.read": {
         "title": "Read"
@@ -5150,10 +5150,10 @@
         "title": "Send"
       },
       "repos.pulls.reviews.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.pulls.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.read": {
         "title": "Read"
@@ -5186,7 +5186,7 @@
         "title": "Generate notes"
       },
       "repos.releases.generate_notes.publish": {
-        "title": "Publish"
+        "title": "Generate"
       },
       "repos.releases.latest": {
         "title": "Latest"
@@ -5267,7 +5267,7 @@
         "title": "Read"
       },
       "repos.secret_scanning.alerts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.secret_scanning.custom_patterns": {
         "title": "Custom patterns"
@@ -5285,7 +5285,7 @@
         "title": "Push protection bypasses"
       },
       "repos.secret_scanning.push_protection_bypasses.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.secret_scanning.scan_history": {
         "title": "Scan history"
@@ -5300,13 +5300,13 @@
         "title": "Cve"
       },
       "repos.security_advisories.cve.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.security_advisories.forks": {
         "title": "Forks"
       },
       "repos.security_advisories.forks.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.security_advisories.read": {
         "title": "Read"
@@ -5315,7 +5315,7 @@
         "title": "Reports"
       },
       "repos.security_advisories.reports.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.security_advisories.write": {
         "title": "Create and edit"
@@ -5330,10 +5330,10 @@
         "title": "Unstack"
       },
       "repos.stacks.unstack.write": {
-        "title": "Create and edit"
+        "title": "Unstack"
       },
       "repos.stacks.write": {
-        "title": "Create and edit"
+        "title": "Create and add"
       },
       "repos.stargazers": {
         "title": "Stargazers"
@@ -5390,7 +5390,7 @@
         "title": "Statuses"
       },
       "repos.statuses.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "repos.subscribers": {
         "title": "Subscribers"
@@ -5435,7 +5435,7 @@
         "title": "Read"
       },
       "repos.topics.write": {
-        "title": "Create and edit"
+        "title": "Replace"
       },
       "repos.traffic": {
         "title": "Traffic"
@@ -5471,22 +5471,22 @@
         "title": "Upstream"
       },
       "repos.upstream.write": {
-        "title": "Create and edit"
+        "title": "Merge"
       },
       "repos.vulnerability_alerts": {
         "title": "Vulnerability alerts"
       },
       "repos.vulnerability_alerts.delete": {
-        "title": "Delete"
+        "title": "Disable"
       },
       "repos.vulnerability_alerts.read": {
         "title": "Read"
       },
       "repos.vulnerability_alerts.write": {
-        "title": "Create and edit"
+        "title": "Enable"
       },
       "repos.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "repos.zipball": {
         "title": "Zipball"
@@ -5495,7 +5495,7 @@
         "title": "Read"
       },
       "repositories": {
-        "title": "Repositories"
+        "title": "Public repositories"
       },
       "repositories.read": {
         "title": "Read"
@@ -5567,7 +5567,7 @@
         "title": "Manage"
       },
       "teams.members.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "teams.members.read": {
         "title": "Read"
@@ -5579,7 +5579,7 @@
         "title": "Manage"
       },
       "teams.memberships.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "teams.memberships.read": {
         "title": "Read"
@@ -5594,7 +5594,7 @@
         "title": "Manage"
       },
       "teams.repos.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "teams.repos.read": {
         "title": "Read"
@@ -5621,13 +5621,13 @@
         "title": "Blocks"
       },
       "user.blocks.delete": {
-        "title": "Delete"
+        "title": "Unblock"
       },
       "user.blocks.read": {
         "title": "Read"
       },
       "user.blocks.write": {
-        "title": "Create and edit"
+        "title": "Block"
       },
       "user.codespaces": {
         "title": "Codespaces"
@@ -5675,16 +5675,16 @@
         "title": "Repositories"
       },
       "user.codespaces.secrets.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "user.codespaces.secrets.repositories.read": {
         "title": "Read"
       },
       "user.codespaces.secrets.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add and replace"
       },
       "user.codespaces.write": {
-        "title": "Create and edit"
+        "title": "Create, edit, start and stop"
       },
       "user.docker": {
         "title": "Docker"
@@ -5702,7 +5702,7 @@
         "title": "Visibility"
       },
       "user.email.visibility.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "user.emails": {
         "title": "Emails"
@@ -5714,7 +5714,7 @@
         "title": "Read"
       },
       "user.emails.send": {
-        "title": "Send"
+        "title": "Add"
       },
       "user.followers": {
         "title": "Followers"
@@ -5726,13 +5726,13 @@
         "title": "Following"
       },
       "user.following.delete": {
-        "title": "Delete"
+        "title": "Unfollow"
       },
       "user.following.read": {
         "title": "Read"
       },
       "user.following.write": {
-        "title": "Create and edit"
+        "title": "Follow"
       },
       "user.gpg_keys": {
         "title": "GPG keys"
@@ -5744,7 +5744,7 @@
         "title": "Read"
       },
       "user.gpg_keys.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "user.installations": {
         "title": "Installations"
@@ -5756,25 +5756,25 @@
         "title": "Repositories"
       },
       "user.installations.repositories.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "user.installations.repositories.read": {
         "title": "Read"
       },
       "user.installations.repositories.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "user.interaction_limits": {
         "title": "Interaction limits"
       },
       "user.interaction_limits.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "user.interaction_limits.read": {
         "title": "Read"
       },
       "user.interaction_limits.write": {
-        "title": "Create and edit"
+        "title": "Set"
       },
       "user.issues": {
         "title": "Issues"
@@ -5828,10 +5828,10 @@
         "title": "Read"
       },
       "user.migrations.repos": {
-        "title": "Repositories"
+        "title": "Repository locks"
       },
       "user.migrations.repos.delete": {
-        "title": "Delete"
+        "title": "Unlock"
       },
       "user.migrations.repositories": {
         "title": "Repositories"
@@ -5840,7 +5840,7 @@
         "title": "Read"
       },
       "user.migrations.write": {
-        "title": "Create and edit"
+        "title": "Start"
       },
       "user.orgs": {
         "title": "Organizations"
@@ -5867,10 +5867,10 @@
         "title": "Read"
       },
       "user.packages.versions.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "user.packages.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "user.projects_v2": {
         "title": "Projects v2"
@@ -5879,7 +5879,7 @@
         "title": "Drafts"
       },
       "user.projects_v2.drafts.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "user.public_emails": {
         "title": "Public emails"
@@ -5897,19 +5897,19 @@
         "title": "Read"
       },
       "user.repos.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "user.repository_invitations": {
         "title": "Repository invitations"
       },
       "user.repository_invitations.delete": {
-        "title": "Delete"
+        "title": "Decline"
       },
       "user.repository_invitations.read": {
         "title": "Read"
       },
       "user.repository_invitations.write": {
-        "title": "Create and edit"
+        "title": "Accept"
       },
       "user.social_accounts": {
         "title": "Social accounts"
@@ -5921,7 +5921,7 @@
         "title": "Read"
       },
       "user.social_accounts.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "user.ssh_signing_keys": {
         "title": "SSH signing keys"
@@ -5933,19 +5933,19 @@
         "title": "Read"
       },
       "user.ssh_signing_keys.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "user.starred": {
         "title": "Starred"
       },
       "user.starred.delete": {
-        "title": "Delete"
+        "title": "Unstar"
       },
       "user.starred.read": {
         "title": "Read"
       },
       "user.starred.write": {
-        "title": "Create and edit"
+        "title": "Star"
       },
       "user.subscriptions": {
         "title": "Subscriptions"
@@ -5996,13 +5996,13 @@
         "title": "Collaborators"
       },
       "users.copilot_spaces.collaborators.delete": {
-        "title": "Delete"
+        "title": "Remove"
       },
       "users.copilot_spaces.collaborators.read": {
         "title": "Read"
       },
       "users.copilot_spaces.collaborators.share": {
-        "title": "Share"
+        "title": "Add and edit"
       },
       "users.copilot_spaces.delete": {
         "title": "Delete"
@@ -6119,10 +6119,10 @@
         "title": "Read"
       },
       "users.packages.versions.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "users.packages.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "users.projects_v2": {
         "title": "Projects v2"
@@ -6134,7 +6134,7 @@
         "title": "Read"
       },
       "users.projects_v2.fields.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "users.projects_v2.items": {
         "title": "Items"
@@ -6146,7 +6146,7 @@
         "title": "Read"
       },
       "users.projects_v2.items.write": {
-        "title": "Create and edit"
+        "title": "Add and edit"
       },
       "users.projects_v2.read": {
         "title": "Read"
@@ -6161,7 +6161,7 @@
         "title": "Read"
       },
       "users.projects_v2.views.write": {
-        "title": "Create and edit"
+        "title": "Create"
       },
       "users.read": {
         "title": "Read"
