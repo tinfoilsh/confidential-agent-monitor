@@ -6303,7 +6303,9 @@
       "strangers": true
     },
     "env": {
-      "GH_TOKEN": "GITHUB_TOKEN"
+      "GH_TOKEN": "GITHUB_TOKEN",
+      "GITHUB_PERSONAL_ACCESS_TOKEN": "GITHUB_TOKEN",
+      "HOMEBREW_GITHUB_API_TOKEN": "GITHUB_TOKEN"
     },
     "fields": [
       {

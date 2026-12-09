@@ -69,6 +69,10 @@
       "sends": "anyone",
       "strangers": true
     },
+    "env": {
+      "TWINE_PASSWORD": "token",
+      "UV_PUBLISH_TOKEN": "token"
+    },
     "fields": [
       {
         "default": "https://pypi.org",

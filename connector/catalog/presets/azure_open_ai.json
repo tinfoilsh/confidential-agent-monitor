@@ -432,6 +432,9 @@
         ]
       }
     },
+    "env": {
+      "AZURE_OPENAI_API_KEY": "api_key"
+    },
     "fields": [
       {
         "hint": "Foundry resources can also use https://\u003cresource\u003e.services.ai.azure.com or https://\u003cresource\u003e.cognitiveservices.azure.com.",

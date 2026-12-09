@@ -278,6 +278,9 @@
       "sends": "anyone",
       "strangers": true
     },
+    "env": {
+      "GEMINI_API_KEY": "api_key"
+    },
     "fields": [
       {
         "credential": true,

@@ -7914,6 +7914,9 @@
         ]
       }
     },
+    "env": {
+      "GITLAB_TOKEN": "token"
+    },
     "fields": [
       {
         "default": "https://gitlab.com",

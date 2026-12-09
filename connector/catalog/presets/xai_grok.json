@@ -226,6 +226,9 @@
         ]
       }
     },
+    "env": {
+      "XAI_API_KEY": "api_key"
+    },
     "fields": [
       {
         "credential": true,
