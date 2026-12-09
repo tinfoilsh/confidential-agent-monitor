@@ -259,11 +259,9 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 		next.Used[name] = maps.Clone(counts)
 		rules := plan.next.Identities[name].Rules
 		maps.DeleteFunc(next.Used[name], func(key string, _ int) bool {
-			// A use is counted under its rule, or under one part of it.
 			rule, _, _ := strings.Cut(key, "/")
-			_, whole := rules[key]
-			_, part := rules[rule]
-			return !whole && !part
+			_, kept := rules[rule]
+			return !kept
 		})
 		if len(next.Used[name]) == 0 {
 			delete(next.Used, name)

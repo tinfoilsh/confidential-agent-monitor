@@ -133,18 +133,6 @@ func UnlistedEffects(spec config.ConnectionSpec, action string) [][]string {
 	return nil
 }
 
-// CheckParameters refuses rule parameters that no request of the connection carries, where its connector fixes what they are.
-func CheckParameters(spec config.ConnectionSpec, parameters map[string]any) error {
-	switch spec.Protocol {
-	case "tcp", "udp":
-		raw, _ := json.Marshal(parameters)
-		if err := facts.DecodeNumbers(raw, &tcp.TCPFacts{}); err != nil {
-			return fmt.Errorf("a rule here may pin a host and a numeric port: %w", err)
-		}
-	}
-	return nil
-}
-
 func Parse(spec config.ConnectionSpec) (*Setup, error) {
 	parse := parsers[spec.Protocol]
 	if parse == nil {

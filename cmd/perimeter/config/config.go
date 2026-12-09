@@ -66,31 +66,25 @@ type Rule struct {
 	// Allows what the rule covers, whatever the identity's access says.
 	Allow   bool      `json:"allow,omitempty"`
 	Expires time.Time `json:"expires,omitzero"`
-	// Why its proposer asked for it.
-	Reason string `json:"reason,omitempty"`
+	Reason  string    `json:"reason,omitempty"`
 	// What the rule covers besides any action it names itself, each counting uses of its own.
-	Grants []Cover `json:"grants,omitempty"`
+	Grants []Cover `json:"grants,omitzero"`
 }
 
 func (r Rule) Expired() bool { return !r.Expires.IsZero() && !time.Now().Before(r.Expires) }
 
-// A rule is each thing it covers, under the rest of what it says.
-func (r Rule) Parts() []Rule {
-	covers := slices.Clone(r.Grants)
-	for i := range covers {
-		// A grant that names no connection is for the rule's.
-		covers[i].Connection = cmp.Or(covers[i].Connection, r.Connection)
-	}
+// A rule's own action is its first grant, and a grant that names no connection is for the rule's.
+func (r Rule) Fold() Rule {
+	grants := []Cover{}
 	if r.Action != "" {
-		covers = append([]Cover{r.Cover}, covers...)
+		grants = append(grants, r.Cover)
 	}
-	r.Grants = nil
-	parts := make([]Rule, len(covers))
-	for i, cover := range covers {
-		parts[i] = r
-		parts[i].Cover = cover
+	r.Grants = append(grants, r.Grants...)
+	for i := range r.Grants {
+		r.Grants[i].Connection = cmp.Or(r.Grants[i].Connection, r.Connection)
 	}
-	return parts
+	r.Cover = Cover{}
+	return r
 }
 
 type Identity struct {
@@ -263,6 +257,9 @@ func (c *Config) validate(operations OperationLister) error {
 		if err := c.validateAccess(tomlPath("identities", name, "connections"), id.Connections); err != nil {
 			return err
 		}
+		for rule, r := range id.Rules {
+			id.Rules[rule] = r.Fold()
+		}
 		if id.Certificate {
 			continue
 		}
@@ -417,7 +414,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 		rules := next.Identities[name].Rules
 		for _, id := range slices.Sorted(maps.Keys(rules)) {
 			// A rule the edit adds was written for the setup it leaves.
-			if _, was := c.Identities[name].Rules[id]; was && slices.ContainsFunc(rules[id].Parts(), func(part Rule) bool { return setup(part.Connection, false) }) {
+			if _, was := c.Identities[name].Rules[id]; was && slices.ContainsFunc(rules[id].Grants, func(cover Cover) bool { return setup(cover.Connection, false) }) {
 				stale = append(stale, tomledit.Change{Path: []string{"identities", name, "rules", id}, Delete: true})
 			}
 		}
@@ -449,17 +446,15 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 			paths = append(paths, []string{"identities", name, "connections", from})
 			rules := c.Identities[name].Rules
 			for _, id := range slices.Sorted(maps.Keys(rules)) {
-				if to != "" && rules[id].Connection == from {
-					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "connection"}, Value: to})
-				}
-				grants, renamed := slices.Clone(rules[id].Grants), false
-				for i := range grants {
-					if grants[i].Connection == from {
-						grants[i].Connection, renamed = to, true
+				r, renamed := rules[id], false
+				r.Grants = slices.Clone(r.Grants)
+				for i := range r.Grants {
+					if r.Grants[i].Connection == from {
+						r.Grants[i].Connection, renamed = to, true
 					}
 				}
 				if to != "" && renamed {
-					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "grants"}, Value: grants})
+					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id}, Value: r})
 				}
 			}
 		}
@@ -581,8 +576,8 @@ func proposalTargets(change tomledit.Change) []string {
 	// Only the Perimeter builds a change that holds a Rule, so the changes a proposal carries never write one.
 	if r, ok := change.Value.(Rule); ok {
 		var targets []string
-		for _, part := range r.Parts() {
-			targets = append(targets, part.Connection)
+		for _, cover := range r.Fold().Grants {
+			targets = append(targets, cover.Connection)
 		}
 		return slices.Compact(slices.Sorted(slices.Values(targets)))
 	}

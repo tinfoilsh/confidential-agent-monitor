@@ -68,15 +68,16 @@ export type Cover = {
   parameters?: Record<string, Json>;
   uses?: number;
 };
-export type Rule = Partial<Cover> & {
+export type Rule = {
   enabled?: boolean;
   version?: number;
+  connection?: string;
   scope?: Record<string, Json>;
   requirements?: Requirement[];
   allow?: boolean;
   expires?: string;
   reason?: string;
-  grants?: (Omit<Cover, "connection"> & { connection?: string })[];
+  grants: Cover[];
 };
 export type Identity = {
   key?: string;
@@ -1224,20 +1225,6 @@ const titlesOf = (view: View, connection: string) =>
       ),
     ).map((node) => [node.key, node.title]),
   );
-// A rule is each thing it covers, under the rest of what it says; a grant that names no connection is for the rule's.
-export const ruleParts = (rule: Rule): (Rule & Cover)[] =>
-  [
-    ...(rule.action ? [{ ...rule, action: rule.action }] : []),
-    ...(rule.grants ?? []),
-  ].map((cover) => ({
-    ...rule,
-    operation: undefined,
-    parameters: undefined,
-    uses: undefined,
-    ...cover,
-    connection: cover.connection ?? rule.connection ?? "",
-    grants: undefined,
-  }));
 export function ruleTitle(view: View, r: Cover) {
   const titles = titlesOf(view, r.connection);
   return (
@@ -2139,7 +2126,7 @@ export const edits = {
       ),
       rules: Object.entries(identity.rules ?? {}).filter(
         ([, rule]) =>
-          ruleParts(rule).some((part) => part.connection === PERIMETER) ===
+          rule.grants.some((grant) => grant.connection === PERIMETER) ===
           perimeter,
       ),
     });

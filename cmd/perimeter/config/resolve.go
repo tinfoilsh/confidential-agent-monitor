@@ -6,7 +6,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/open-policy-agent/opa/v1/ast"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/tomledit"
@@ -251,7 +250,7 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 	return t.modes(lineage, effects)
 }
 
-func (c *Config) ruleOperation(r Rule) *facts.Operation {
+func (c *Config) ruleOperation(r Cover) *facts.Operation {
 	_, ok := c.Connection(r.Connection)
 	preset := c.Preset(r.Connection)
 	if !ok || preset == nil {
@@ -268,14 +267,17 @@ func (c *Config) ruleOperation(r Rule) *facts.Operation {
 }
 
 func (c *Config) Staleness(r Rule) string {
-	conn, exists := c.Connection(r.Connection)
-	switch {
-	case r.Version != FactsVersion:
+	if r.Version != FactsVersion {
 		return fmt.Sprintf("saved at facts version %d; this Perimeter is at %d", r.Version, FactsVersion)
-	case !exists:
-		return fmt.Sprintf("connection %s no longer exists", r.Connection)
-	case r.Operation != "" && c.ruleOperation(r) == nil:
-		return fmt.Sprintf("operation %s no longer resolves in preset %s", r.Operation, conn.Preset)
+	}
+	for _, cover := range r.Grants {
+		conn, exists := c.Connection(cover.Connection)
+		switch {
+		case !exists:
+			return fmt.Sprintf("connection %s no longer exists", cover.Connection)
+		case cover.Operation != "" && c.ruleOperation(cover) == nil:
+			return fmt.Sprintf("operation %s no longer resolves in preset %s", cover.Operation, conn.Preset)
+		}
 	}
 	return ""
 }
@@ -284,53 +286,35 @@ func (c *Config) Staleness(r Rule) string {
 func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	live := map[string]Rule{}
 	for id, r := range c.Identities[identity].Rules {
-		parts := r.Parts()
-		stale := slices.ContainsFunc(parts, func(part Rule) bool { return c.Staleness(part) != "" })
-		for i, part := range parts {
-			if part.Connection == connection && (r.Enabled == nil || *r.Enabled) && !stale && !r.Expired() {
-				live[partKey(id, i)] = part
+		for i, cover := range r.Grants {
+			if cover.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(r) == "" && !r.Expired() {
+				r.Cover = cover
+				live[fmt.Sprintf("%s/%d", id, i)] = r
 			}
 		}
 	}
 	return live
 }
 
-// Each part of a rule counts its uses, the first under the rule's own name.
-func partKey(rule string, part int) string {
-	if part == 0 {
-		return rule
-	}
-	return fmt.Sprintf("%s/%d", rule, part)
-}
-
 // A rule covers its action and every action beneath it, narrowed by the operation, scope and parameters it names.
 func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool {
-	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || equal(r.Scope, scope))
+	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || facts.Equal(r.Scope, scope))
 	for name, value := range r.Parameters {
 		given, pinned := parameters[name]
-		covers = covers && pinned && equal(value, given)
+		covers = covers && pinned && facts.Equal(value, given)
 	}
 	return covers
-}
-
-// Values compare as they do in Rego, where 1 equals 1.0 and a number keeps every digit.
-func equal(a, b any) bool {
-	x, errA := ast.InterfaceToValue(a)
-	y, errB := ast.InterfaceToValue(b)
-	return errA == nil && errB == nil && x.Compare(y) == 0
 }
 
 func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
 		for rule, r := range id.Rules {
-			for _, part := range r.Parts() {
-				if reason := c.Staleness(part); reason != "" {
-					if stale[name] == nil {
-						stale[name] = map[string]string{}
-					}
-					stale[name][rule] = reason
+			if reason := c.Staleness(r); reason != "" {
+				if stale[name] == nil {
+					stale[name] = map[string]string{}
 				}
+				stale[name][rule] = reason
 			}
 		}
 	}

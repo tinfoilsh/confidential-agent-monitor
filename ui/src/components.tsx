@@ -732,18 +732,16 @@ export function RuleText(props: {
   children?: JSX.Element;
 }) {
   const m = useMonitor();
-  // Each part of a rule counts its uses, the first under the rule's own name.
-  const saved = <T,>(by: Record<string, Record<string, T>> = {}, part = 0) =>
+  const stale = () =>
     props.agent !== undefined && props.id !== undefined
-      ? by[props.agent]?.[part ? `${props.id}/${part}` : props.id]
+      ? m.view()!.config.stale?.[props.agent]?.[props.id]
       : undefined;
-  const stale = () => saved(m.view()!.config.stale);
-  const parts = () => owner.ruleParts(props.rule);
   return (
     <span>
       <strong>
         {props.rule.reason ||
-          (parts()[0] && owner.ruleTitle(m.view()!, parts()[0]))}
+          (props.rule.grants[0] &&
+            owner.ruleTitle(m.view()!, props.rule.grants[0]))}
         <Show when={stale()}>
           {" "}
           <span class="badge">Stale</span>
@@ -755,40 +753,7 @@ export function RuleText(props: {
           </span>
         </Show>
       </strong>
-      <For each={parts()}>
-        {(part, i) => (
-          <small class="rule-scope">
-            <Show when={props.rule.grants}>
-              {part.connection} · {owner.ruleTitle(m.view()!, part)} ·{" "}
-            </Show>
-            {(() => {
-              const text = owner.scopeText(
-                m.view()!,
-                part.connection,
-                part.scope ?? part.parameters,
-              );
-              return typeof text === "string" ? (
-                <code title={text}>{text}</code>
-              ) : (
-                <For each={text} fallback="Any request">
-                  {(t) => <code title={t}>{t}</code>}
-                </For>
-              );
-            })()}
-            <Show when={part.uses}>
-              {(uses) => (
-                <>
-                  {" "}
-                  · {Math.max(
-                    0,
-                    uses() - (saved(m.view()!.used, i()) ?? 0),
-                  )} of {uses()} uses left
-                </>
-              )}
-            </Show>
-          </small>
-        )}
-      </For>
+      <RuleGrants rule={props.rule} agent={props.agent} id={props.id} />
       <Show when={props.rule.expires}>
         {(expires) => (
           <small class="muted">
@@ -803,6 +768,56 @@ export function RuleText(props: {
       </Show>
       {props.children}
     </span>
+  );
+}
+export function RuleGrants(props: {
+  rule: owner.Rule;
+  agent?: string;
+  id?: string;
+}) {
+  const m = useMonitor();
+  return (
+    <For each={props.rule.grants}>
+      {(grant, i) => {
+        const cover = {
+          ...grant,
+          connection: grant.connection ?? props.rule.connection ?? "",
+        };
+        const scope = () =>
+          owner.scopeText(
+            m.view()!,
+            cover.connection,
+            props.rule.scope ?? grant.parameters,
+          );
+        const used = () =>
+          m.view()!.used?.[props.agent ?? ""]?.[`${props.id}/${i()}`] ?? 0;
+        return (
+          <small class="rule-scope">
+            <Show when={props.rule.reason || props.rule.grants.length > 1}>
+              {cover.connection} · {owner.ruleTitle(m.view()!, cover)} ·{" "}
+            </Show>
+            {(() => {
+              const text = scope();
+              return typeof text === "string" ? (
+                <code title={text}>{text}</code>
+              ) : (
+                <For each={text} fallback="Any request">
+                  {(t) => <code title={t}>{t}</code>}
+                </For>
+              );
+            })()}
+            <Show when={grant.uses}>
+              {(uses) => (
+                <>
+                  {" "}
+                  · {Math.max(0, uses() - used())} of {uses()} uses left
+                </>
+              )}
+            </Show>
+          </small>
+        );
+      }}
+    </For>
   );
 }
 // Row actions stay outside the disclosure so they are available when it is closed.

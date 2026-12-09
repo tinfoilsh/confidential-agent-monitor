@@ -205,7 +205,7 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 	if !declared {
 		return nil, errors.New("an approval for a certificate that binds to no declared identity cannot be saved as a rule")
 	}
-	rule := config.Rule{Version: config.FactsVersion, Cover: config.Cover{Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID},
+	rule := config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
 		Scope: r.Scope, Requirements: slices.Clone(r.Decision.Gaps)}
 	if minutes != 0 {
 		rule.Scope, rule.Expires = nil, time.Now().Add(time.Duration(minutes)*time.Minute)
@@ -548,14 +548,10 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 		err = errors.New("proposal does not change policy")
 	}
 	for _, change := range changes {
-		r, ok := change.Value.(config.Rule)
-		for _, part := range r.Parts() {
-			// Judged with the proposal applied, so a rule may come with the connection it covers.
-			if ok && err == nil && cfg.Staleness(part) != "" {
-				err = errors.New(cfg.Staleness(part))
-			} else if ok && err == nil {
-				spec, _ := cfg.Spec(part.Connection)
-				err = connections.CheckParameters(spec, part.Parameters)
+		// Judged with the proposal applied, so a rule may come with the connection it covers.
+		if r, ok := change.Value.(config.Rule); ok && err == nil {
+			if reason := cfg.Staleness(r.Fold()); reason != "" {
+				err = errors.New(reason)
 			}
 		}
 	}

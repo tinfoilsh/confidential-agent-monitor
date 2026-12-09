@@ -221,12 +221,6 @@ standing := {disclosure: confidentiality, "trust": integrity}
 
 waived contains id if some id in auth.approved
 
-# Go passes only the rules that cover this request.
-waived contains requirement.id if {
-	some r in auth.rules
-	some requirement in r.requirements
-}
-
 # Opening a session asks nothing of the lattices; its operations ask for themselves.
 base_gaps := {id | not admission; some id, "ask" in standing; not id in waived}
 

@@ -902,9 +902,7 @@ export function AgentConnectionAccess(props: {
     Object.entries(
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
     ).filter(([, rule]) =>
-      owner
-        .ruleParts(rule)
-        .some((part) => part.connection === props.connection),
+      rule.grants.some((grant) => grant.connection === props.connection),
     ),
   );
   const setAccess = (access: Parameters<typeof owner.edits.setAccess>[2]) =>

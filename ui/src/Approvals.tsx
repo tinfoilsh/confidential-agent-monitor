@@ -608,7 +608,7 @@ export function SavedRules() {
       >
         {([name, id]) => {
           const rule = () => m.view()!.config.identities![name].rules![id];
-          const connection = () => owner.ruleParts(rule())[0]?.connection ?? "";
+          const connection = () => rule().grants[0]?.connection ?? "";
           return (
             <div class="resource-row">
               <a
@@ -625,7 +625,7 @@ export function SavedRules() {
                     {name} ·{" "}
                     {[
                       ...new Set(
-                        owner.ruleParts(rule()).map((part) => part.connection),
+                        rule().grants.map((grant) => grant.connection),
                       ),
                     ].join(", ")}
                   </small>

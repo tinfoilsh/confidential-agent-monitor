@@ -181,10 +181,14 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
 		return spent || !r.Covers(f.Operation, f.Scope, f.Parameters)
 	})
+	approved := slices.Clone(req.approved)
+	for _, r := range req.rules {
+		approved = append(approved, gapIDs(r.Requirements)...)
+	}
 	input := config.DecisionInput{
 		Facts: encoded,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, req.rules), Rules: slices.Collect(maps.Values(req.rules)),
-			Approved: req.approved, Scope: f.Scope},
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, req.rules),
+			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
 	}
