@@ -13,7 +13,7 @@
     "fields": [
       {"key": "client_id", "label": "OAuth client ID", "hint": "Leave empty to use Tinfoil's app", "paths": []},
       {"key": "client_secret", "label": "OAuth client secret", "hint": "Leave empty to use Tinfoil's app", "paths": [], "secret": true},
-      {"key": "token", "label": "Token", "credential": true, "secret": true, "oauth": {"resource": "https://mcp.slack.com/mcp", "client_id": "{client_id}", "client_secret": "{client_secret}", "default_client": {"client_id": "8328497460038.12837416218803"}, "token_type": "user"}}
+      {"key": "token", "label": "Token", "credential": true, "secret": true, "oauth": {"resource": "https://mcp.slack.com/mcp", "client_id": "{client_id}", "client_secret": "{client_secret}", "default_client": {"client_id": "8328497460038.12837416218803"}}}
     ]
   }
 }
