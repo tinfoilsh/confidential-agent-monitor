@@ -12,6 +12,7 @@ import {
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Toaster, toast } from "solid-sonner";
+import caretDown from "@phosphor-icons/core/regular/caret-down.svg?raw";
 import * as owner from "./owner.js";
 import {
   ConnectorIcon,
@@ -19,6 +20,7 @@ import {
   Empty,
   Icon,
   RemoveRule,
+  RowMenu,
   RuleText,
   createRecord,
   href,
@@ -29,21 +31,30 @@ import { ConnectionProposals } from "./PolicyProposals";
 type ToolChange = owner.Review["changes"][number];
 // Below the 64px top bar that holds the menu on narrow screens.
 const MOBILE_TOAST_TOP = 72;
+// The first is the default; the menu offers the rest.
+const ALLOW_FOR: [minutes: number, label: string][] = [
+  [15, "15 minutes"],
+  [60, "1 hour"],
+  [240, "4 hours"],
+  [1440, "1 day"],
+];
 
 // Allow once and Deny sit together; Allow always, which saves a rule, stands apart.
 export function ApprovalActions(props: {
   record: owner.RequestRecord;
   shown?: owner.RequestRecord;
   saveTitle?: string;
+  always?: boolean;
   onDismiss?: () => void;
   onFailed?: () => void;
 }) {
   const m = useMonitor();
   const can = () => owner.decisions(props.record, m.now());
-  const answer = async (decision: owner.Choice) => {
-    if (!(await m.decide(props.record, decision, props.shown)))
+  const answer = async (decision: owner.Choice, minutes?: number) => {
+    if (!(await m.decide(props.record, decision, props.shown, minutes)))
       props.onFailed?.();
   };
+  const [first, ...longer] = ALLOW_FOR;
   return (
     <Show when={Object.values(can()).some(Boolean)}>
       <div class="decision-buttons">
@@ -65,6 +76,34 @@ export function ApprovalActions(props: {
           {(dismiss) => <button onClick={() => dismiss()()}>Dismiss</button>}
         </Show>
         <Show when={can().save}>
+          <div class="split-button">
+            <button
+              class="allow"
+              title={`${owner.grantText(props.record.facts.operation?.id)}, until it expires`}
+              disabled={!props.shown}
+              onClick={() => void answer("save", first[0])}
+            >
+              Allow for {first[1]}
+            </button>
+            <RowMenu
+              label="Allow for longer"
+              class="split-menu"
+              icon={
+                <span class="icon" aria-hidden="true" innerHTML={caretDown} />
+              }
+              disabled={!props.shown}
+            >
+              <For each={longer}>
+                {([minutes, label]) => (
+                  <button onClick={() => void answer("save", minutes)}>
+                    Allow for {label}
+                  </button>
+                )}
+              </For>
+            </RowMenu>
+          </div>
+        </Show>
+        <Show when={can().save && props.always}>
           <button
             class="primary"
             title={props.saveTitle}
@@ -117,6 +156,7 @@ function RequestApproval(props: {
   record: owner.RequestRecord;
   icon: JSX.Element;
   reasons?: boolean;
+  always?: boolean;
   onClose?: () => void;
 }) {
   const m = useMonitor();
@@ -148,6 +188,7 @@ function RequestApproval(props: {
         record={props.record}
         shown={loaded()}
         saveTitle={loaded() && owner.saveText(loaded()!)}
+        always={props.always}
         onFailed={() => void refresh(full)}
       />
     </ApprovalNotice>
@@ -334,6 +375,7 @@ export function NeedsApproval(props: { proposal?: string }) {
                       <ConnectorIcon connection={record().facts.connection} />
                     }
                     reasons
+                    always
                   />
                 )}
               </Show>

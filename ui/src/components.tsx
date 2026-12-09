@@ -725,6 +725,11 @@ export function CopyField(props: {
     </div>
   );
 }
+const ruleExpiry = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  hour: "numeric",
+  minute: "2-digit",
+});
 export function RuleText(props: {
   rule: owner.Rule;
   agent?: string;
@@ -759,6 +764,15 @@ export function RuleText(props: {
           );
         })()}
       </small>
+      <Show when={props.rule.expires}>
+        {(expires) => (
+          <small class="muted">
+            {Date.parse(expires()) > m.now()
+              ? `Until ${ruleExpiry.format(Date.parse(expires()))}`
+              : "Expired"}
+          </small>
+        )}
+      </Show>
       <Show when={stale()}>
         {(reason) => <small class="muted">{reason()}</small>}
       </Show>
@@ -768,23 +782,31 @@ export function RuleText(props: {
 }
 // Row actions stay outside the disclosure so they are available when it is closed.
 const MENU_GAP = 4;
-export function RowMenu(props: { name: string; children: JSX.Element }) {
+export function RowMenu(props: {
+  name?: string;
+  children: JSX.Element;
+  label?: string;
+  icon?: JSX.Element;
+  class?: string;
+  disabled?: boolean;
+}) {
   const id = createUniqueId();
   let trigger!: HTMLButtonElement, menu!: HTMLDivElement;
   // A menu placed in the viewport would drift from its button on scroll.
   const close = () => menu.hidePopover();
   onCleanup(() => removeEventListener("scroll", close, true));
   return (
-    <div class="row-menu">
+    <div class={props.class ?? "row-menu"}>
       <button
         ref={trigger}
         type="button"
         class="icon-button ghost"
-        aria-label={`More actions for ${props.name}`}
-        title="More actions"
+        aria-label={props.label ?? `More actions for ${props.name}`}
+        title={props.label ?? "More actions"}
+        disabled={props.disabled}
         popovertarget={id}
       >
-        <Icon name="more" />
+        {props.icon ?? <Icon name="more" />}
       </button>
       <div
         ref={menu}

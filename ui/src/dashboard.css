@@ -601,6 +601,25 @@ summary + * {
 .decision-buttons > .primary {
   margin-left: auto;
 }
+.split-button {
+  display: inline-flex;
+}
+.split-button > button {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.split-menu > .icon-button {
+  width: 24px;
+  border-color: light-dark(transparent, rgb(104 199 172 / 35%));
+  border-inline-start-color: rgb(255 255 255 / 30%);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+  background: var(--tinfoil-accent-dark-darker);
+  color: #fff;
+}
+.split-menu > .icon-button:hover:not(:disabled) {
+  background: var(--tinfoil-accent-dark);
+}
 button.allow,
 .button.allow {
   border-color: light-dark(transparent, rgb(104 199 172 / 35%));
@@ -709,6 +728,10 @@ html [data-sonner-toaster] {
 }
 .approval-toast .approval-card {
   padding: 14px 16px;
+}
+/* Sonner fixes a toast's height as it mounts, so the row breaks the same way whatever the font. */
+.approval-toast .split-button {
+  flex-basis: 100%;
 }
 @keyframes notice-enter {
   from {
@@ -1217,7 +1240,7 @@ html [data-sonner-toaster] {
   box-shadow: var(--shadow-lg);
 }
 .popover-menu > button {
-  width: 100%;
+  display: flex;
   justify-content: flex-start;
   border: 0;
   background: none;

@@ -69,6 +69,7 @@ export type Rule = {
   operation?: string;
   scope?: Record<string, Json>;
   requirements?: Requirement[];
+  expires?: string;
 };
 export type Identity = {
   key?: string;
@@ -278,6 +279,7 @@ export type OwnerApi = {
     id: string,
     decision: Choice,
     gaps?: string[],
+    minutes?: number,
     signal?: AbortSignal,
   ): Promise<View>;
   enroll(
@@ -640,11 +642,11 @@ export function ownerApi(
         signal,
       );
     },
-    decide: (id, decision, gaps, signal) =>
+    decide: (id, decision, gaps, minutes, signal) =>
       snapshot(
         "POST",
         `/requests/${encodeURIComponent(id)}`,
-        { decision, gaps, revision },
+        { decision, gaps, minutes, revision },
         signal,
       ),
     enroll: (identities, signal) =>

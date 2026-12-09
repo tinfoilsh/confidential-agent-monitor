@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
@@ -52,9 +53,12 @@ type Rule struct {
 	Action       string         `json:"action"`
 	Operation    string         `json:"operation,omitempty"`
 	Definition   string         `json:"definition,omitempty"`
-	Scope        map[string]any `json:"scope"`
+	Scope        map[string]any `json:"scope,omitzero"`
 	Requirements []Requirement  `json:"requirements"`
+	Expires      time.Time      `json:"expires,omitzero"`
 }
+
+func (r Rule) Expired() bool { return !r.Expires.IsZero() && !time.Now().Before(r.Expires) }
 
 type Identity struct {
 	Key         string                     `json:"key,omitempty"`
