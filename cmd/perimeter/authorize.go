@@ -309,6 +309,7 @@ func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *re
 	if fresh {
 		s.announce(r)
 	}
+	r.take()
 	answered := len(r.Reviews)
 	expired := s.records.Wait(ctx, r.Expires)
 	if err := ctx.Err(); err != nil {

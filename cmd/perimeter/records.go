@@ -74,6 +74,8 @@ type record struct {
 	summary summaryFacts
 	// The digest of the record as stored while it awaits an answer.
 	stored [sha256.Size]byte
+	// Closed once the request waiting on the record has taken its answers.
+	taken chan struct{}
 }
 
 type savedAnswer struct {
@@ -176,6 +178,7 @@ func (s held) outdateRecord(r *record) {
 }
 
 func (s held) auditRecord(r *record) {
+	r.take()
 	if line, err := json.Marshal(r); err != nil {
 		log.Printf("audit record %s: %v", r.ID, err)
 	} else {
@@ -243,6 +246,9 @@ func (s held) findAnswerable(id string, input Answer, revision uint64) (*record,
 func (s held) appendReview(r *record, review Review) {
 	review.Time = time.Now()
 	r.Reviews = append(r.Reviews, review)
+	if r.State == format.RecordPending && r.taken == nil {
+		r.taken = make(chan struct{})
+	}
 	s.records.Notify()
 }
 
@@ -252,6 +258,30 @@ func (s held) appendSavedReview(r *record, review Review) {
 		r.State = format.RecordAllowed
 	}
 	s.appendReview(r, review)
+}
+
+func (r *record) take() {
+	if r.taken != nil {
+		close(r.taken)
+		r.taken = nil
+	}
+}
+
+// An answer's view waits for its request to take it, so the request no longer shows as pending.
+func (s *state) awaitTaken(ctx context.Context, id string) {
+	var taken chan struct{}
+	s.locked(func(h held) {
+		if r := h.findRecord(id); r != nil {
+			taken = r.taken
+		}
+	})
+	if taken == nil {
+		return
+	}
+	select {
+	case <-taken:
+	case <-ctx.Done():
+	}
 }
 
 func (s *state) answerRequest(ctx context.Context, id string, input Answer, revision uint64) error {

@@ -289,7 +289,11 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return live, nil
 	}))
 	mux.Handle("POST /requests/{id}", authorizedHandler(m, maxDocumentBytes, answerCalls, func(r *http.Request, input answerInput) (any, error) {
-		return m.viewAfter(r, s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision))
+		err := s.answerRequest(r.Context(), r.PathValue("id"), input.Answer, input.Revision)
+		if err == nil {
+			s.awaitTaken(r.Context(), r.PathValue("id"))
+		}
+		return m.viewAfter(r, err)
 	}))
 
 	mux.Handle("GET /catalogs/updates", authorizedHandler(m, 0, pathCall(config.CatalogsRead), func(r *http.Request, _ struct{}) (any, error) {
