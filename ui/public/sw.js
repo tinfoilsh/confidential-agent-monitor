@@ -16,7 +16,7 @@ self.addEventListener("notificationclick", (event) => {
   const url = new URL(event.notification.data, self.location.origin);
   if (url.origin !== self.location.origin) return;
   event.waitUntil(
-    self.clients.matchAll({ type: "window" }).then((windows) => {
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find(
         (w) => w.url.split("#")[0] === url.href.split("#")[0],
       );
