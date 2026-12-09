@@ -158,8 +158,16 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 	return preset.Catalog.Resolve("", action, effects)
 }
 
-func (c *Config) tiersFor(identity string, groups []string, connection string) tiers {
+// A rule that allows is its identity's most specific access.
+func (c *Config) tiersFor(identity string, groups []string, connection string, rules map[string]Rule) tiers {
 	t := tiers{unset: c.accessPath(identity, connection)}
+	var grants []block
+	for id, r := range rules {
+		if r.Allow {
+			grants = append(grants, block{tomlPath("identities", identity, "rules", id), Access{Actions: map[string]Mode{r.Action: ModeAllow}}})
+		}
+	}
+	t.blocks = append(t.blocks, grants)
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}
@@ -204,8 +212,8 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 }
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection)
-	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
+	t := c.tiersFor(identity, groups, connection, nil)
+	r := Resolved{Reaches: t.reaches || c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
@@ -227,14 +235,15 @@ func (t tiers) level() Level {
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
-	return c.tiersFor(identity, groups, connection).reaches
+	return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).reaches
 }
 
-func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string) map[string]Setting {
-	t := c.tiersFor(identity, groups, connection)
+// A session opens on any live rule that allows; each request in it needs the rules that cover it.
+func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
 	if kind == KindAdmission {
-		return t.modes(nil, []string{"session"})
+		return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).modes(nil, []string{"session"})
 	}
+	t := c.tiersFor(identity, groups, connection, rules)
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
@@ -265,7 +274,7 @@ func (c *Config) staleness(r Rule) string {
 		return fmt.Sprintf("saved at facts version %d; this Perimeter is at %d", r.Version, FactsVersion)
 	case !exists:
 		return fmt.Sprintf("connection %s no longer exists", r.Connection)
-	case c.ruleOperation(r) == nil:
+	case r.Operation != "" && c.ruleOperation(r) == nil:
 		return fmt.Sprintf("operation %s no longer resolves in preset %s", r.Operation, conn.Preset)
 	}
 	return ""
@@ -282,9 +291,13 @@ func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	return live
 }
 
-// A rule without a scope covers any request of its operation.
-func (r Rule) Covers(op *facts.Operation, scope map[string]any) bool {
-	return op != nil && r.Action == op.Action && r.Operation == op.ID && (r.Scope == nil || equal(r.Scope, scope))
+// A rule covers its action and every action beneath it, narrowed by the operation, scope and parameters it names.
+func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool {
+	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || equal(r.Scope, scope))
+	for name, value := range r.Parameters {
+		covers = covers && equal(value, parameters[name])
+	}
+	return covers
 }
 
 // Values compare as they do in Rego, where 1 equals 1.0 and a number keeps every digit.

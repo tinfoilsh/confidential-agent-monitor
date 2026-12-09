@@ -179,11 +179,11 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	req.rules = st.LiveRules(p.Name, connection)
 	maps.DeleteFunc(req.rules, func(id string, r config.Rule) bool {
 		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
-		return spent || !r.Covers(f.Operation, f.Scope)
+		return spent || !r.Covers(f.Operation, f.Scope, f.Parameters)
 	})
 	input := config.DecisionInput{
 		Facts: encoded,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: slices.Collect(maps.Values(req.rules)),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, req.rules), Rules: slices.Collect(maps.Values(req.rules)),
 			Approved: req.approved, Scope: f.Scope},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},

@@ -54,7 +54,10 @@ type Rule struct {
 	Operation    string         `json:"operation,omitempty"`
 	Definition   string         `json:"definition,omitempty"`
 	Scope        map[string]any `json:"scope,omitzero"`
+	Parameters   map[string]any `json:"parameters,omitempty"`
 	Requirements []Requirement  `json:"requirements"`
+	// Allows what the rule covers, whatever the identity's access says.
+	Allow bool `json:"allow,omitempty"`
 	// How many requests the rule applies to; zero is any number.
 	Uses    int       `json:"uses,omitempty"`
 	Expires time.Time `json:"expires,omitzero"`
@@ -600,7 +603,7 @@ type Enrollment struct {
 
 func (c *Config) ActionOff(p facts.Principal, action string) bool {
 	op := c.ResolveAction(PerimeterConnection, action)
-	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation)).Mode == ModeOff
+	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation, nil)).Mode == ModeOff
 }
 
 func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, fields map[string]func(json.RawMessage) error) ([]tomledit.Change, error) {
