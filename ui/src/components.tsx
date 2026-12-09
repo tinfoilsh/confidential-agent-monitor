@@ -732,33 +732,62 @@ export function RuleText(props: {
   children?: JSX.Element;
 }) {
   const m = useMonitor();
-  const scope = () =>
-    owner.scopeText(m.view()!, props.rule.connection, props.rule.scope);
   const stale = () =>
     props.agent !== undefined && props.id !== undefined
       ? m.view()!.config.stale?.[props.agent]?.[props.id]
       : undefined;
+  const used = (grant: number) =>
+    props.agent !== undefined && props.id !== undefined
+      ? (m.view()!.used?.[props.agent]?.[`${props.id}/${grant}`] ?? 0)
+      : 0;
   return (
     <span>
       <strong>
-        {owner.ruleTitle(m.view()!, props.rule)}
+        {props.rule.reason ||
+          (props.rule.grants[0] &&
+            owner.ruleTitle(m.view()!, props.rule.grants[0]))}
         <Show when={stale()}>
           {" "}
           <span class="badge">Stale</span>
         </Show>
+        <Show when={props.rule.allow}>
+          {" "}
+          <span class="badge" title="Allowed whatever the access level">
+            Grant
+          </span>
+        </Show>
       </strong>
-      <small class="rule-scope">
-        {(() => {
-          const text = scope();
-          return typeof text === "string" ? (
-            <code title={text}>{text}</code>
-          ) : (
-            <For each={text} fallback="Any request">
-              {(t) => <code title={t}>{t}</code>}
-            </For>
-          );
-        })()}
-      </small>
+      <For each={props.rule.grants}>
+        {(grant, i) => (
+          <small class="rule-scope">
+            <Show when={props.rule.reason || props.rule.grants.length > 1}>
+              {grant.connection} · {owner.ruleTitle(m.view()!, grant)} ·{" "}
+            </Show>
+            {(() => {
+              const text = owner.scopeText(
+                m.view()!,
+                grant.connection,
+                props.rule.scope ?? grant.parameters,
+              );
+              return typeof text === "string" ? (
+                <code title={text}>{text}</code>
+              ) : (
+                <For each={text} fallback="Any request">
+                  {(t) => <code title={t}>{t}</code>}
+                </For>
+              );
+            })()}
+            <Show when={grant.uses}>
+              {(uses) => (
+                <>
+                  {" "}
+                  · {Math.max(0, uses() - used(i()))} of {uses()} uses left
+                </>
+              )}
+            </Show>
+          </small>
+        )}
+      </For>
       <Show when={props.rule.expires}>
         {(expires) => (
           <small class="muted">

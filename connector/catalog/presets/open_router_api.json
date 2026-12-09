@@ -3,6 +3,7 @@
   "catalog": {
     "replaced_by": "open_router",
     "group": "api",
+    "env": {"OPENROUTER_API_KEY": "api_key"},
     "fields": [
       {"key": "api_key", "label": "API Key", "secret": true, "credential": true}
     ],

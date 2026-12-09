@@ -61,15 +61,23 @@ export type Refusal = {
   cause: "invalid" | "precondition" | "denied" | "rejected" | "expired";
   reasons?: string[];
 };
-export type Rule = {
-  enabled?: boolean;
-  version?: number;
+export type Cover = {
   connection: string;
   action: string;
   operation?: string;
+  parameters?: Record<string, Json>;
+  uses?: number;
+};
+export type Rule = {
+  enabled?: boolean;
+  version?: number;
+  connection?: string;
   scope?: Record<string, Json>;
   requirements?: Requirement[];
+  allow?: boolean;
   expires?: string;
+  reason?: string;
+  grants: Cover[];
 };
 export type Identity = {
   key?: string;
@@ -165,6 +173,7 @@ export type View = {
   host_id: string;
   push_key?: string;
   ca: string;
+  used?: Record<string, Record<string, number>>;
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
@@ -215,6 +224,7 @@ export type RequestRecord = {
   reviews?: ApprovalAnswer[];
   segment?: string;
   changes?: Change[];
+  minutes?: number;
   facts: {
     kind: "operation" | "admission" | "";
     title?: string;
@@ -1215,7 +1225,7 @@ const titlesOf = (view: View, connection: string) =>
       ),
     ).map((node) => [node.key, node.title]),
   );
-export function ruleTitle(view: View, r: Rule) {
+export function ruleTitle(view: View, r: Cover) {
   const titles = titlesOf(view, r.connection);
   return (
     r.action
@@ -2115,7 +2125,9 @@ export const edits = {
         ([connection]) => (connection === PERIMETER) === perimeter,
       ),
       rules: Object.entries(identity.rules ?? {}).filter(
-        ([, rule]) => (rule.connection === PERIMETER) === perimeter,
+        ([, rule]) =>
+          rule.grants.some((grant) => grant.connection === PERIMETER) ===
+          perimeter,
       ),
     });
     const copied = access(source, false),

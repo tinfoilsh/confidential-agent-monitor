@@ -41,6 +41,7 @@ Protocol definitions have their own sections:
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
 - `public_scope` names the extracted parameters that identify public or private resources across protocols.
+- `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
 
@@ -188,6 +189,9 @@ built-in checks and never stand in for `allow`.
 explanations for built-in requirements. Saved rules carry them as `requirements`;
 only each requirement's ID grants authority. Messages are for display.
 Saved approvals waive IDs for the same facts version, connection, operation, and scope.
+A rule that names no `operation` covers its action and every action beneath it,
+`parameters` limit it to requests that carry those values, `allow = true` allows
+what it covers whatever the identity's access says, and `uses` and `expires` end it.
 Use a stable ID for each requirement. A new requirement that appears while a
 request waits cannot be covered by an approval of the earlier requirements.
 Saved approvals survive policy and data edits: a requirement they do not name

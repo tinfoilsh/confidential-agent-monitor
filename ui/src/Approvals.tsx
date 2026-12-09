@@ -608,20 +608,26 @@ export function SavedRules() {
       >
         {([name, id]) => {
           const rule = () => m.view()!.config.identities![name].rules![id];
+          const connection = () => rule().grants[0]?.connection ?? "";
           return (
             <div class="resource-row">
               <a
                 class="resource-link"
                 href={
-                  owner.isBuiltin(rule().connection)
+                  owner.isBuiltin(connection())
                     ? href("agents", name)
-                    : href("connection", rule().connection)
+                    : href("connection", connection())
                 }
               >
-                <ConnectorIcon connection={rule().connection} />
+                <ConnectorIcon connection={connection()} />
                 <RuleText rule={rule()} agent={name} id={id}>
                   <small>
-                    {name} · {rule().connection}
+                    {name} ·{" "}
+                    {[
+                      ...new Set(
+                        rule().grants.map((grant) => grant.connection),
+                      ),
+                    ].join(", ")}
                   </small>
                 </RuleText>
               </a>

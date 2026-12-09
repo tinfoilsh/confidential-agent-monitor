@@ -489,13 +489,14 @@ type ownerView struct {
 	Initialized bool                           `json:"initialized"`
 	Requests    []recordSummary                `json:"requests,omitzero"`
 	PushKey     string                         `json:"push_key"`
+	Used        map[string]map[string]int      `json:"used,omitempty"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
 	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
-		CatalogID: st.catalogID, Presets: st.catalog}
+		CatalogID: st.catalogID, Presets: st.catalog, Used: doc.Used}
 	if c, _ := callerFrom(r.Context()); c.Name == config.OwnerName {
 		v.PushKey = doc.Keys.PushPublicKey
 	}
@@ -553,6 +554,11 @@ func (s held) listing(p facts.Principal) any {
 			State: status[name].State, Resolved: resolved, Hosts: c.Discovery, Slots: c.Slots}
 		if c.ListsPlaceholders {
 			l.Placeholders = maps.Clone(c.placeholders)
+			for variable, secret := range st.Preset(name).Catalog.Env {
+				if placeholder, ok := c.placeholders[secret]; ok {
+					l.Placeholders[variable] = placeholder
+				}
+			}
 		}
 		if len(c.secrets) != 0 {
 			l.Credentials = map[string]string{}

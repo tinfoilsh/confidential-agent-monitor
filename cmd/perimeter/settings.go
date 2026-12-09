@@ -255,6 +255,19 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	for fingerprint := range plan.next.NameByFingerprint {
 		next.Enrolled[fingerprint] = true
 	}
+	next.Used = map[string]map[string]int{}
+	for name, counts := range current.Used {
+		next.Used[name] = maps.Clone(counts)
+		rules := plan.next.Identities[name].Rules
+		maps.DeleteFunc(next.Used[name], func(key string, _ int) bool {
+			rule, _, _ := strings.Cut(key, "/")
+			_, kept := rules[rule]
+			return !kept
+		})
+		if len(next.Used[name]) == 0 {
+			delete(next.Used, name)
+		}
+	}
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {
 		return err

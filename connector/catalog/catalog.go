@@ -40,6 +40,7 @@ type Catalog struct {
 	Actions    map[string]Action          `json:"actions,omitempty"`
 	Connection map[string]json.RawMessage `json:"connection,omitempty"`
 	Defaults   json.RawMessage            `json:"defaults,omitempty"`
+	Env        map[string]string          `json:"env,omitempty"`
 	Fields     []json.RawMessage          `json:"fields,omitempty"`
 }
 

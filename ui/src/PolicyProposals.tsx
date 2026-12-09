@@ -86,16 +86,30 @@ const accessItem = (
         leaf,
       }
     : { label: "Access", kind: kind === "level" ? "level" : undefined, leaf };
-// Every changed setting, split into the connection's own setup and who may use it.
-function changeGroups(view: owner.View, record: owner.RequestRecord) {
-  const name = record.facts.connection;
-  const preset = view.presets[proposalPreset(record, view)];
+const isRule = (change: owner.Change) =>
+  change.path.length === 4 &&
+  change.path[0] === "identities" &&
+  change.path[2] === "rules" &&
+  !change.delete;
+// A proposal names every connection it changes, comma-separated.
+const proposalConnections = (proposal: owner.RequestRecord) =>
+  proposal.facts.connection.split(", ");
+// Every changed setting of a connection, split into its own setup and who may use it.
+function changeGroups(
+  view: owner.View,
+  record: owner.RequestRecord,
+  name: string,
+) {
+  const preset = view.presets[proposalPreset(record, view, name)];
   const setup: Item[] = [],
     other: Item[] = [],
     access = new Map<string, Item[]>();
   const grant = (who: string, item: Item) =>
     access.set(who, [...(access.get(who) ?? []), item]);
-  for (const leaf of (record.changes ?? []).flatMap(leaves)) {
+  const changes = (record.changes ?? []).filter(
+    (c) => !isRule(c) && c.path[c.path[0] === "connections" ? 1 : 3] === name,
+  );
+  for (const leaf of changes.flatMap(leaves)) {
     const [root, a, b, c, ...rest] = leaf.path;
     if (root === "connections" && a === name) {
       const setting = leaf.path.slice(2).join("/");
@@ -119,7 +133,7 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
       );
     else other.push({ label: leaf.path.join(" › "), leaf });
   }
-  return { setup, access: [...access], other };
+  return { name, setup, access: [...access], other };
 }
 const itemText = (view: owner.View, item: Item, value: owner.Json) =>
   item.kind === "level"
@@ -144,24 +158,24 @@ const itemText = (view: owner.View, item: Item, value: owner.Json) =>
 export const proposalPreset = (
   proposal: owner.RequestRecord,
   view: owner.View,
+  name = proposalConnections(proposal)[0],
 ) => {
   for (const change of proposal.changes ?? []) {
     if (
-      change.path.join("/") ===
-        `connections/${proposal.facts.connection}/preset` &&
+      change.path.join("/") === `connections/${name}/preset` &&
       typeof change.value === "string"
     )
       return change.value;
     if (
       change.path.length === 2 &&
       change.path[0] === "connections" &&
-      change.path[1] === proposal.facts.connection
+      change.path[1] === name
     ) {
       const connection = change.value as { preset?: owner.Json } | undefined;
       if (typeof connection?.preset === "string") return connection.preset;
     }
   }
-  return view.config.connections?.[proposal.facts.connection]?.preset ?? "";
+  return view.config.connections?.[name]?.preset ?? "";
 };
 function ProposalSummary(props: {
   proposal: owner.RequestRecord;
@@ -185,7 +199,9 @@ function ProposalBadge(props: { proposal: owner.RequestRecord }) {
   const m = useMonitor();
   return (
     <Show
-      when={m.view()!.config.connections?.[props.proposal.facts.connection]}
+      when={proposalConnections(props.proposal).every(
+        (name) => m.view()!.config.connections?.[name],
+      )}
       fallback={<span class="badge proposal-kind status-new">New</span>}
     >
       <span class="badge proposal-kind status-pending">Update</span>
@@ -278,11 +294,15 @@ function ChangeValue(props: { item: Item; before?: owner.Json }) {
   );
 }
 
-// What a proposal changes, in the owner's terms, then the exact source diff.
-export function ProposalChanges(props: { record: owner.RequestRecord }) {
+function ConnectionChanges(props: {
+  record: owner.RequestRecord;
+  name: string;
+}) {
   const m = useMonitor();
-  const groups = createMemo(() => changeGroups(m.view()!, props.record));
-  const preset = () => proposalPreset(props.record, m.view()!);
+  const groups = createMemo(() =>
+    changeGroups(m.view()!, props.record, props.name),
+  );
+  const preset = () => proposalPreset(props.record, m.view()!, props.name);
   const added = () => groups().setup.some((item) => item.kind === "preset");
   const removed = () =>
     groups().setup.some((item) => item.leaf.path.length === 2);
@@ -313,7 +333,7 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
           <header class="proposal-connection hstack gap-12">
             <ConnectorIcon preset={preset()} />
             <span class="proposal-summary">
-              <strong>{props.record.facts.connection}</strong>
+              <strong>{props.name}</strong>
               <small>{m.view()!.presets[preset()]?.title}</small>
             </span>
             <span
@@ -338,7 +358,7 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
       </Show>
       <Show when={groups().access.length}>
         <section class="proposal-group">
-          <h4>Access to {props.record.facts.connection}</h4>
+          <h4>Access to {props.name}</h4>
           <For each={groups().access}>
             {([who, items]) => (
               <div class="proposal-access">
@@ -368,6 +388,73 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
           <Facts items={groups().other} />
         </section>
       </Show>
+    </>
+  );
+}
+
+// What a proposal changes, in the owner's terms, then the exact source diff.
+export function ProposalChanges(props: { record: owner.RequestRecord }) {
+  const m = useMonitor();
+  return (
+    <>
+      <For each={proposalConnections(props.record)}>
+        {(name) => <ConnectionChanges record={props.record} name={name} />}
+      </For>
+      <For each={(props.record.changes ?? []).filter(isRule)}>
+        {(change) => {
+          const rule = change.value as owner.Rule;
+          return (
+            <section class="proposal-group">
+              <h4>
+                Allowed for{" "}
+                {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)}{" "}
+                once approved
+              </h4>
+              <For each={rule.grants}>
+                {(grant) => {
+                  // A proposed rule may name one connection for all its grants.
+                  const cover = {
+                    ...grant,
+                    connection: grant.connection ?? rule.connection ?? "",
+                  };
+                  const scope = [
+                    owner.scopeText(
+                      m.view()!,
+                      cover.connection,
+                      grant.parameters,
+                    ),
+                  ].flat();
+                  return (
+                    <div class="proposal-access">
+                      <ConnectorIcon
+                        preset={proposalPreset(
+                          props.record,
+                          m.view()!,
+                          cover.connection,
+                        )}
+                      />
+                      <span>
+                        <strong>{owner.ruleTitle(m.view()!, cover)}</strong>
+                        <small class="muted">
+                          {[
+                            cover.connection,
+                            ...(scope.length ? scope : ["Any request"]),
+                            ...(grant.uses
+                              ? [
+                                  `${grant.uses} ${grant.uses === 1 ? "use" : "uses"}`,
+                                ]
+                              : []),
+                          ].join(" · ")}
+                        </small>
+                      </span>
+                    </div>
+                  );
+                }}
+              </For>
+            </section>
+          );
+        }}
+      </For>
       <Show when={props.record.facts.details?.policy}>
         {(policy) => (
           <details class="proposal-diff">
@@ -455,6 +542,15 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
       location.hash = "#activity";
     else void refresh(full);
   };
+  const warnings = (proposal: owner.RequestRecord) => [
+    ...new Set(
+      proposalConnections(proposal).flatMap(
+        (name) =>
+          m.view()!.presets[proposalPreset(proposal, m.view()!, name)]
+            ?.warning ?? [],
+      ),
+    ),
+  ];
   // Without the full record, the card answers from the summary.
   const card = (
     loaded: () => owner.RequestRecord | undefined,
@@ -474,19 +570,13 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
         <Show when={error}>
           <p role="alert">{String(error!())}</p>
         </Show>
-        <Show
-          when={
-            m.view()!.presets[
-              proposalPreset(loaded() ?? props.proposal, m.view()!)
-            ]?.warning
-          }
-        >
+        <For each={warnings(loaded() ?? props.proposal)}>
           {(warning) => (
             <p class="connection-warning" role="note">
-              {warning()}
+              {warning}
             </p>
           )}
-        </Show>
+        </For>
         <Show
           when={loaded()}
           fallback={!error && <p class="muted">Loading changes…</p>}

@@ -3,6 +3,7 @@
   "catalog": {
     "group": "api",
     "order": 12,
+    "env": {"AWS_ACCESS_KEY_ID": "aws", "AWS_SECRET_ACCESS_KEY": "aws"},
     "fields": [
       {"key": "access_key_id", "label": "Access key ID", "paths": []},
       {"key": "secret_access_key", "label": "Secret access key", "paths": [], "secret": true},
