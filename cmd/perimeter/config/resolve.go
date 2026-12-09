@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/open-policy-agent/opa/v1/ast"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/tomledit"
@@ -271,14 +272,26 @@ func (c *Config) staleness(r Rule) string {
 }
 
 // Judged as staleRules judges them, so a rule the views report as stale never waives.
-func (c *Config) LiveRules(identity string) []Rule {
-	var live []Rule
-	for _, r := range c.Identities[identity].Rules {
-		if c.staleness(r) == "" && !r.Expired() {
-			live = append(live, r)
+func (c *Config) LiveRules(identity, connection string) map[string]Rule {
+	live := map[string]Rule{}
+	for id, r := range c.Identities[identity].Rules {
+		if r.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.staleness(r) == "" && !r.Expired() {
+			live[id] = r
 		}
 	}
 	return live
+}
+
+// A rule without a scope covers any request of its operation.
+func (r Rule) Covers(op *facts.Operation, scope map[string]any) bool {
+	return op != nil && r.Action == op.Action && r.Operation == op.ID && (r.Scope == nil || equal(r.Scope, scope))
+}
+
+// Values compare as they do in Rego, where 1 equals 1.0 and a number keeps every digit.
+func equal(a, b any) bool {
+	x, errA := ast.InterfaceToValue(a)
+	y, errB := ast.InterfaceToValue(b)
+	return errA == nil && errB == nil && x.Compare(y) == 0
 }
 
 func (c *Config) staleRules() map[string]map[string]string {

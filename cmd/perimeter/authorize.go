@@ -172,9 +172,11 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		return r, refused
 	}
 	conn, _ := st.Connection(connection)
+	rules := st.LiveRules(p.Name, connection)
+	maps.DeleteFunc(rules, func(_ string, r config.Rule) bool { return !r.Covers(f.Operation, f.Scope) })
 	input := config.DecisionInput{
 		Facts: encoded,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: st.LiveRules(p.Name),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: slices.Collect(maps.Values(rules)),
 			Approved: req.approved, Scope: f.Scope},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
