@@ -37,6 +37,7 @@ import {
 import "./console.css";
 
 const UPDATE_PERIMETER = "https://dash.tinfoil.sh/?tab=bunkers";
+const REOPENING = "The Perimeter was updated. Reopening…";
 const KEY_GROUP = /.{1,4}/g;
 // Owner keys read "<type> <base64>" or "ed25519:<base64>".
 const KEY_TYPE_END = /[ :]/;
@@ -103,6 +104,26 @@ export default function Monitor(props: { session: Session }) {
     },
   );
   const row = () => listed() ?? detail() ?? undefined;
+  const relink = async (opened: OpenedMonitor, fresh = false) => {
+    setLinking(true);
+    try {
+      const failures = await relinkSandboxes(
+        opened,
+        fresh ? await opened.client.read(opened.scope.signal) : undefined,
+      );
+      if (opened.scope.live() && failures.length)
+        setNotice(
+          `Some bunkers could not be re-linked: ${failures.join("; ")}`,
+        );
+    } catch (cause) {
+      if (opened.scope.live())
+        setNotice(
+          `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
+        );
+    } finally {
+      if (opened.scope.live()) setLinking(false);
+    }
+  };
   const page = useResource({
     session: props.session,
     noun: "Perimeter",
@@ -119,33 +140,27 @@ export default function Monitor(props: { session: Session }) {
     },
     open: async (scope, signal) => {
       setCancelled(false);
-      const opened = await openMonitor({
+      let opened: OpenedMonitor | undefined;
+      opened = await openMonitor({
         scope,
         id,
         signal,
         onCheckpoint: (problem) => setNotice(problem ?? ""),
+        onReopen: (reopened) => {
+          setNotice(REOPENING);
+          void reopened
+            .then(
+              () => opened && relink(opened, true),
+              () => {},
+            )
+            .finally(() =>
+              setNotice((text) => (text === REOPENING ? "" : text)),
+            );
+        },
       });
       if (!signal.aborted && opened.scope.live()) {
         setSession(opened);
-        setLinking(true);
-        void relinkSandboxes(opened)
-          .then(
-            (failures) => {
-              if (opened.scope.live() && failures.length)
-                setNotice(
-                  `Some bunkers could not be re-linked: ${failures.join("; ")}`,
-                );
-            },
-            (cause) => {
-              if (opened.scope.live())
-                setNotice(
-                  `Bunkers could not be re-linked: ${cause instanceof Error ? cause.message : cause}`,
-                );
-            },
-          )
-          .finally(() => {
-            if (opened.scope.live()) setLinking(false);
-          });
+        void relink(opened);
       }
     },
     onError: (cause) =>

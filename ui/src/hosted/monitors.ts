@@ -144,37 +144,81 @@ export async function joinMonitor(scope: Scope, id: string, owner: string) {
 
 export type OpenedMonitor = Awaited<ReturnType<typeof openMonitor>>;
 
+const pin = ({ connections }: Container) =>
+  `${connections?.production?.url} ${connections?.production?.config_name} ${connections?.production?.config_digest}`;
+
+async function attach(
+  row: Container,
+  owner: string,
+  registry: string,
+  signal: AbortSignal,
+) {
+  // The attestation binds these checked bytes through the pinned config digest.
+  const config = new TextEncoder().encode(row.config ?? "");
+  const digest = monitorDigest(TEMPLATES.monitor, config, { owner });
+  await verifyImage("monitor", digest, { signal });
+  signal.throwIfAborted();
+  const target = registryTarget(row, config, registry);
+  return {
+    pin: pin(row),
+    url: `wss://${row.domain}/owner/ws`,
+    ...(await attestMonitor(target, signal)),
+  };
+}
+
 // Verifies the complete Monitor configuration, owner and image
 // provenance before its state key leaves this page, then opens saved state at
-// the recovered generation and persists any advance.
+// the recovered generation and persists any advance. One that fails
+// re-verification while its account names a new config was updated, and is
+// reopened in place from that config with the same checks.
 export async function openMonitor({
   scope,
   id,
   signal,
   onCheckpoint,
+  onReopen,
 }: {
   scope: Scope;
   id: string;
   signal: AbortSignal;
   onCheckpoint: (error?: string) => void;
+  onReopen: (reopened: Promise<void>) => void;
 }) {
   signal = AbortSignal.any([signal, scope.signal]);
   const { row, resource } = await resolve(scope, id);
   const owner = ownerKey(row)!;
   const seed = unb64u(resource.owner_seed);
-  // The attestation binds these checked bytes through the pinned config digest.
-  const config = new TextEncoder().encode(row.config ?? "");
-  const digest = monitorDigest(TEMPLATES.monitor, config, { owner });
-  await verifyImage("monitor", digest, { signal });
-  const account = (await scope.api("/api/config-registry/v2/account")) as {
-    scope: string;
-  };
+  const { scope: registry } = (await scope.api(
+    "/api/config-registry/v2/account",
+  )) as { scope: string };
   signal.throwIfAborted();
-  const target = registryTarget(row, config, account.scope);
-  const { hostKey, sessionKey, refresh } = await attestMonitor(target, signal);
-  const url = `wss://${row.domain}/owner/ws`;
+  let link = await attach(row, owner, registry, signal);
+  let reopening: Promise<void> | undefined;
+  const reopen = async (stale: typeof link, cause: unknown) => {
+    const next = await resolve(scope, id).catch(() => undefined);
+    if (!next || pin(next.row) === stale.pin) throw cause;
+    const reopened = attach(next.row, owner, registry, signal).then(
+      (attached) => void (link = attached),
+      () => {
+        throw new Error("The Perimeter was updated. Reload to continue.");
+      },
+    );
+    onReopen(reopened);
+    await reopened;
+  };
+  const refresh = async () => {
+    const stale = link;
+    await stale.refresh().catch(async (cause) => {
+      // A call that raced another's reopen just retries on the new link.
+      if (link === stale)
+        await (reopening ??= reopen(stale, cause).finally(
+          () => (reopening = undefined),
+        ));
+    });
+  };
+  const hostKey = () => link.hostKey();
   const session = async (hello: object, at = signal): Promise<Session> => ({
-    serverKey: await sessionKey(at),
+    serverKey: await link.sessionKey(at),
     prologue: PROTOCOL,
     seed,
     hello: { key: resource.owner_public_key, ...hello },
@@ -182,13 +226,13 @@ export async function openMonitor({
   // A sandbox session runs inside a relay socket, so Monitor carries only its ciphertext.
   const relay = async (instance_id: string, inner: Session, at?: AbortSignal) =>
     openChannel(
-      url,
+      link.url,
       [await session({ open: "relay", instance_id }, at), inner],
       AbortSignal.any(at ? [signal, at] : [signal]),
     );
   let floor = resource.min_generation!;
   const call = rpcChannel(
-    async () => openChannel(url, [await session({ open: "rpc" })], signal),
+    async () => openChannel(link.url, [await session({ open: "rpc" })], signal),
     refresh,
   );
   const storageKey = unb64u(resource.storage_key, 32).toBase64();
@@ -233,7 +277,7 @@ export async function openMonitor({
     relay,
     refresh,
     scope,
-    registry: target.registry,
+    registry,
   };
 }
 
