@@ -422,7 +422,7 @@ function PushToggle(props: { pushKey: string }) {
   const toggle = async () => {
     const current = subscription();
     if (current) {
-      await m.api()!.push(current.toJSON(), true);
+      await m.api()!.push({ endpoint: current.endpoint }, true);
       await current.unsubscribe();
       return setSubscription();
     }
@@ -440,7 +440,8 @@ function PushToggle(props: { pushKey: string }) {
       applicationServerKey: props.pushKey,
     });
     await m.api()!.push({
-      ...next.toJSON(),
+      endpoint: next.endpoint,
+      keys: next.toJSON().keys,
       url: `${location.origin}${location.pathname}${location.search}#activity`,
     });
     setSubscription(next);
