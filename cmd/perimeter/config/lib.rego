@@ -193,6 +193,17 @@ reasons contains "An identity cannot enroll itself." if {
 	own in facts.parameters[parameter]
 }
 
+# An exclusive SSH connection is the only way to reach the SSH port of its servers.
+reasons contains sprintf("%s is reached through its %s connection: %s %s.perimeter", [facts.parameters.host, upper(r.protocol), r.protocol, r.connection]) if {
+	some r in conn.reserved
+	not r.unresolved
+}
+
+reasons contains sprintf("%s may be a server of %s connection %s, whose address could not be looked up; reach that server with %s %s.perimeter", [facts.parameters.host, upper(r.protocol), r.connection, r.protocol, r.connection]) if {
+	some r in conn.reserved
+	r.unresolved
+}
+
 # A waiver of this gap covers only the audience it was approved for.
 disclosure := concat(".", ["audience", sends_to])
 

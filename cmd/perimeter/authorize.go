@@ -177,7 +177,8 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: st.LiveRules(p.Name),
 			Approved: req.approved, Scope: f.Scope},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
-			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
+			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...),
+			Reserved: st.requestReserved(connection, f.Parameters)},
 	}
 	d, err := st.policy.Decide(ctx, input)
 	if err != nil {
@@ -360,6 +361,9 @@ func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Reque
 		Parameters: map[string]any{"host": opening.Target.Host, "port": opening.Target.Port},
 		Details:    map[string]any{opening.Target.Network: map[string]any{"host": opening.Target.Host, "port": opening.Target.Port}},
 	}}
+	if st := s.settings.Load(); st != nil {
+		st.lookUpReserved(ctx, opening.Connection, opening.Target)
+	}
 	var refused *refusal
 	s.locked(func(h held) {
 		if c := h.settings.Load().connections[opening.Connection]; c != nil {

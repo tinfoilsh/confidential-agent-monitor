@@ -83,6 +83,7 @@ export type Identity = {
 const SETTINGS = [
   "preset",
   "match_only",
+  "exclusive",
   "policy_options",
   "contents",
   "strangers",
@@ -91,6 +92,7 @@ const SETTINGS = [
 export type Connection = {
   preset: string;
   match_only?: boolean;
+  exclusive?: boolean;
   contents: Audience;
   sends: Audience;
   strangers?: boolean;
@@ -381,6 +383,7 @@ export type ConnectionAnswers = {
   contents: Audience;
   strangers: boolean;
   sends: Audience;
+  exclusive?: boolean;
 };
 // What the owner picked at first setup: connections with their credential, if
 // they take one, and how bunkers reach hosts outside those connections.
@@ -974,6 +977,9 @@ export const presetOf = (view: View, name: string): Omit<Preset, "defaults"> =>
   view.presets[connections(view)[name]?.preset] ?? UNKNOWN_PRESET;
 export const matchOnly = (view: View, name: string) =>
   !!connections(view)[name]?.match_only;
+export const SSH_KINDS = ["ssh", "sftp"];
+export const exclusive = (view: View, name: string) =>
+  !!connections(view)[name]?.exclusive;
 const fill = (text: string, scope?: { [key: string]: any }) =>
   text.replace(/\{(\w+)\}/g, (m, k) => scope?.[k] ?? m);
 const filled = <T>(c: T, values?: { [key: string]: any }): T =>
@@ -2105,6 +2111,11 @@ export const edits = {
     on
       ? { path: ["connections", name, "match_only"], value: true }
       : { path: ["connections", name, "match_only"], delete: true },
+  ],
+  setExclusive: (name: string, on: boolean): Change[] => [
+    on
+      ? { path: ["connections", name, "exclusive"], value: true }
+      : { path: ["connections", name, "exclusive"], delete: true },
   ],
   // Access to the Perimeter itself stays the identity's own.
   copySettings: (view: View, from: string, name: string): Change[] => {

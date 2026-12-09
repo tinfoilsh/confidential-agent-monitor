@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 )
@@ -13,7 +14,10 @@ type connectionDefaults struct {
 	Contents  string `json:"contents"`
 	Sends     string `json:"sends"`
 	Strangers bool   `json:"strangers"`
+	Exclusive bool   `json:"exclusive,omitempty"`
 }
+
+var sshProtocols = []string{"ssh", "sftp"}
 
 // A preset that states no defaults takes those of its protocol.
 func ComposePresets(presets map[string]*catalog.Preset) error {
@@ -39,6 +43,8 @@ func ComposePresets(presets map[string]*catalog.Preset) error {
 			defaults.Contents = AudienceTeam
 		case p.Catalog.Connection["http"] != nil:
 			defaults.Contents, defaults.Sends = AudienceTeam, AudienceAnyone
+		case slices.ContainsFunc(sshProtocols, func(protocol string) bool { return p.Catalog.Connection[protocol] != nil }):
+			defaults.Exclusive = true
 		}
 		p.Catalog.Defaults, _ = json.Marshal(defaults)
 	}

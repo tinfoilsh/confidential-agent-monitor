@@ -42,6 +42,8 @@ type settings struct {
 	authority   *certificates.Authority
 	hostKey     ssh.Signer
 	connections map[string]*installed
+	reserved    []reservation
+	addresses   *addressBook
 }
 
 type installed struct {
@@ -146,7 +148,7 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 		return nil, err
 	}
 
-	next := &settings{Config: cfg, policy: program, authority: authority, hostKey: hostKey, connections: map[string]*installed{}}
+	next := &settings{Config: cfg, policy: program, authority: authority, hostKey: hostKey, connections: map[string]*installed{}, addresses: &s.addresses}
 	next.ownerConfig = sync.OnceValues(func() (json.RawMessage, error) {
 		view, err := cfg.OwnerView()
 		if err != nil {
@@ -192,6 +194,7 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 		plan.updates = append(plan.updates, name)
 	}
 
+	next.reserve(ctx)
 	if next.catalog, next.catalogID, err = config.CatalogEntries(cfg); err != nil {
 		return nil, err
 	}
@@ -399,7 +402,11 @@ func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
 }
 
 func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
-	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
+	dialer := guardedDialer(st.AllowNetworks, c.Network)
+	if c.Protocol == "tcp" {
+		dialer.Control = s.keepReserved(dialer.Control)
+	}
+	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, dialer.DialContext), Secrets: map[string]worker.Secret{},
 		Certificate: func(name string) (*tls.Certificate, error) {
 			return st.authority.Issue(name, leafLifetime, leafBackdate)
 		}}

@@ -73,6 +73,7 @@ const ANSWERS: Record<string, Pick<Item, "label" | "kind">> = {
   contents: { label: "Confidentiality", kind: "audience" },
   sends: { label: "Visibility", kind: "audience" },
   strangers: { label: "Data source", kind: "trust" },
+  exclusive: { label: "Only reach its servers through this connection" },
 };
 const accessItem = (
   [kind, name]: string[],

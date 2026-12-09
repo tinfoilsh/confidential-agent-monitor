@@ -78,6 +78,7 @@ type PolicyOptions struct {
 type Connection struct {
 	Preset        string                     `json:"preset"`
 	MatchOnly     bool                       `json:"match_only,omitempty"`
+	Exclusive     bool                       `json:"exclusive,omitempty"`
 	PolicyOptions PolicyOptions              `json:"policy_options"`
 	Contents      string                     `json:"contents"`
 	Strangers     bool                       `json:"strangers"`
@@ -203,6 +204,9 @@ func (c *Config) validate(operations OperationLister) error {
 		spec, err := c.Spec(name)
 		if err != nil {
 			return err
+		}
+		if conn.Exclusive && !slices.Contains(sshProtocols, spec.Protocol) {
+			return fmt.Errorf("connection %s: only an SSH connection can be exclusive", name)
 		}
 		c.specs[name] = spec
 		if c.operations[name], err = operations(spec); err != nil {
