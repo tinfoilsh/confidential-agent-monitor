@@ -70,6 +70,8 @@ type state struct {
 	admissions admission.Set[*stream]
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
+	// What the process before this one last reported, read at unlock.
+	previousRun atomic.Pointer[runReport]
 }
 
 type held struct{ *state }
@@ -232,6 +234,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 		return false, err
 	}
 	s.table.Start()
+	s.reportRuns(ctx, sealer)
 	return initialized, nil
 }
 

@@ -489,13 +489,14 @@ type ownerView struct {
 	Initialized bool                           `json:"initialized"`
 	Requests    []recordSummary                `json:"requests,omitzero"`
 	PushKey     string                         `json:"push_key"`
+	Process     processView                    `json:"process"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
 	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
-		CatalogID: st.catalogID, Presets: st.catalog}
+		CatalogID: st.catalogID, Presets: st.catalog, Process: s.process()}
 	if c, _ := callerFrom(r.Context()); c.Name == config.OwnerName {
 		v.PushKey = doc.Keys.PushPublicKey
 	}
