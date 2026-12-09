@@ -3516,6 +3516,7 @@
         ]
       }
     },
+    "env": {"OKTA_CLIENT_TOKEN": "access_token"},
     "fields": [
       {
         "hint": "Your org or custom domain, not the -admin address",

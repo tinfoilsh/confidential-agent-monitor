@@ -250,6 +250,7 @@
       "sends": "anyone",
       "strangers": true
     },
+    "env": {"HEX_API_KEY": "token"},
     "fields": [
       {
         "credential": true,

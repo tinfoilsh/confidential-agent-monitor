@@ -178,9 +178,7 @@ type DecisionInput struct {
 
 type AuthorizationInput struct {
 	Modes    map[string]Setting `json:"modes"`
-	Rules    []Rule             `json:"rules"`
 	Approved []string           `json:"approved"`
-	Scope    map[string]any     `json:"scope"`
 }
 
 type ConnectionInput struct {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -254,6 +255,19 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	for fingerprint := range plan.next.NameByFingerprint {
 		next.Enrolled[fingerprint] = true
 	}
+	next.Used = map[string]map[string]int{}
+	for name, counts := range current.Used {
+		next.Used[name] = maps.Clone(counts)
+		rules := plan.next.Identities[name].Rules
+		maps.DeleteFunc(next.Used[name], func(key string, _ int) bool {
+			rule, _, _ := strings.Cut(key, "/")
+			_, kept := rules[rule]
+			return !kept
+		})
+		if len(next.Used[name]) == 0 {
+			delete(next.Used, name)
+		}
+	}
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {
 		return err
@@ -268,7 +282,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	}
 	for _, name := range plan.updates {
 		c := plan.next.connections[name]
-		s.table.Stage(name, c.Network, c.Claim, s.connectorOpener(plan.next, c))
+		s.table.Stage(name, c.Network, c.Claim, s.connectorOpener(plan.next, name, c))
 	}
 	previous := s.settings.Swap(plan.next)
 	if previous != nil {
@@ -393,12 +407,12 @@ func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
 	if m.table.Connections()[name].State != core.StateError {
 		return m.viewAfter(r, nil)
 	}
-	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(st, c))
+	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(st, name, c))
 	m.table.Start()
 	return m.viewAfter(r, nil)
 }
 
-func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
+func (s *state) connectorOpener(st *settings, name string, c *installed) core.Opener {
 	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
 		Certificate: func(name string) (*tls.Certificate, error) {
 			return st.authority.Issue(name, leafLifetime, leafBackdate)
@@ -417,7 +431,9 @@ func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
 		if err != nil {
 			return connector.Instance{}, err
 		}
-		p, err := worker.Launch(ctx, workers.Start, data, grants, workerLimits)
+		p, err := worker.Launch(ctx, workers.Start, data, grants, workerLimits, func(err error) {
+			log.Printf("connection %s: connector worker exited: %v", name, err)
+		})
 		if err != nil {
 			return connector.Instance{}, err
 		}

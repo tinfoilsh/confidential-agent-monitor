@@ -67,6 +67,7 @@ type record struct {
 	Scope    map[string]any     `json:"scope"`
 	Reviews  []Review           `json:"reviews,omitempty"`
 	Changes  []tomledit.Change  `json:"changes,omitempty"`
+	Minutes  int                `json:"minutes,omitempty"`
 
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
@@ -299,7 +300,15 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			}
 			saved.record = r
 			if input.Choice != answerSave {
-				return r.Changes, nil
+				changes := slices.Clone(r.Changes)
+				for i, change := range changes {
+					// A proposed rule lasts its minutes from the approval.
+					if rule, ok := change.Value.(config.Rule); ok {
+						rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
+						changes[i].Value = rule
+					}
+				}
+				return changes, nil
 			}
 			return h.ruleChange(r, input.Minutes)
 		}, check: func(h held) error {
@@ -531,6 +540,14 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 	if err == nil && candidate == source {
 		err = errors.New("proposal does not change policy")
 	}
+	for _, change := range changes {
+		// Judged with the proposal applied, so a rule may come with the connection it covers.
+		if r, ok := change.Value.(config.Rule); ok && err == nil {
+			if reason := cfg.Staleness(r.Fold()); reason != "" {
+				err = errors.New(reason)
+			}
+		}
+	}
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -546,12 +563,12 @@ func (s held) mayProposeOthers(st *settings, p facts.Principal) bool {
 
 func (s *state) proposePolicy(ctx context.Context, fingerprint string, input config.Proposal) ([]proposalReceipt, error) {
 	reason := strings.TrimSpace(input.Reason)
+	input.Reason = reason
 	if reason == "" || len(reason) > maxReasonBytes {
 		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReasonBytes)
 	}
-	changes, err := input.ParseChanges()
-	if err != nil {
-		return nil, err
+	if (input.Rules != nil) != (input.Minutes != 0) || input.Minutes < 0 || input.Minutes > int(maxAllowFor/time.Minute) {
+		return nil, fmt.Errorf("proposed rules, and only they, need minutes of at most %v", maxAllowFor)
 	}
 	if policyFile != "" {
 		return nil, errPolicyFile
@@ -561,11 +578,19 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		if !known {
 			return nil, errNoAgent
 		}
+		changes, err := input.ParseChanges(before.Config, p.Name)
+		if err != nil {
+			return nil, err
+		}
 		var others bool
 		s.locked(func(h held) { others = h.mayProposeOthers(before, p) })
 		groups, err := config.ProposalChanges(p, changes, others)
 		if err != nil {
 			return nil, err
+		}
+		// One rule holds all that was asked for, so everything proposed with it is approved as one.
+		if input.Rules != nil {
+			groups = map[string][]tomledit.Change{strings.Join(slices.Sorted(maps.Keys(groups)), ", "): changes}
 		}
 		var proposals []*record
 		for _, target := range slices.Sorted(maps.Keys(groups)) {
@@ -576,7 +601,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 			if err != nil {
 				return nil, fmt.Errorf("connection %s: %w", target, err)
 			}
-			proposals = append(proposals, &record{Changes: groups[target], Facts: raw})
+			proposals = append(proposals, &record{Changes: groups[target], Facts: raw, Minutes: input.Minutes})
 		}
 
 		var receipts []proposalReceipt

@@ -34,11 +34,12 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 			return explanation{}, fmt.Errorf("action %s has no effects on connection %s", action, connection)
 		}
 	}
-	d, refused := st.evaluate(ctx, p, s.label(p.Name), connection, kind, f)
+	req := &request{kind: kind, known: f, label: s.label(p.Name), approved: []string{}, used: func(rule string) int { return s.doc.Used[p.Name][rule] }}
+	r, refused := st.decide(ctx, p, connection, req)
 	if refused != nil {
 		return explanation{}, refused
 	}
-	e.Modes, e.Decision = st.EffectModes(p.Name, p.Groups, connection, f.Operation, kind), d
+	e.Modes, e.Decision = st.EffectModes(p.Name, p.Groups, connection, f.Operation, kind, req.rules), r.Decision
 	return e, nil
 }
 

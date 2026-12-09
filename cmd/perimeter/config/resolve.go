@@ -202,8 +202,16 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 	return preset.Catalog.Resolve("", action, effects)
 }
 
-func (c *Config) tiersFor(identity string, groups []string, connection string) tiers {
+// A rule that allows is its identity's most specific access.
+func (c *Config) tiersFor(identity string, groups []string, connection string, rules map[string]Rule) tiers {
 	t := tiers{unset: c.accessPath(identity, connection)}
+	var grants []block
+	for id, r := range rules {
+		if r.Allow {
+			grants = append(grants, block{tomlPath("identities", identity, "rules", id), Access{Actions: map[string]Mode{r.Action: ModeAllow}}})
+		}
+	}
+	t.blocks = append(t.blocks, grants)
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}
@@ -248,8 +256,8 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 }
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection).capUnmatched(c.trees[connection])
-	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
+	t := c.tiersFor(identity, groups, connection, nil).capUnmatched(c.trees[connection])
+	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
@@ -271,14 +279,15 @@ func (t tiers) level() Level {
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
-	return c.tiersFor(identity, groups, connection).reaches
+	return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).reaches
 }
 
-func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string) map[string]Setting {
-	t := c.tiersFor(identity, groups, connection)
+// A session opens on any live rule that allows; each request in it needs the rules that cover it.
+func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
 	if kind == KindAdmission {
-		return t.modes(nil, []string{"session"})
+		return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).modes(nil, []string{"session"})
 	}
+	t := c.tiersFor(identity, groups, connection, rules)
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
@@ -289,7 +298,7 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 	return t.modes(lineage, effects)
 }
 
-func (c *Config) ruleOperation(r Rule) *facts.Operation {
+func (c *Config) ruleOperation(r Cover) *facts.Operation {
 	_, ok := c.Connection(r.Connection)
 	preset := c.Preset(r.Connection)
 	if !ok || preset == nil {
@@ -305,35 +314,51 @@ func (c *Config) ruleOperation(r Rule) *facts.Operation {
 	return preset.Catalog.Resolve(r.Operation, r.Action, nil)
 }
 
-func (c *Config) staleness(r Rule) string {
-	conn, exists := c.Connection(r.Connection)
-	switch {
-	case r.Version != FactsVersion:
+func (c *Config) Staleness(r Rule) string {
+	if r.Version != FactsVersion {
 		return fmt.Sprintf("saved at facts version %d; this Perimeter is at %d", r.Version, FactsVersion)
-	case !exists:
-		return fmt.Sprintf("connection %s no longer exists", r.Connection)
-	case c.ruleOperation(r) == nil:
-		return fmt.Sprintf("operation %s no longer resolves in preset %s", r.Operation, conn.Preset)
+	}
+	for _, cover := range r.Grants {
+		conn, exists := c.Connection(cover.Connection)
+		switch {
+		case !exists:
+			return fmt.Sprintf("connection %s no longer exists", cover.Connection)
+		case cover.Operation != "" && c.ruleOperation(cover) == nil:
+			return fmt.Sprintf("operation %s no longer resolves in preset %s", cover.Operation, conn.Preset)
+		}
 	}
 	return ""
 }
 
 // Judged as staleRules judges them, so a rule the views report as stale never waives.
-func (c *Config) LiveRules(identity string) []Rule {
-	var live []Rule
-	for _, r := range c.Identities[identity].Rules {
-		if c.staleness(r) == "" && !r.Expired() {
-			live = append(live, r)
+func (c *Config) LiveRules(identity, connection string) map[string]Rule {
+	live := map[string]Rule{}
+	for id, r := range c.Identities[identity].Rules {
+		for i, cover := range r.Grants {
+			if cover.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(r) == "" && !r.Expired() {
+				r.Cover = cover
+				live[fmt.Sprintf("%s/%d", id, i)] = r
+			}
 		}
 	}
 	return live
+}
+
+// A rule covers its action and every action beneath it, narrowed by the operation, scope and parameters it names.
+func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool {
+	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || facts.Equal(r.Scope, scope))
+	for name, value := range r.Parameters {
+		given, pinned := parameters[name]
+		covers = covers && pinned && facts.Equal(value, given)
+	}
+	return covers
 }
 
 func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
 		for rule, r := range id.Rules {
-			if reason := c.staleness(r); reason != "" {
+			if reason := c.Staleness(r); reason != "" {
 				if stale[name] == nil {
 					stale[name] = map[string]string{}
 				}
