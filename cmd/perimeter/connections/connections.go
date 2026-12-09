@@ -53,6 +53,8 @@ const (
 	maxMQTTPacket      = 1 << 20
 	maxMQTTPending     = 16
 	fingerprintBytes   = 8
+	httpsPort          = 443
+	gitUser            = "x-access-token"
 )
 
 var (
@@ -111,6 +113,7 @@ type Setup struct {
 	PerMessage        bool
 	ListsPlaceholders bool
 	NeedsHostKey      bool
+	GitHost           string
 	Flow              func(facts.Observation) Flow
 	Open              func(ctx context.Context, h worker.Host) (connector.Instance, error)
 }
@@ -210,14 +213,45 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Discovery = setup.Hosts
+	if setup.Preset != nil {
+		for _, op := range setup.Preset.Operations {
+			if u, err := url.Parse(op.Origin); err == nil && u.Scheme == "https" && op.Method == http.MethodPost && strings.HasSuffix(op.Path, "/"+ssh.GitUploadPack) {
+				p.GitHost = u.Hostname()
+			}
+		}
+	}
+	p.NeedsHostKey = p.GitHost != ""
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
 			transport := netx.Transport(h.Dial)
 			defer transport.CloseIdleConnections()
-			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes}.Serve(ctx, conn, name, target, gate)
+			handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes}
+			if target.Port != ssh.Port || p.GitHost == "" {
+				handler.Serve(ctx, conn, name, target, gate)
+				return
+			}
+			requests := handler.HTTP(ctx, conn, connector.Target{Host: p.GitHost, Port: httpsPort}, gate)
+			ssh.ServeGit(ctx, conn, h.HostKey, p.GitHost, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if credential := set.BasicPassword("https://"+p.GitHost, r.URL.Path); credential != "" {
+					r.SetBasicAuth(gitUser, h.Placeholder(credential))
+				}
+				requests.ServeHTTP(w, r)
+			}))
 		}}, nil
 	}
-	return applyHTTPSetup(p, setup, set)
+	if err := applyHTTPSetup(p, setup, set); err != nil {
+		return err
+	}
+	if p.GitHost != "" {
+		claim := p.Claim
+		p.Claim = func(target connector.Target) int {
+			if target.Port == ssh.Port && strings.EqualFold(target.Host, p.GitHost) {
+				return len(p.GitHost)
+			}
+			return claim(target)
+		}
+	}
+	return nil
 }
 
 func signInSlots(definition json.RawMessage) []slots.Slot {

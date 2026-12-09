@@ -129,6 +129,20 @@ func (s Set) Covers(origin, path string) bool {
 	return slices.ContainsFunc(s.slots, func(slot Slot) bool { return slot.OAuth == "" && slot.serves(origin) && under(path, slot.Path) })
 }
 
+// BasicPassword names the credential of the one Basic password slot for origin and path, as Git's credential helper finds it.
+func (s Set) BasicPassword(origin, path string) string {
+	var names []string
+	for _, slot := range s.slots {
+		if slot.Basic == "password" && slot.serves(origin) && under(path, slot.Path) {
+			names = append(names, slot.Value)
+		}
+	}
+	if len(names) != 1 {
+		return ""
+	}
+	return names[0]
+}
+
 func (s *Slot) serves(origin string) bool {
 	suffix, wildcard := strings.CutPrefix(s.Origin, wildcardOrigin)
 	return origin == s.Origin || wildcard && strings.HasPrefix(origin, "https://") && strings.HasSuffix(origin, "."+suffix) && len(origin) >= len(s.Origin)

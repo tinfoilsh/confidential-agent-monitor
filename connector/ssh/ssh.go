@@ -22,7 +22,7 @@ import (
 
 const (
 	channelSession = "session"
-	sshPort        = 22
+	Port           = 22
 	requestExec    = "exec"
 )
 
@@ -99,7 +99,7 @@ func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
 	if hostKey.Type() == ssh.KeyAlgoRSA {
 		hostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
 	}
-	addr := net.JoinHostPort(t.Host, strconv.Itoa(cmp.Or(t.Port, sshPort)))
+	addr := net.JoinHostPort(t.Host, strconv.Itoa(cmp.Or(t.Port, Port)))
 	conn, err := u.dial(s.ctx, "tcp", addr)
 	if err != nil {
 		return nil, err

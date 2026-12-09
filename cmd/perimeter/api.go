@@ -543,12 +543,17 @@ func (s held) listing(p facts.Principal) any {
 		Identity    string              `json:"identity"`
 		CA          string              `json:"ca"`
 		Connections []connectionListing `json:"connections"`
-	}{p.Name, doc.Keys.CACert, []connectionListing{}}
+		KnownHosts  string              `json:"known_hosts"`
+	}{p.Name, doc.Keys.CACert, []connectionListing{}, ""}
+	sshHosts := []string{"*" + connections.DomainSuffix}
 	status := s.table.Connections()
 	for _, name := range slices.Sorted(maps.Keys(status)) {
 		c, resolved := st.connections[name], st.Resolve(p.Name, p.Groups, name)
 		if !resolved.Reaches {
 			continue
+		}
+		if c.GitHost != "" {
+			sshHosts = append(sshHosts, c.GitHost)
 		}
 		l := connectionListing{Name: name, Protocol: c.Protocol, Host: name + connections.DomainSuffix,
 			State: status[name].State, Resolved: resolved, Hosts: c.Discovery, Slots: c.Slots}
@@ -568,6 +573,7 @@ func (s held) listing(p facts.Principal) any {
 		}
 		result.Connections = append(result.Connections, l)
 	}
+	result.KnownHosts = strings.Join(sshHosts, ",") + " " + string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey()))
 	return result
 }
 

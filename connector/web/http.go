@@ -79,7 +79,11 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 	if target.Port != httpPort {
 		c = tls.Server(conn, h.TLS(ctx, target.Host))
 	}
-	netx.ServeConn(ctx, c, &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	netx.ServeConn(ctx, c, &http.Server{Handler: h.HTTP(ctx, conn, target, gate)})
+}
+
+func (h Handler) HTTP(ctx context.Context, conn net.Conn, target connector.Target, gate connector.Gate) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		request := h.parseRequest(r, target.Host, target.Port)
 		upstreamTransport := h.Transport
 		if h.Prepare != nil && request.Invalid == "" {
@@ -113,7 +117,7 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 			return
 		}
 		proxy(upstream).ServeHTTP(w, r)
-	})})
+	}
 }
 
 type placing struct {
