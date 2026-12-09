@@ -70,6 +70,7 @@ type Handler struct {
 	Secret      func(ctx context.Context, name string) (string, error)
 	Prepare     PrepareRequest
 	MaxBody     int64
+	ParseLimit  int64
 }
 
 type PrepareRequest func(*http.Request, *HTTPFacts) (http.RoundTripper, error)
@@ -214,7 +215,7 @@ func (request *Request) capture(h *Handler, r *http.Request) error {
 	r.Host = r.URL.Host
 	layer := &HTTPFacts{WebSocket: upgrade, Method: r.Method, Origin: origin, Host: host, Path: r.URL.Path, Query: query, Headers: r.Header.Clone()}
 	request.HTTP = layer
-	if err := inspect(r, layer, h.MaxBody); err != nil {
+	if err := inspect(r, layer, h.MaxBody, h.ParseLimit); err != nil {
 		return err
 	}
 	if upgrade && layer.BodyKind != bodyNone {
@@ -327,7 +328,7 @@ func encodeQuery(q url.Values) string {
 	return strings.ReplaceAll(q.Encode(), "+", "%20")
 }
 
-func inspect(r *http.Request, layer *HTTPFacts, limit int64) error {
+func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64) error {
 	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 	if err != nil {
 		return err
@@ -342,7 +343,7 @@ func inspect(r *http.Request, layer *HTTPFacts, limit int64) error {
 	case len(body) == 0:
 		layer.BodyKind = bodyNone
 		return nil
-	case int64(len(body)) > limit || len(r.Header.Values("Content-Encoding")) > 0 || len(types) != 1 || !utf8.Valid(body):
+	case int64(len(body)) > min(limit, parseLimit) || len(r.Header.Values("Content-Encoding")) > 0 || len(types) != 1 || !utf8.Valid(body):
 		return nil
 	}
 	mediaType, params, err := mime.ParseMediaType(types[0])

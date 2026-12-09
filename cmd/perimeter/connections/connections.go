@@ -44,6 +44,7 @@ const (
 	DomainSuffix       = ".perimeter"
 	placeholderPrefix  = "tfm_"
 	maxBodyBytes       = 8 << 20
+	maxParsedBodyBytes = 1 << 20
 	maxSignedBodyBytes = 16 << 20
 	DialTimeout        = 30 * time.Second
 	RelayDrain         = 10 * time.Second
@@ -215,7 +216,7 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
 			transport := netx.Transport(h.Dial)
 			defer transport.CloseIdleConnections()
-			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes}.Serve(ctx, conn, name, target, gate)
+			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes}.Serve(ctx, conn, name, target, gate)
 		}}, nil
 	}
 	return applyHTTPSetup(p, setup, set)
