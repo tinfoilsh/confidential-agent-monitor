@@ -38,6 +38,8 @@ const (
 	// Gate facts carry the inspected body (up to 8 MiB of JSON), grown by escaping.
 	maxMessage = 64 << 20
 	maxHeader  = 16 << 10
+	// A declared length is allocated only this far before its bytes arrive.
+	maxPreallocated = 1 << 20
 )
 
 const readyPath = "/_monitor/ready"
@@ -72,9 +74,10 @@ func readBody(r io.Reader, size int64) ([]byte, error) {
 		return nil, errors.New("host message exceeds size limit")
 	}
 	if size >= 0 {
-		raw := make([]byte, size)
-		_, err := io.ReadFull(r, raw)
-		return raw, err
+		var raw bytes.Buffer
+		raw.Grow(int(min(size, maxPreallocated)))
+		_, err := io.CopyN(&raw, r, size)
+		return raw.Bytes(), err
 	}
 	raw, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
 	if err != nil {

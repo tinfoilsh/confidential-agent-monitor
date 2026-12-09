@@ -86,7 +86,7 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		c = tls.Server(conn, h.TLS(ctx, target.Host))
 	}
 	netx.ServeConn(ctx, c, &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		decided, err := h.budget(r)
+		decided, err := h.budget(r.Context(), r.ContentLength)
 		if err != nil {
 			http.Error(w, "the connector is busy", http.StatusServiceUnavailable)
 			return
@@ -131,15 +131,15 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 }
 
 // A body counts against the budget at its declared length, or the body limit, until its request is decided.
-func (h Handler) budget(r *http.Request) (decided func(), err error) {
+func (h Handler) budget(ctx context.Context, size int64) (decided func(), err error) {
 	if h.Parsing == nil {
 		return func() {}, nil
 	}
 	n := h.MaxBody
-	if r.ContentLength >= 0 {
-		n = min(r.ContentLength, n)
+	if size >= 0 {
+		n = min(size, n)
 	}
-	if err := h.Parsing.Acquire(r.Context(), n); err != nil {
+	if err := h.Parsing.Acquire(ctx, n); err != nil {
 		return nil, err
 	}
 	return func() { h.Parsing.Release(n) }, nil

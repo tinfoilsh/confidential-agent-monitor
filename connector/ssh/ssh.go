@@ -213,7 +213,7 @@ func (t *SSH) serve(s *stream, host ssh.Signer, u upstream, pump func(*ssh.Clien
 		up, err := t.acquire(s.ctx, u)
 		if err != nil {
 			log.Printf("%s: %v", t.Host, err)
-			nc.Reject(ssh.ConnectionFailed, err.Error())
+			nc.Reject(ssh.ConnectionFailed, "upstream unavailable")
 			return
 		}
 		defer u.clients.release(up)

@@ -27,6 +27,8 @@ var containerCommands = []string{
 	"MODULE", "OBJECT", "PUBSUB", "SCRIPT", "SLOWLOG", "XGROUP", "XINFO",
 }
 
+var subscribeCommands = []string{"SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE"}
+
 type Redis struct {
 	RawURL string `json:"url"`
 	User   string `json:"user"`
@@ -102,6 +104,8 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
+		finish := func() {}
+		defer func() { finish() }()
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -111,9 +115,15 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			op, done := context.WithCancel(ctx)
-			err = gate(op, facts.Capture((&RedisFacts{Command: commandName(args), Argv: args}).Describe(), nil))
-			done()
+			// A subscription stays tracked until the connection ends, and any other command until the next one arrives.
+			finish()
+			command, op := commandName(args), ctx
+			if !slices.Contains(subscribeCommands, command) {
+				var cancel context.CancelFunc
+				op, cancel = context.WithCancel(ctx)
+				finish = cancel
+			}
+			err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
 			if err != nil {
 				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
 					return

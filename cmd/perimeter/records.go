@@ -570,7 +570,7 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	c, _ := callerFrom(ctx)
 	if !h.quiet(c.Stream, decision) {
 		r := h.addRecord(&record{facts: f, Decision: decision, Scope: f.Scope})
-		refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name), nil))
+		refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
 		h.settleRecord(r, refused)
 		if refused != nil {
 			return refused

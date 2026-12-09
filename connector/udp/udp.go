@@ -54,14 +54,16 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 				done()
 				return
 			}
-			done()
 			if upstream == nil {
 				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
+					done()
 					return
 				}
 				replies.Go(func() { io.Copy(agent, upstream); conn.Close() })
 			}
-			if _, err := upstream.Write(datagram[:n]); err != nil {
+			_, err = upstream.Write(datagram[:n])
+			done()
+			if err != nil {
 				return
 			}
 		}

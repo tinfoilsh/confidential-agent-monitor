@@ -170,6 +170,9 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 		}
 	}()
+	// A statement stays tracked until the next one arrives, since a client waits for each to finish.
+	finish := func() {}
+	defer func() { finish() }()
 	for {
 		msg, err := backend.Receive()
 		if err != nil {
@@ -185,9 +188,10 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			err = errors.New("fast-path function calls are not supported")
 		}
 		if sql != "" {
-			op, done := context.WithCancel(ctx)
+			finish()
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
 			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
-			done()
 		}
 		if err != nil {
 			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})

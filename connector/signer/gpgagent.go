@@ -52,6 +52,9 @@ func (socket *GPGAgent) serve(ctx context.Context, cancel func(), s net.Conn, ga
 	go func() { defer close(pumped); io.Copy(s, up); cancel(); s.Close() }()
 	defer func() { cancel(); s.Close(); <-pumped }()
 	sign := SignFacts{Agent: agentGPG}
+	// A signature stays tracked until the next one is asked for, since the agent answers one command at a time.
+	finish := func() {}
+	defer func() { finish() }()
 	lines := bufio.NewScanner(s)
 	for lines.Scan() {
 		line := lines.Text()
@@ -70,9 +73,10 @@ func (socket *GPGAgent) serve(ctx context.Context, cancel func(), s net.Conn, ga
 			sign.Hash = rest
 		case command == "PKSIGN" || command == "PKDECRYPT":
 			sign.Op = strings.ToLower(command)
-			op, done := context.WithCancel(ctx)
+			finish()
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
 			err := gate(op, facts.Capture(sign.Describe(), nil))
-			done()
 			if err != nil {
 				fmt.Fprintf(s, "ERR %d %v <proxy>\n", assuanNotSupported, err)
 				continue

@@ -291,15 +291,19 @@ func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
 		return refused
 	}
 	if refused == nil {
-		refused = precondition(s.relabel(ctx, a.name, *r.Decision.Next, a, s.charge(a.name, req)))
+		refused = precondition(s.charge(ctx, a.name, req))
+	}
+	if refused == nil {
+		refused = precondition(s.relabel(ctx, a.name, *r.Decision.Next, a))
 	}
 	s.settleRecord(r, refused)
 	return refused
 }
 
 // An allowed request uses each rule with uses that applied to it once, and a recheck of it uses none.
-func (s held) charge(name string, req *request) (used map[string]int) {
+func (s held) charge(ctx context.Context, name string, req *request) error {
 	req.live, req.used = false, nil
+	var used map[string]int
 	for id, r := range req.rules {
 		if r.Uses != 0 && !slices.Contains(req.paid, id) {
 			if used == nil {
@@ -310,7 +314,14 @@ func (s held) charge(name string, req *request) (used map[string]int) {
 			req.paid = append(req.paid, id)
 		}
 	}
-	return used
+	if used == nil {
+		return nil
+	}
+	next := s.doc
+	next.Used = map[string]map[string]int{}
+	maps.Copy(next.Used, s.doc.Used)
+	next.Used[name] = used
+	return s.commit(ctx, next)
 }
 
 // The deadline runs from when the gaps last changed, so it holds while they do not.
@@ -494,24 +505,14 @@ func (s held) recheck(a *stream) bool {
 	return true
 }
 
-// Commits name's label, and its use counts when used is set.
-func (s held) relabel(ctx context.Context, name string, l format.Label, source *stream, used map[string]int) error {
-	old := s.label(name)
-	relabeled := old.Trust != l.Trust || old.Audience != l.Audience
-	if !relabeled && used == nil {
+func (s held) relabel(ctx context.Context, name string, l format.Label, source *stream) error {
+	if old := s.label(name); old.Trust == l.Trust && old.Audience == l.Audience {
 		return nil
 	}
 	next := s.doc
-	if relabeled {
-		next.Labels = maps.Clone(next.Labels)
-		next.Labels[name] = l
-	}
-	if used != nil {
-		next.Used = map[string]map[string]int{}
-		maps.Copy(next.Used, s.doc.Used)
-		next.Used[name] = used
-	}
-	if err := s.commit(ctx, next); err != nil || !relabeled {
+	next.Labels = maps.Clone(next.Labels)
+	next.Labels[name] = l
+	if err := s.commit(ctx, next); err != nil {
 		return err
 	}
 	s.records.Notify()

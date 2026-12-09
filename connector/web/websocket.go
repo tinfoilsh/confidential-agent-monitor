@@ -114,10 +114,15 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 		if err != nil {
 			return
 		}
+		decided, err := h.budget(ctx, int64(len(body)))
+		if err != nil {
+			return
+		}
 		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
 		op, done := context.WithCancel(ctx)
 		err = gate(op, facts.Capture(request.Describe(h.Setup)))
 		done()
+		decided()
 		if err != nil {
 			client.Close(websocket.StatusPolicyViolation, "request refused")
 			return
@@ -164,8 +169,10 @@ func websocketMessage(handshake *Request, kind websocket.MessageType, body []byt
 	}
 	layer.BodyKind = BodyJSON
 	var err error
-	layer.Body, err = decodeJSON(body)
-	if _, object := layer.Body.(map[string]any); kind != websocket.MessageText || int64(len(body)) > limit || err != nil || !object {
+	if kind == websocket.MessageText && int64(len(body)) <= limit {
+		layer.Body, err = decodeJSON(body)
+	}
+	if _, object := layer.Body.(map[string]any); err != nil || !object {
 		layer.Body, layer.BodyKind = nil, bodyOpaque
 		request.Invalid = fmt.Sprintf("WebSocket messages must be unambiguous JSON objects of at most %d MiB", limit>>20)
 	}

@@ -353,7 +353,7 @@ func (s held) setLabel(r *http.Request, l format.Label) (any, error) {
 	if l.Audience != config.InitialLabel.Audience {
 		l.Because["audience"] = cmp.Or(old.Because["audience"], "the owner")
 	}
-	if err := s.relabel(r.Context(), identity, l, nil, nil); err != nil {
+	if err := s.relabel(r.Context(), identity, l, nil); err != nil {
 		return nil, err
 	}
 	return s.view(r)

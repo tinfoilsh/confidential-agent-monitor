@@ -149,7 +149,7 @@ type Conn struct {
 type reader struct {
 	mu      sync.Mutex
 	pipe    net.Conn
-	reading bool
+	readers int
 }
 
 func NewConn(ch ssh.Channel, requests <-chan *ssh.Request) Conn {
@@ -163,14 +163,16 @@ func (c Conn) Done() <-chan struct{} { return c.closed }
 func (c Conn) Read(p []byte) (int, error) {
 	c.reader.mu.Lock()
 	pipe := c.reader.pipe
-	c.reader.reading = pipe == nil
+	if pipe == nil {
+		c.reader.readers++
+	}
 	c.reader.mu.Unlock()
 	if pipe != nil {
 		return pipe.Read(p)
 	}
 	n, err := c.Channel.Read(p)
 	c.reader.mu.Lock()
-	c.reader.reading = false
+	c.reader.readers--
 	c.reader.mu.Unlock()
 	return n, err
 }
@@ -191,7 +193,7 @@ func (c Conn) SetReadDeadline(t time.Time) error {
 	c.reader.mu.Lock()
 	defer c.reader.mu.Unlock()
 	if c.reader.pipe == nil {
-		if c.reader.reading {
+		if c.reader.readers > 0 {
 			return os.ErrNoDeadline
 		}
 		r, w := net.Pipe()
