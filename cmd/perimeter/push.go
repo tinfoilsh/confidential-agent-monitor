@@ -67,6 +67,8 @@ func (s held) push(f summaryFacts) {
 			// The browser dropped the subscription.
 			if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone {
 				s.locked(func(h held) { err = h.unsubscribe(s.life, sub.Endpoint) })
+			} else if res.StatusCode >= http.StatusMultipleChoices {
+				err = errors.New(res.Status)
 			}
 			if err != nil {
 				log.Printf("push: %v", err)
