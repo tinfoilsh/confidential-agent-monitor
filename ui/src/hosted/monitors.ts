@@ -4,7 +4,13 @@ import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
 import { sshPublicKey, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
-import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
+import {
+  MONITOR_REPO,
+  ownerKey,
+  signedOut,
+  type Container,
+  type Scope,
+} from "./session";
 import { TEMPLATES } from "./templates";
 import {
   monitorDigest,
@@ -17,6 +23,9 @@ const SPKI = "https://tinfoil.sh/key/spki/v1";
 const PROTOCOL = "monitor-owner-v1";
 const ED25519_SPKI = /^302a300506032b6570032100([0-9a-f]{64})$/;
 const X25519_SPKI = /^302a300506032b656e032100([0-9a-f]{64})$/;
+const UNSAVED = "tinfoil.terminal.unsaved-generation.v1";
+export const SIGNED_OUT_CHECKPOINT =
+  "You were signed out, so the Perimeter's newest state isn't saved with your keys yet. Sign in again to save it.";
 
 const hex = (text: string) =>
   Uint8Array.from(text.match(/../g)!, (byte) => parseInt(byte, 16));
@@ -186,7 +195,16 @@ export async function openMonitor({
       [await session({ open: "relay", instance_id }, at), inner],
       AbortSignal.any(at ? [signal, at] : [signal]),
     );
-  let floor = resource.min_generation!;
+  // A generation seen but not yet saved with the keys stays in this browser
+  // until a save covers it, so signing in again cannot lower the floor.
+  const unsavedKey = `${UNSAVED}|${keys.PROFILE}|${scope.user}|${resource.key_id}`;
+  const unsaved = () => {
+    const generation = Number(localStorage.getItem(unsavedKey));
+    return Number.isSafeInteger(generation) ? generation : 0;
+  };
+  const saved = resource.min_generation!;
+  const recovered = Math.max(saved, unsaved());
+  let floor = recovered;
   const call = rpcChannel(
     async () => openChannel(url, [await session({ open: "rpc" })], signal),
     refresh,
@@ -204,18 +222,28 @@ export async function openMonitor({
       at,
     );
   let checkpoints: Promise<unknown> = Promise.resolve();
+  const save = (generation: number) => {
+    if (generation > unsaved())
+      localStorage.setItem(unsavedKey, String(generation));
+    checkpoints = checkpoints
+      .then(() => scope.update(keys.checkpoint(resource.key_id, generation)))
+      .then(
+        () => {
+          if (unsaved() <= generation) localStorage.removeItem(unsavedKey);
+          onCheckpoint();
+        },
+        (cause) =>
+          onCheckpoint(
+            signedOut(cause)
+              ? SIGNED_OUT_CHECKPOINT
+              : `The Perimeter's newest state was not saved with your keys: ${cause instanceof Error ? cause.message : cause}`,
+          ),
+      );
+  };
   const client: OwnerApi & { call: Request } = {
     ...ownerApi(request, floor, (generation) => {
       floor = generation;
-      checkpoints = checkpoints
-        .then(() => scope.update(keys.checkpoint(resource.key_id, generation)))
-        .then(
-          () => onCheckpoint(),
-          (cause) =>
-            onCheckpoint(
-              `The Perimeter's newest state was not saved with your keys: ${cause instanceof Error ? cause.message : cause}`,
-            ),
-        );
+      save(generation);
     }),
     // Hosted callers also reach owner routes outside the shared management API.
     call: request,
@@ -224,6 +252,7 @@ export async function openMonitor({
   const snapshot: Snapshot = await client.read(signal);
   signal.throwIfAborted();
   checkHostKey(snapshot.view.host_key, hostKey());
+  if (floor === recovered && recovered > saved) save(recovered);
   return {
     row,
     resource,

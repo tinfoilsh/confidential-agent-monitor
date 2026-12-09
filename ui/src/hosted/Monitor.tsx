@@ -15,7 +15,12 @@ import { UUID, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { useAction } from "./KeyPanel";
-import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
+import {
+  SIGNED_OUT_CHECKPOINT,
+  joinMonitor,
+  openMonitor,
+  type OpenedMonitor,
+} from "./monitors";
 import { PRODUCT } from "./product";
 import { ResourceGate, useResource } from "./ResourcePage";
 import {
@@ -77,6 +82,8 @@ export default function Monitor(props: { session: Session }) {
   );
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
+  // Shown apart from other notices until a later save succeeds.
+  const [unsaved, setUnsaved] = createSignal("");
   const [cancelled, setCancelled] = createSignal(false);
   const [linking, setLinking] = createSignal(false);
   const [session, setSession] = createSignal<OpenedMonitor>();
@@ -113,6 +120,7 @@ export default function Monitor(props: { session: Session }) {
     reset: () => {
       setCancelled(false);
       setNotice("");
+      setUnsaved("");
       setLinking(false);
       setDetail(undefined);
       if (session() && !session()!.scope.live()) setSession(undefined);
@@ -123,7 +131,7 @@ export default function Monitor(props: { session: Session }) {
         scope,
         id,
         signal,
-        onCheckpoint: (problem) => setNotice(problem ?? ""),
+        onCheckpoint: (problem) => setUnsaved(problem ?? ""),
       });
       if (!signal.aborted && opened.scope.live()) {
         setSession(opened);
@@ -335,6 +343,20 @@ export default function Monitor(props: { session: Session }) {
       >
         {(opened) => (
           <>
+            <Show when={unsaved()}>
+              <p class="start-notice" role="alert">
+                {unsaved()}
+                <Show when={unsaved() === SIGNED_OUT_CHECKPOINT}>
+                  {" "}
+                  <button
+                    class="link"
+                    onClick={() => void props.session.signIn()}
+                  >
+                    Sign in
+                  </button>
+                </Show>
+              </p>
+            </Show>
             <Show when={notice()}>
               <p class="start-notice" role="alert">
                 {notice()}
