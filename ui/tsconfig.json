@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "ES2025.Intl", "ESNext.TypedArrays", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "ESNext.TypedArrays", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "preserve",

@@ -1144,14 +1144,27 @@ export function ordered(records: RequestRecord[], dismissed: string[] = []) {
   );
 }
 export const MINUTE = 60_000;
-const durationText = new Intl.DurationFormat("en", { style: "long" });
+const DURATION_UNITS = [
+  ["day", 24 * 60],
+  ["hour", 60],
+  ["minute", 1],
+] as const;
+// Intl.DurationFormat is missing from browsers the console still supports.
 export function duration(ms: number) {
-  const minutes = Math.ceil(ms / MINUTE);
-  return durationText.format({
-    days: Math.floor(minutes / (24 * 60)),
-    hours: Math.floor(minutes / 60) % 24,
-    minutes: minutes % 60,
-  });
+  let left = Math.ceil(ms / MINUTE);
+  return DURATION_UNITS.flatMap(([unit, size]) => {
+    const count = Math.floor(left / size);
+    left %= size;
+    return count
+      ? [
+          new Intl.NumberFormat("en", {
+            style: "unit",
+            unit,
+            unitDisplay: "long",
+          }).format(count),
+        ]
+      : [];
+  }).join(", ");
 }
 export function timeLeft(r: RequestRecord, now = Date.now()) {
   const s = Math.max(0, Math.round((Date.parse(r.expires!) - now) / 1000));
