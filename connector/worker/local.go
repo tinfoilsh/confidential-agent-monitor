@@ -76,13 +76,14 @@ func (m *Local) Start(ctx context.Context, config []byte, broker http.Handler) (
 		return Endpoint{}, errors.New("could not start connector worker sandbox")
 	}
 	done := make(chan struct{})
-	c := Endpoint{Context: childCtx, Dial: unixDial(apiPath), Done: done, Close: sync.OnceFunc(func() {
+	var exit error
+	c := Endpoint{Context: childCtx, Dial: unixDial(apiPath), Wait: func() error { <-done; return exit }, Close: sync.OnceFunc(func() {
 		cancel()
 		cmd.Process.Kill()
 		bl.Close()
 	})}
 	go func() {
-		cmd.Wait()
+		exit = cmd.Wait()
 		c.Close()
 		<-brokerDone
 		os.RemoveAll(directory)
@@ -92,7 +93,11 @@ func (m *Local) Start(ctx context.Context, config []byte, broker http.Handler) (
 	return c, nil
 }
 
+// ServeLocal makes this process the kernel's first choice to kill when memory runs out, then serves one connector.
 func ServeLocal(ctx context.Context, factory func(ctx context.Context, data json.RawMessage, host Host) (connector.Instance, error), broker string, limits Limits) error {
+	if err := os.WriteFile("/proc/self/oom_score_adj", []byte("1000"), 0); err != nil {
+		return err
+	}
 	file := os.NewFile(listenerFD, "connector-listener")
 	ln, err := net.FileListener(file)
 	file.Close()
