@@ -189,7 +189,46 @@ export function Agents(props: { expanded?: string; group?: string }) {
         </For>
       </div>
       <Groups expanded={props.group} />
+      <Show when={m.options.perimeter}>
+        {(perimeter) => (
+          <Disclosure
+            class="resource-disclosure section-disclosure setup-disclosure"
+            summary={<DisclosureHeading title="Use it from your terminal" />}
+          >
+            {() => <TerminalSetup perimeter={perimeter()} />}
+          </Disclosure>
+        )}
+      </Show>
     </>
+  );
+}
+function TerminalSetup(props: { perimeter: string }) {
+  const install = () =>
+    [
+      "curl -fsSL https://github.com/tinfoilsh/tinfoil-cli/raw/main/install.sh | sh",
+      "tinfoil login --sync",
+      "git clone https://github.com/tinfoilsh/confidential-agent-monitor",
+      "confidential-agent-monitor/install.sh",
+      `perimeter setup --tinfoil ${props.perimeter}`,
+    ].join("\n");
+  const use = "perimeter connections\nperimeter run -- claude";
+  let setup!: HTMLPreElement, usage!: HTMLPreElement;
+  return (
+    <div class="agent-setup-body">
+      <p>
+        On a Mac or Linux computer, install the Tinfoil and Perimeter CLIs, then
+        run setup. It verifies this Perimeter and adds the computer to it as an
+        identity, which you can then give access under Bunkers.
+      </p>
+      <pre ref={setup}>{install()}</pre>
+      <Copy text={install()} label="Copy setup commands" target={() => setup} />
+      <p>
+        Then see what the computer can use, and run commands such as Claude Code
+        through the Perimeter:
+      </p>
+      <pre ref={usage}>{use}</pre>
+      <Copy text={use} label="Copy commands" target={() => usage} />
+    </div>
   );
 }
 function Groups(props: { expanded?: string }) {
@@ -525,6 +564,9 @@ export function AddAgent() {
               copyLabel="Copy invite link"
             />
           )}
+        </Show>
+        <Show when={kind() === "device" && m.options.perimeter}>
+          {(perimeter) => <TerminalSetup perimeter={perimeter()} />}
         </Show>
         <Show when={kind() === "bunker"}>
           <label>
