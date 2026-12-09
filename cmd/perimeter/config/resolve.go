@@ -307,7 +307,8 @@ func partKey(rule string, part int) string {
 func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool {
 	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || equal(r.Scope, scope))
 	for name, value := range r.Parameters {
-		covers = covers && equal(value, parameters[name])
+		given, pinned := parameters[name]
+		covers = covers && pinned && equal(value, given)
 	}
 	return covers
 }
