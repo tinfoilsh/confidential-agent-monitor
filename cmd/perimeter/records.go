@@ -225,7 +225,7 @@ func (s held) findAnswerable(id string, input Answer, revision uint64) (*record,
 	if len(input.Reason) > maxReasonBytes {
 		return nil, fmt.Errorf("a reason must be at most %d bytes", maxReasonBytes)
 	}
-	if input.Minutes < 0 || time.Duration(input.Minutes)*time.Minute > maxAllowFor || input.Minutes != 0 && input.Choice != answerSave {
+	if input.Minutes < 0 || input.Minutes > int(maxAllowFor/time.Minute) || input.Minutes != 0 && input.Choice != answerSave {
 		return nil, fmt.Errorf("only a saved rule can expire, after at most %v", maxAllowFor)
 	}
 	r := s.findRecord(id)
