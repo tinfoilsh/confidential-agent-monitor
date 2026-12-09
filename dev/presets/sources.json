@@ -1149,6 +1149,39 @@
    "PutBucketNotification.virtual_hosted": "Deprecated by AWS; the current configuration operation serves the same route"
   }
  },
+ "aws_secrets_manager": {
+  "specs": [
+   {
+    "format": "botocore",
+    "github": "boto/botocore",
+    "ref": "develop",
+    "file": "botocore/data/secretsmanager/2017-10-17/service-2.json",
+    "kind": "botocore"
+   }
+  ],
+  "preset": "aws_secrets_manager",
+  "effects": {
+   "read": [
+    "ValidateResourcePolicy"
+   ],
+   "delete": [
+    "DeleteSecret"
+   ],
+   "admin": [
+    "DisassociateCrossAccountReplica",
+    "ReplicateSecretToRegions",
+    "StopReplicationToReplica"
+   ],
+   "delete,admin": [
+    "DeleteResourcePolicy",
+    "RemoveRegionsFromReplication"
+   ],
+   "share,admin": [
+    "AssociateCrossAccountReplica",
+    "PutResourcePolicy"
+   ]
+  }
+ },
  "aws_ses": {
   "specs": [
    {
@@ -1497,6 +1530,173 @@
    "share": [
     "AddPermission"
    ]
+  }
+ },
+ "aws_ssm": {
+  "specs": [
+   {
+    "format": "botocore",
+    "github": "boto/botocore",
+    "ref": "develop",
+    "file": "botocore/data/ssm/2014-11-06/service-2.json",
+    "kind": "botocore"
+   }
+  ],
+  "preset": "aws_ssm",
+  "effects": {
+   "write": [
+    "RemoveTagsFromResource"
+   ],
+   "delete": [
+    "DeleteParameter",
+    "DeleteParameters"
+   ],
+   "delete,admin": [
+    "DeleteResourcePolicy"
+   ],
+   "share,admin": [
+    "PutResourcePolicy"
+   ]
+  },
+  "exclusions": {
+   "AssociateOpsItemRelatedItem": "Systems Manager feature outside Parameter Store",
+   "CancelCommand": "Systems Manager feature outside Parameter Store",
+   "CancelMaintenanceWindowExecution": "Systems Manager feature outside Parameter Store",
+   "CreateActivation": "Systems Manager feature outside Parameter Store",
+   "CreateAssociation": "Systems Manager feature outside Parameter Store",
+   "CreateAssociationBatch": "Systems Manager feature outside Parameter Store",
+   "CreateCloudConnector": "Systems Manager feature outside Parameter Store",
+   "CreateDocument": "Systems Manager feature outside Parameter Store",
+   "CreateMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "CreateOpsItem": "Systems Manager feature outside Parameter Store",
+   "CreateOpsMetadata": "Systems Manager feature outside Parameter Store",
+   "CreatePatchBaseline": "Systems Manager feature outside Parameter Store",
+   "CreateResourceDataSync": "Systems Manager feature outside Parameter Store",
+   "DeleteActivation": "Systems Manager feature outside Parameter Store",
+   "DeleteAssociation": "Systems Manager feature outside Parameter Store",
+   "DeleteCloudConnector": "Systems Manager feature outside Parameter Store",
+   "DeleteDocument": "Systems Manager feature outside Parameter Store",
+   "DeleteInventory": "Systems Manager feature outside Parameter Store",
+   "DeleteMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "DeleteOpsItem": "Systems Manager feature outside Parameter Store",
+   "DeleteOpsMetadata": "Systems Manager feature outside Parameter Store",
+   "DeletePatchBaseline": "Systems Manager feature outside Parameter Store",
+   "DeleteResourceDataSync": "Systems Manager feature outside Parameter Store",
+   "DeregisterDefaultHostManagementConfiguration": "Systems Manager feature outside Parameter Store",
+   "DeregisterManagedInstance": "Systems Manager feature outside Parameter Store",
+   "DeregisterPatchBaselineForPatchGroup": "Systems Manager feature outside Parameter Store",
+   "DeregisterTargetFromMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "DeregisterTaskFromMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "DescribeActivations": "Systems Manager feature outside Parameter Store",
+   "DescribeAssociation": "Systems Manager feature outside Parameter Store",
+   "DescribeAssociationExecutionTargets": "Systems Manager feature outside Parameter Store",
+   "DescribeAssociationExecutions": "Systems Manager feature outside Parameter Store",
+   "DescribeAutomationExecutions": "Systems Manager feature outside Parameter Store",
+   "DescribeAutomationStepExecutions": "Systems Manager feature outside Parameter Store",
+   "DescribeAvailablePatches": "Systems Manager feature outside Parameter Store",
+   "DescribeDocument": "Systems Manager feature outside Parameter Store",
+   "DescribeDocumentPermission": "Systems Manager feature outside Parameter Store",
+   "DescribeEffectiveInstanceAssociations": "Systems Manager feature outside Parameter Store",
+   "DescribeEffectivePatchesForPatchBaseline": "Systems Manager feature outside Parameter Store",
+   "DescribeInstanceAssociationsStatus": "Systems Manager feature outside Parameter Store",
+   "DescribeInstanceInformation": "Systems Manager feature outside Parameter Store",
+   "DescribeInstancePatchStates": "Systems Manager feature outside Parameter Store",
+   "DescribeInstancePatchStatesForPatchGroup": "Systems Manager feature outside Parameter Store",
+   "DescribeInstancePatches": "Systems Manager feature outside Parameter Store",
+   "DescribeInstanceProperties": "Systems Manager feature outside Parameter Store",
+   "DescribeInventoryDeletions": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowExecutionTaskInvocations": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowExecutionTasks": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowExecutions": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowSchedule": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowTargets": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowTasks": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindows": "Systems Manager feature outside Parameter Store",
+   "DescribeMaintenanceWindowsForTarget": "Systems Manager feature outside Parameter Store",
+   "DescribeOpsItems": "Systems Manager feature outside Parameter Store",
+   "DescribePatchBaselines": "Systems Manager feature outside Parameter Store",
+   "DescribePatchGroupState": "Systems Manager feature outside Parameter Store",
+   "DescribePatchGroups": "Systems Manager feature outside Parameter Store",
+   "DescribePatchProperties": "Systems Manager feature outside Parameter Store",
+   "DescribeSessions": "Systems Manager feature outside Parameter Store",
+   "DisassociateOpsItemRelatedItem": "Systems Manager feature outside Parameter Store",
+   "GetAccessToken": "Systems Manager feature outside Parameter Store",
+   "GetAutomationExecution": "Systems Manager feature outside Parameter Store",
+   "GetCalendarState": "Systems Manager feature outside Parameter Store",
+   "GetCloudConnector": "Systems Manager feature outside Parameter Store",
+   "GetCommandInvocation": "Systems Manager feature outside Parameter Store",
+   "GetConnectionStatus": "Systems Manager feature outside Parameter Store",
+   "GetDefaultPatchBaseline": "Systems Manager feature outside Parameter Store",
+   "GetDeployablePatchSnapshotForInstance": "Systems Manager feature outside Parameter Store",
+   "GetDocument": "Systems Manager feature outside Parameter Store",
+   "GetExecutionPreview": "Systems Manager feature outside Parameter Store",
+   "GetInventory": "Systems Manager feature outside Parameter Store",
+   "GetInventorySchema": "Systems Manager feature outside Parameter Store",
+   "GetMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "GetMaintenanceWindowExecution": "Systems Manager feature outside Parameter Store",
+   "GetMaintenanceWindowExecutionTask": "Systems Manager feature outside Parameter Store",
+   "GetMaintenanceWindowExecutionTaskInvocation": "Systems Manager feature outside Parameter Store",
+   "GetMaintenanceWindowTask": "Systems Manager feature outside Parameter Store",
+   "GetOpsItem": "Systems Manager feature outside Parameter Store",
+   "GetOpsMetadata": "Systems Manager feature outside Parameter Store",
+   "GetOpsSummary": "Systems Manager feature outside Parameter Store",
+   "GetPatchBaseline": "Systems Manager feature outside Parameter Store",
+   "GetPatchBaselineForPatchGroup": "Systems Manager feature outside Parameter Store",
+   "GetServiceSetting": "Account-level Systems Manager setting that also governs features outside Parameter Store",
+   "ListAssociationVersions": "Systems Manager feature outside Parameter Store",
+   "ListAssociations": "Systems Manager feature outside Parameter Store",
+   "ListCloudConnectors": "Systems Manager feature outside Parameter Store",
+   "ListCommandInvocations": "Systems Manager feature outside Parameter Store",
+   "ListCommands": "Systems Manager feature outside Parameter Store",
+   "ListComplianceItems": "Systems Manager feature outside Parameter Store",
+   "ListComplianceSummaries": "Systems Manager feature outside Parameter Store",
+   "ListDocumentMetadataHistory": "Systems Manager feature outside Parameter Store",
+   "ListDocumentVersions": "Systems Manager feature outside Parameter Store",
+   "ListDocuments": "Systems Manager feature outside Parameter Store",
+   "ListInventoryEntries": "Systems Manager feature outside Parameter Store",
+   "ListNodes": "Systems Manager feature outside Parameter Store",
+   "ListNodesSummary": "Systems Manager feature outside Parameter Store",
+   "ListOpsItemEvents": "Systems Manager feature outside Parameter Store",
+   "ListOpsItemRelatedItems": "Systems Manager feature outside Parameter Store",
+   "ListOpsMetadata": "Systems Manager feature outside Parameter Store",
+   "ListResourceComplianceSummaries": "Systems Manager feature outside Parameter Store",
+   "ListResourceDataSync": "Systems Manager feature outside Parameter Store",
+   "ModifyDocumentPermission": "Systems Manager feature outside Parameter Store",
+   "PutComplianceItems": "Systems Manager feature outside Parameter Store",
+   "PutInventory": "Systems Manager feature outside Parameter Store",
+   "RegisterDefaultHostManagementConfiguration": "Systems Manager feature outside Parameter Store",
+   "RegisterDefaultPatchBaseline": "Systems Manager feature outside Parameter Store",
+   "RegisterPatchBaselineForPatchGroup": "Systems Manager feature outside Parameter Store",
+   "RegisterTargetWithMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "RegisterTaskWithMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "ResetServiceSetting": "Account-level Systems Manager setting that also governs features outside Parameter Store",
+   "ResumeSession": "Systems Manager feature outside Parameter Store",
+   "SendAutomationSignal": "Systems Manager feature outside Parameter Store",
+   "SendCommand": "Systems Manager feature outside Parameter Store",
+   "StartAccessRequest": "Systems Manager feature outside Parameter Store",
+   "StartAssociationsOnce": "Systems Manager feature outside Parameter Store",
+   "StartAutomationExecution": "Systems Manager feature outside Parameter Store",
+   "StartChangeRequestExecution": "Systems Manager feature outside Parameter Store",
+   "StartExecutionPreview": "Systems Manager feature outside Parameter Store",
+   "StartSession": "Systems Manager feature outside Parameter Store",
+   "StopAutomationExecution": "Systems Manager feature outside Parameter Store",
+   "TerminateSession": "Systems Manager feature outside Parameter Store",
+   "UpdateAssociation": "Systems Manager feature outside Parameter Store",
+   "UpdateAssociationStatus": "Systems Manager feature outside Parameter Store",
+   "UpdateCloudConnector": "Systems Manager feature outside Parameter Store",
+   "UpdateDocument": "Systems Manager feature outside Parameter Store",
+   "UpdateDocumentDefaultVersion": "Systems Manager feature outside Parameter Store",
+   "UpdateDocumentMetadata": "Systems Manager feature outside Parameter Store",
+   "UpdateMaintenanceWindow": "Systems Manager feature outside Parameter Store",
+   "UpdateMaintenanceWindowTarget": "Systems Manager feature outside Parameter Store",
+   "UpdateMaintenanceWindowTask": "Systems Manager feature outside Parameter Store",
+   "UpdateManagedInstanceRole": "Systems Manager feature outside Parameter Store",
+   "UpdateOpsItem": "Systems Manager feature outside Parameter Store",
+   "UpdateOpsMetadata": "Systems Manager feature outside Parameter Store",
+   "UpdatePatchBaseline": "Systems Manager feature outside Parameter Store",
+   "UpdateResourceDataSync": "Systems Manager feature outside Parameter Store",
+   "UpdateServiceSetting": "Account-level Systems Manager setting that also governs features outside Parameter Store",
+   "ValidateCloudConnector": "Systems Manager feature outside Parameter Store"
   }
  },
  "aws_textract": {

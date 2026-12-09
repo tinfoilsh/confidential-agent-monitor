@@ -105,6 +105,9 @@
   "aws_s3": {
     "src": "aws_s3.svg"
   },
+  "aws_secrets_manager": {
+    "src": "aws.svg"
+  },
   "aws_ses": {
     "src": "aws.svg"
   },
@@ -112,6 +115,9 @@
     "src": "aws.svg"
   },
   "aws_sqs": {
+    "src": "aws.svg"
+  },
+  "aws_ssm": {
     "src": "aws.svg"
   },
   "aws_textract": {
