@@ -28,7 +28,7 @@ import (
 type Endpoint struct {
 	Context context.Context
 	Dial    func(context.Context) (net.Conn, error)
-	Done    <-chan struct{}
+	Wait    func() error
 	Close   func()
 }
 
@@ -72,15 +72,27 @@ func (g Grants) certificate(name string) (*tls.Certificate, error) {
 	return g.Certificate(name)
 }
 
+var errClosed = errors.New("connector worker closed")
+
+// A Process starts its worker again at the next use after it exits; a start that fails stays its error.
 type Process struct {
+	start   func(ctx context.Context, config []byte, broker http.Handler) (Endpoint, error)
+	config  []byte
+	grants  Grants
+	limits  Limits
+	exited  func(error)
+	details json.RawMessage
+	run     sync.Mutex
+	child   *child
+	mu      sync.Mutex
+	err     error
+	next    uint64
+	streams map[string]*stream
+}
+
+type child struct {
 	Endpoint
-	grants    Grants
-	limits    Limits
 	transport *http.Transport
-	details   json.RawMessage
-	mu        sync.Mutex
-	next      uint64
-	streams   map[string]*stream
 }
 
 type stream struct {
@@ -89,7 +101,7 @@ type stream struct {
 	gate connector.Gate
 }
 
-func Launch(ctx context.Context, start func(ctx context.Context, config []byte, broker http.Handler) (Endpoint, error), data json.RawMessage, grants Grants, limits Limits) (*Process, error) {
+func Launch(ctx context.Context, start func(ctx context.Context, config []byte, broker http.Handler) (Endpoint, error), data json.RawMessage, grants Grants, limits Limits, exited func(error)) (*Process, error) {
 	boot := bootstrap{Data: data, Secrets: map[string]secretHandle{}}
 	for name, value := range grants.Secrets {
 		boot.Secrets[name] = secretHandle{value.Configured, value.OAuth, value.Placeholder}
@@ -105,39 +117,97 @@ func Launch(ctx context.Context, start func(ctx context.Context, config []byte, 
 		return nil, errors.New("worker configuration exceeds size limit")
 	}
 	grants.Secrets = maps.Clone(grants.Secrets)
-	running := &Process{grants: grants, limits: limits, streams: map[string]*stream{}}
-	running.Endpoint, err = start(ctx, raw, running.broker())
-	if err != nil {
+	p := &Process{start: start, config: raw, grants: grants, limits: limits, exited: exited, streams: map[string]*stream{}}
+	if p.child, p.details, err = p.launch(ctx); err != nil {
 		return nil, err
 	}
-	running.transport = dialFunc(running.Dial).transport(limits)
-	err = call(ctx, running.transport, readyPath, nil, &running.details)
+	if string(p.details) == "null" {
+		p.details = nil
+	}
+	return p, nil
+}
+
+func (p *Process) launch(ctx context.Context) (*child, json.RawMessage, error) {
+	endpoint, err := p.start(ctx, p.config, p.broker())
+	if err != nil {
+		return nil, nil, err
+	}
+	c := &child{endpoint, dialFunc(endpoint.Dial).transport(p.limits)}
+	var details json.RawMessage
+	err = call(ctx, c.transport, readyPath, nil, &details)
 	if err == nil {
 		err = ctx.Err()
 	}
 	if err != nil {
-		running.Close()
-		return nil, fmt.Errorf("connector worker startup: %w", err)
+		c.close()
+		return nil, nil, fmt.Errorf("connector worker startup: %w", err)
 	}
-	if string(running.details) == "null" {
-		running.details = nil
-	}
-	return running, nil
+	go func() {
+		err := c.Wait()
+		if p.exited != nil && p.Ready() != errClosed {
+			p.exited(err)
+		}
+	}()
+	return c, details, nil
 }
 
-func (p *Process) Ready() error { return p.Context.Err() }
+func (c *child) close() {
+	c.Close()
+	c.Wait()
+	c.transport.CloseIdleConnections()
+}
+
+func (p *Process) current() (*child, error) {
+	p.run.Lock()
+	defer p.run.Unlock()
+	if err := p.Ready(); err != nil {
+		return nil, err
+	}
+	if p.child.Context.Err() == nil {
+		return p.child, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), p.limits.Start)
+	defer cancel()
+	c, _, err := p.launch(ctx)
+	if err == nil {
+		p.child = c
+	}
+	p.mu.Lock()
+	if p.err == nil {
+		p.err = err
+	}
+	err = p.err
+	p.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func (p *Process) Ready() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.err
+}
 
 func (p *Process) Close() error {
-	p.Endpoint.Close()
-	<-p.Done
-	p.transport.CloseIdleConnections()
+	p.mu.Lock()
+	p.err = errClosed
+	p.mu.Unlock()
+	p.run.Lock()
+	defer p.run.Unlock()
+	p.child.close()
 	return nil
 }
 
 func (p *Process) Serve(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
 	defer conn.Close()
+	c, err := p.current()
+	if err != nil {
+		return
+	}
 	ctx, cancel := context.WithCancel(ctx)
-	stop := context.AfterFunc(p.Context, cancel)
+	stop := context.AfterFunc(c.Context, cancel)
 	defer func() { stop(); cancel() }()
 	p.mu.Lock()
 	if ctx.Err() != nil || len(p.streams) >= p.limits.Streams {
@@ -152,7 +222,7 @@ func (p *Process) Serve(ctx context.Context, conn net.Conn, name string, target 
 	raw, _ := json.Marshal(streamInfo{id, name, target})
 	header := http.Header{streamHeader: {base64.RawStdEncoding.EncodeToString(raw)}, "Connection": {"Upgrade"}, "Upgrade": {upgradeProtocol}}
 	request := &http.Request{Method: "GET", URL: &url.URL{Path: "/stream"}, Host: "worker", Header: header}
-	upstream, err := connect(ctx, p.Dial, request, http.StatusSwitchingProtocols, p.limits.Handshake)
+	upstream, err := connect(ctx, c.Dial, request, http.StatusSwitchingProtocols, p.limits.Handshake)
 	if err != nil {
 		return
 	}
@@ -165,10 +235,15 @@ func (p *Process) Instance() connector.Instance {
 
 func (p *Process) Control() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := p.current()
+		if err != nil {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		ctx, cancel := context.WithCancel(r.Context())
-		stop := context.AfterFunc(p.Context, cancel)
+		stop := context.AfterFunc(c.Context, cancel)
 		defer func() { stop(); cancel() }()
-		proxy := httputil.ReverseProxy{Transport: p.transport, Rewrite: func(r *httputil.ProxyRequest) {
+		proxy := httputil.ReverseProxy{Transport: c.transport, Rewrite: func(r *httputil.ProxyRequest) {
 			r.Out.URL.Scheme, r.Out.URL.Host, r.Out.Host = "http", "connector", "connector"
 			r.Out.URL.Path = "/control" + r.Out.URL.Path
 			r.Out.URL.RawPath = ""

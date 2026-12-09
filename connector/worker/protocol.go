@@ -18,7 +18,7 @@ import (
 
 type Limits struct {
 	Streams, Upstreams int
-	Handshake          time.Duration
+	Start, Handshake   time.Duration
 	Credential, Sign   time.Duration
 	Connections, Idle  int
 	PoolIdle           time.Duration

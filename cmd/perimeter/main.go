@@ -14,6 +14,9 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"runtime/debug"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -75,7 +78,7 @@ var (
 	events             = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 
-var workerLimits = worker.Limits{Streams: 128, Upstreams: 32, Handshake: connections.DialTimeout, Credential: credentialTimeout, Sign: 10 * time.Second,
+var workerLimits = worker.Limits{Streams: 128, Upstreams: 32, Start: connectorOpenTimeout, Handshake: connections.DialTimeout, Credential: credentialTimeout, Sign: 10 * time.Second,
 	Connections: 32, Idle: 8, PoolIdle: 30 * time.Second, Read: 10 * time.Second, ServeIdle: time.Minute, Drain: connections.RelayDrain}
 
 func init() {
@@ -140,6 +143,7 @@ func main() {
 		return
 	}
 
+	limitMemory()
 	development = !*production && strings.HasPrefix(*bucketURL, "file://")
 	if basePolicy != "" {
 		if _, err := config.PreparePolicy[requestFacts](context.Background(), new(config.Config), basePolicy); err != nil {
@@ -147,6 +151,10 @@ func main() {
 		}
 	}
 	if *connectorWorkers {
+		// Workers raise their own score; lowering this one needs CAP_SYS_RESOURCE.
+		if err := os.WriteFile("/proc/self/oom_score_adj", []byte("-500"), 0); err != nil {
+			log.Printf("keeping the default OOM score: %v", err)
+		}
 		workers = &worker.Local{Limits: workerLimits, Command: worker.Bubblewrap{Root: *workerRoot, Broker: workerBroker, TmpBytes: workerTmpBytes,
 			MemoryLimit: workerMemoryLimit, MaxProcs: workerMaxProcs, Args: []string{"--" + serveWorkerFlag}}.Command}
 	}
@@ -205,5 +213,29 @@ func main() {
 	s.close()
 	if err != nil {
 		log.Fatal(err)
+	}
+}
+
+// limitMemory makes the GC work harder once this process holds half of its cgroup's or the machine's memory.
+func limitMemory() {
+	if os.Getenv("GOMEMLIMIT") != "" {
+		return
+	}
+	var kb int64
+	if meminfo, err := os.ReadFile("/proc/meminfo"); err == nil {
+		_, total, _ := strings.Cut(string(meminfo), "MemTotal:")
+		fmt.Sscan(total, &kb)
+	}
+	limit := kb << 10
+	if cgroup, err := os.ReadFile("/proc/self/cgroup"); err == nil {
+		if path, v2 := strings.CutPrefix(strings.TrimSpace(string(cgroup)), "0::"); v2 {
+			raw, _ := os.ReadFile(filepath.Join("/sys/fs/cgroup", path, "memory.max"))
+			if bound, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64); err == nil && (limit == 0 || bound < limit) {
+				limit = bound
+			}
+		}
+	}
+	if limit > 0 {
+		debug.SetMemoryLimit(limit / 2)
 	}
 }
