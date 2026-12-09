@@ -578,7 +578,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 	if reason == "" || len(reason) > maxReasonBytes {
 		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReasonBytes)
 	}
-	if (input.Rules != nil) != (input.Minutes > 0) || input.Minutes > int(maxAllowFor/time.Minute) {
+	if (input.Rules != nil) != (input.Minutes != 0) || input.Minutes < 0 || input.Minutes > int(maxAllowFor/time.Minute) {
 		return nil, fmt.Errorf("proposed rules, and only they, need minutes of at most %v", maxAllowFor)
 	}
 	if policyFile != "" {
