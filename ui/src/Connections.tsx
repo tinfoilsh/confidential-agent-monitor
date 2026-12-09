@@ -1683,7 +1683,7 @@ function MatchOnlySetting(props: { name: string }) {
                   title: `Allow any request to ${props.name}?`,
                   description:
                     "Bunkers will be able to send requests the Perimeter does not recognize, including endpoints it has no definition for, with your credential. " +
-                    "Such requests get the strictest setting of any request the Perimeter recognizes on this connection, and may reach anyone.",
+                    "Access and effect settings still apply, but such requests are judged like Custom API requests, without knowing what they do.",
                   confirmLabel: "Allow any request",
                   destructive: true,
                 }))
