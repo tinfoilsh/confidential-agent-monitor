@@ -59,7 +59,9 @@ func (keys *SSHAgent) serve(ctx context.Context, s net.Conn, gate connector.Gate
 }
 
 func (a gatedAgent) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.SignatureFlags) (*ssh.Signature, error) {
-	if err := a.gate(a.ctx, facts.Capture(signEvent(key, data).Describe(), nil)); err != nil {
+	op, done := context.WithCancel(a.ctx)
+	defer done()
+	if err := a.gate(op, facts.Capture(signEvent(key, data).Describe(), nil)); err != nil {
 		return nil, err
 	}
 	return a.ExtendedAgent.SignWithFlags(key, data, flags)

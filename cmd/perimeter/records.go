@@ -553,7 +553,6 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	if d == nil {
 		return nil
 	}
-	h.awaitSaves()
 	disclosed, next := []string{}, h.label(d.p.Name)
 	var decision *config.Decision
 	for _, subject := range slices.Sorted(maps.Keys(d.decisions)) {
@@ -580,7 +579,7 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	// Each subject is rechecked as the read the filter decided for it.
 	for _, subject := range disclosed {
 		read := facts.Capture(perimeterCall(d.action, map[string]any{"subject": subject}), nil)
-		c.Stream.remember(&request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
+		h.remember(ctx, c.Stream, &request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
 	}
 	return nil
 }

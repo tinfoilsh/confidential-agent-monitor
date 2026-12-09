@@ -32,7 +32,6 @@ func (s held) subscribe(r *http.Request, sub format.PushSubscription) (any, erro
 	if u, err := url.Parse(sub.Endpoint); err != nil || u.Scheme != "https" || sub.Keys.P256dh == "" || sub.Keys.Auth == "" {
 		return nil, errors.New("a push subscription needs an HTTPS endpoint and its keys")
 	}
-	s.awaitSaves()
 	next := s.doc
 	next.Push = append(withoutEndpoint(next.Push, sub.Endpoint), sub)
 	next.Push = next.Push[max(0, len(next.Push)-maxPushSubscriptions):]
@@ -40,7 +39,6 @@ func (s held) subscribe(r *http.Request, sub format.PushSubscription) (any, erro
 }
 
 func (s held) unsubscribe(ctx context.Context, endpoint string) error {
-	s.awaitSaves()
 	next := s.doc
 	next.Push = withoutEndpoint(next.Push, endpoint)
 	return s.commit(ctx, next)

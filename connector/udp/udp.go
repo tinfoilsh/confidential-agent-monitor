@@ -49,9 +49,12 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 		datagram := make([]byte, maxDatagram)
 		for {
 			n, err := agent.Read(datagram)
-			if err != nil || gate(ctx, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil)) != nil {
+			op, done := context.WithCancel(ctx)
+			if err != nil || gate(op, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil)) != nil {
+				done()
 				return
 			}
+			done()
 			if upstream == nil {
 				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
 					return

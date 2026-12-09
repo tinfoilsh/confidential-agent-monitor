@@ -185,7 +185,9 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			err = errors.New("fast-path function calls are not supported")
 		}
 		if sql != "" {
-			err = gate(ctx, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
+			op, done := context.WithCancel(ctx)
+			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
+			done()
 		}
 		if err != nil {
 			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})

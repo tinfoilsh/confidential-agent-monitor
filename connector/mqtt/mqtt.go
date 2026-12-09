@@ -182,7 +182,9 @@ type proxy struct {
 }
 
 func (p *proxy) publish(command string, v *packets.PublishPacket) error {
-	return p.gate(p.ctx, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+	op, done := context.WithCancel(p.ctx)
+	defer done()
+	return p.gate(op, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
 }
 
 func (p *proxy) request(packet packets.ControlPacket) error {
@@ -215,8 +217,10 @@ func (p *proxy) request(packet packets.ControlPacket) error {
 		}
 		return p.publish("publish", publish)
 	case *packets.SubscribePacket:
+		op, done := context.WithCancel(p.ctx)
+		defer done()
 		for i, topic := range v.Topics {
-			if err := p.gate(p.ctx, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
+			if err := p.gate(op, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
 				return err
 			}
 		}

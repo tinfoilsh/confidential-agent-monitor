@@ -111,7 +111,10 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			if err := gate(ctx, facts.Capture((&RedisFacts{Command: commandName(args), Argv: args}).Describe(), nil)); err != nil {
+			op, done := context.WithCancel(ctx)
+			err = gate(op, facts.Capture((&RedisFacts{Command: commandName(args), Argv: args}).Describe(), nil))
+			done()
+			if err != nil {
 				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
 					return
 				}

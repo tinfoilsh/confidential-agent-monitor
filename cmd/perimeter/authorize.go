@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -70,8 +69,6 @@ var errNoAccess = errors.New("key has no agent access")
 
 const (
 	approvalWait = 2 * time.Minute
-	// A stream forgets its oldest allowed event beyond this many.
-	maxStreamEvents = 256
 )
 
 type stream struct {
@@ -282,7 +279,6 @@ func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*reco
 		var rules map[string]config.Rule
 		var refused *refusal
 		s.unlocked(func() { r, rules, refused = st.decide(ctx, p, a.connection, req) })
-		s.awaitSaves()
 		if st == s.settings.Load() && generation == s.doc.Generation {
 			return r, rules, refused
 		}
@@ -443,8 +439,7 @@ func (s *state) authorizeOperation(op, connected context.Context, a *stream, eve
 	s.locked(func(h held) {
 		if refused = h.authorize(ctx, a, req); refused == nil {
 			req.observed = nil
-			a.remember(req)
-			context.AfterFunc(op, func() { s.locked(func(held) { a.forget(req) }) })
+			s.remember(op, a, req)
 		}
 	})
 	if refused != nil {
@@ -467,25 +462,17 @@ func (s *state) quietRead(ctx context.Context, a *stream, call facts.Observation
 		req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), label: h.label(a.name), approved: []string{}}
 		r, _, refused := h.decideRequest(ctx, a, req)
 		if quiet = refused == nil && h.quiet(a, r.Decision); quiet {
-			a.remember(req)
+			s.remember(ctx, a, req)
 		}
 	})
 	return quiet
 }
 
-// A repeated event is rechecked once, with every approval it was allowed with.
-func (a *stream) remember(req *request) {
-	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return bytes.Equal(g.event, req.event) }); i >= 0 {
-		req.approved = slices.Compact(slices.Sorted(slices.Values(append(req.approved, a.allowed[i].approved...))))
-		a.allowed = slices.Delete(a.allowed, i, i+1)
-	}
-	if a.allowed = append(a.allowed, req); len(a.allowed) > maxStreamEvents {
-		a.allowed = slices.Delete(a.allowed, 0, 1)
-	}
-}
-
-func (a *stream) forget(req *request) {
-	a.allowed = slices.DeleteFunc(a.allowed, func(g *request) bool { return g == req })
+func (s *state) remember(op context.Context, a *stream, req *request) {
+	a.allowed = append(a.allowed, req)
+	context.AfterFunc(op, func() {
+		s.locked(func(held) { a.allowed = slices.DeleteFunc(a.allowed, func(g *request) bool { return g == req }) })
+	})
 }
 
 // Requests keep the label they were allowed under; a removed identity or connection ends the stream without a revoked record.
@@ -509,7 +496,6 @@ func (s held) recheck(a *stream) bool {
 
 // Commits name's label, and its use counts when used is set.
 func (s held) relabel(ctx context.Context, name string, l format.Label, source *stream, used map[string]int) error {
-	s.awaitSaves()
 	old := s.label(name)
 	relabeled := old.Trust != l.Trust || old.Audience != l.Audience
 	if !relabeled && used == nil {
@@ -525,7 +511,7 @@ func (s held) relabel(ctx context.Context, name string, l format.Label, source *
 		maps.Copy(next.Used, s.doc.Used)
 		next.Used[name] = used
 	}
-	if err := s.commitUnlocked(ctx, next); err != nil || !relabeled {
+	if err := s.commit(ctx, next); err != nil || !relabeled {
 		return err
 	}
 	s.records.Notify()
