@@ -401,12 +401,14 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 			return err
 		}
 		hosts, handler = c.Hosts(), c.Handler
+		p.Discovery = []string{c.Host}
 	} else {
 		c, err := ssh.ParseSFTP(spec.Config)
 		if err != nil {
 			return err
 		}
 		hosts = c.Hosts()
+		p.Discovery = []string{c.Host}
 		handler = func(dial netx.DialContext, host gossh.Signer, key func(context.Context) (string, error)) connector.Serve {
 			return c.Handler(dial, host, key, sftpLimits)
 		}
