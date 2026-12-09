@@ -1310,6 +1310,14 @@ export function agentAccess(
   });
 }
 
+const needsSignIn = (view: View, name: string) =>
+  !!view.fields[name]?.some((f) => f.kind === "oauth-required");
+// Connections that can't connect or need signing in again, as connectionStatus shows them.
+export const brokenConnections = (view: View) =>
+  Object.keys(connections(view))
+    .filter((name) => view.status[name]?.error || needsSignIn(view, name))
+    .sort();
+
 export function review(view: View, name: string): Review | undefined {
   const c = connections(view)[name];
   if (!c) return;
@@ -1322,7 +1330,7 @@ export function review(view: View, name: string): Review | undefined {
     name,
     state: status.state,
     error: status.error,
-    signIn: !!view.fields[name]?.some((f) => f.kind === "oauth-required"),
+    signIn: needsSignIn(view, name),
     blocked: s.blocked ?? 0,
     added: count("New"),
     changed: count("Changed"),
