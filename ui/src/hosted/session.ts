@@ -81,6 +81,11 @@ export const ownerKey = (row?: Container) =>
   row &&
   measuredEnv(row.config)[OWNER_ENV[row.repo] ?? OWNER_ENV[SANDBOX_REPO]];
 
+const SIGNED_OUT = "You were signed out. Sign in again to continue.";
+// The account service no longer accepts this sign-in, even with a fresh token.
+export const signedOut = (cause: unknown) =>
+  cause instanceof keys.ApiError && cause.status === 401;
+
 type Read<T> = { value?: T; error?: string; loading?: boolean };
 const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
@@ -112,27 +117,35 @@ export function createSession(clerk: Clerk) {
   async function bearer(
     who: { user?: string; account: string },
     signal?: AbortSignal,
+    fresh = false,
   ) {
-    const token = await clerk.session?.getToken();
+    const token = await clerk.session
+      ?.getToken({ skipCache: fresh })
+      .catch((cause) => {
+        // Clerk refuses to mint a token for a sign-in that expired or was revoked.
+        if (cause?.clerkError && [401, 404].includes(cause.status)) return null;
+        throw cause;
+      });
     signal?.throwIfAborted();
     // The token must still belong to the user and account the request was made for.
     if (
-      !token ||
       clerk.user?.id !== who.user ||
       (clerk.organization?.id ?? PERSONAL) !== who.account
     )
       throw new keys.ApiError(401, {
         error: "Your account changed. Try again.",
       });
+    if (!token) throw new keys.ApiError(401, { error: SIGNED_OUT });
     return token;
   }
   async function send(
     path: string,
     who: { user?: string; account: string },
     init: Parameters<keys.Api>[1] = {},
-  ) {
-    const token = await bearer(who, init.signal);
-    return fetch(keys.TARGETS.api_origin + path, {
+    fresh = false,
+  ): Promise<Response> {
+    const token = await bearer(who, init.signal, fresh);
+    const response = await fetch(keys.TARGETS.api_origin + path, {
       method: init.method ?? "GET",
       signal: init.signal,
       cache: "no-store",
@@ -144,6 +157,10 @@ export function createSession(clerk: Clerk) {
       },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
+    // A cached token can outlive its sign-in; only a fresh one shows whether the sign-in still stands.
+    return response.status === 401 && !fresh
+      ? send(path, who, init, true)
+      : response;
   }
   async function request(
     path: string,
