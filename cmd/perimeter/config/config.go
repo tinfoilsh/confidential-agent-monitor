@@ -48,8 +48,8 @@ type Requirement struct {
 }
 
 type Cover struct {
-	Connection string         `json:"connection"`
-	Action     string         `json:"action"`
+	Connection string         `json:"connection,omitempty"`
+	Action     string         `json:"action,omitempty"`
 	Operation  string         `json:"operation,omitempty"`
 	Parameters map[string]any `json:"parameters,omitempty"`
 	// How many requests it applies to; zero is any number.
@@ -68,16 +68,23 @@ type Rule struct {
 	Expires time.Time `json:"expires,omitzero"`
 	// Why its proposer asked for it.
 	Reason string `json:"reason,omitempty"`
-	// What else the rule covers, each counting uses of its own.
-	Also []Cover `json:"also,omitempty"`
+	// What the rule covers besides any action it names itself, each counting uses of its own.
+	Grants []Cover `json:"grants,omitempty"`
 }
 
 func (r Rule) Expired() bool { return !r.Expires.IsZero() && !time.Now().Before(r.Expires) }
 
 // A rule is each thing it covers, under the rest of what it says.
 func (r Rule) Parts() []Rule {
-	covers := append([]Cover{r.Cover}, r.Also...)
-	r.Also = nil
+	covers := slices.Clone(r.Grants)
+	for i := range covers {
+		// A grant that names no connection is for the rule's.
+		covers[i].Connection = cmp.Or(covers[i].Connection, r.Connection)
+	}
+	if r.Action != "" {
+		covers = append([]Cover{r.Cover}, covers...)
+	}
+	r.Grants = nil
 	parts := make([]Rule, len(covers))
 	for i, cover := range covers {
 		parts[i] = r
@@ -445,14 +452,14 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 				if to != "" && rules[id].Connection == from {
 					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "connection"}, Value: to})
 				}
-				also, renamed := slices.Clone(rules[id].Also), false
-				for i := range also {
-					if also[i].Connection == from {
-						also[i].Connection, renamed = to, true
+				grants, renamed := slices.Clone(rules[id].Grants), false
+				for i := range grants {
+					if grants[i].Connection == from {
+						grants[i].Connection, renamed = to, true
 					}
 				}
 				if to != "" && renamed {
-					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "also"}, Value: also})
+					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "grants"}, Value: grants})
 				}
 			}
 		}
@@ -637,18 +644,31 @@ func (p Proposal) ParseChanges(c *Config, identity string) ([]tomledit.Change, e
 	if _, declared := c.Identities[identity]; !declared && p.Rules != nil {
 		return nil, errors.New("only a declared identity can propose rules")
 	}
+	// The proposer chooses what the rule covers and how many requests each part applies to; the rest is the Perimeter's.
+	rule := Rule{Version: FactsVersion, Grants: slices.Clone(p.Rules), Requirements: []Requirement{}, Allow: true, Reason: p.Reason}
+	var named []string
 	for _, r := range p.Rules {
 		if r.Action == "" || r.Uses < 0 {
 			return nil, errors.New("a rule needs an action, and its uses cannot be negative")
 		}
+		if r.Connection != "" {
+			named = append(named, r.Connection)
+		}
+	}
+	// A connection the rules share is named once, for all of them.
+	if named = slices.Compact(slices.Sorted(slices.Values(named))); len(named) == 1 {
+		rule.Connection = named[0]
+		for i := range rule.Grants {
+			rule.Grants[i].Connection = ""
+		}
+	} else if slices.ContainsFunc(p.Rules, func(r Cover) bool { return r.Connection == "" }) {
+		return nil, errors.New("a rule needs a connection unless the others name just one")
 	}
 	if count := len(changes) + len(p.Rules); count == 0 || count > maxProposalChanges {
 		return nil, fmt.Errorf("proposal must contain 1-%d changes", maxProposalChanges)
 	}
 	if len(p.Rules) != 0 {
-		// The proposer chooses what the rule covers and how many requests each part applies to; the rest is the Perimeter's.
-		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()},
-			Value: Rule{Version: FactsVersion, Cover: p.Rules[0], Also: p.Rules[1:], Requirements: []Requirement{}, Allow: true, Reason: p.Reason}})
+		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()}, Value: rule})
 	}
 	return changes, nil
 }

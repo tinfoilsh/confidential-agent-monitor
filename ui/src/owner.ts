@@ -61,23 +61,22 @@ export type Refusal = {
   cause: "invalid" | "precondition" | "denied" | "rejected" | "expired";
   reasons?: string[];
 };
-export type Rule = {
-  enabled?: boolean;
-  version?: number;
+export type Cover = {
   connection: string;
   action: string;
   operation?: string;
-  scope?: Record<string, Json>;
   parameters?: Record<string, Json>;
+  uses?: number;
+};
+export type Rule = Partial<Cover> & {
+  enabled?: boolean;
+  version?: number;
+  scope?: Record<string, Json>;
   requirements?: Requirement[];
   allow?: boolean;
-  uses?: number;
   expires?: string;
   reason?: string;
-  also?: Pick<
-    Rule,
-    "connection" | "action" | "operation" | "parameters" | "uses"
-  >[];
+  grants?: (Omit<Cover, "connection"> & { connection?: string })[];
 };
 export type Identity = {
   key?: string;
@@ -1225,17 +1224,21 @@ const titlesOf = (view: View, connection: string) =>
       ),
     ).map((node) => [node.key, node.title]),
   );
-// A rule is each thing it covers, under the rest of what it says.
-export const ruleParts = (rule: Rule): Rule[] =>
-  [rule, ...(rule.also ?? [])].map((cover) => ({
+// A rule is each thing it covers, under the rest of what it says; a grant that names no connection is for the rule's.
+export const ruleParts = (rule: Rule): (Rule & Cover)[] =>
+  [
+    ...(rule.action ? [{ ...rule, action: rule.action }] : []),
+    ...(rule.grants ?? []),
+  ].map((cover) => ({
     ...rule,
     operation: undefined,
     parameters: undefined,
     uses: undefined,
     ...cover,
-    also: undefined,
+    connection: cover.connection ?? rule.connection ?? "",
+    grants: undefined,
   }));
-export function ruleTitle(view: View, r: Rule) {
+export function ruleTitle(view: View, r: Cover) {
   const titles = titlesOf(view, r.connection);
   return (
     r.action

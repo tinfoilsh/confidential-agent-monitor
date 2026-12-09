@@ -738,10 +738,12 @@ export function RuleText(props: {
       ? by[props.agent]?.[part ? `${props.id}/${part}` : props.id]
       : undefined;
   const stale = () => saved(m.view()!.config.stale);
+  const parts = () => owner.ruleParts(props.rule);
   return (
     <span>
       <strong>
-        {props.rule.reason || owner.ruleTitle(m.view()!, props.rule)}
+        {props.rule.reason ||
+          (parts()[0] && owner.ruleTitle(m.view()!, parts()[0]))}
         <Show when={stale()}>
           {" "}
           <span class="badge">Stale</span>
@@ -753,10 +755,10 @@ export function RuleText(props: {
           </span>
         </Show>
       </strong>
-      <For each={owner.ruleParts(props.rule)}>
+      <For each={parts()}>
         {(part, i) => (
           <small class="rule-scope">
-            <Show when={props.rule.reason}>
+            <Show when={props.rule.grants}>
               {part.connection} · {owner.ruleTitle(m.view()!, part)} ·{" "}
             </Show>
             {(() => {
