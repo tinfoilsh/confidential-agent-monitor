@@ -31,6 +31,7 @@ const (
 	ProposalsOthers    = "proposals.others"
 	AuditRead          = "audit.read"
 	CatalogsRead       = "catalogs.read"
+	DiagnosticsRead    = "diagnostics.read"
 	IdentityExplain    = "explain"
 	BunkersRelay       = "bunkers.relay"
 	RoutesPublish      = "routes.publish"

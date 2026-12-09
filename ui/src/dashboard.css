@@ -2196,6 +2196,9 @@ button.access-toggle:hover:not(:disabled) {
 .settings-card:last-child {
   border-bottom: 0;
 }
+.settings-card > p {
+  margin: 0;
+}
 .setting-title {
   display: block;
   color: var(--text);

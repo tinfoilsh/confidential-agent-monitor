@@ -268,7 +268,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	}
 	for _, name := range plan.updates {
 		c := plan.next.connections[name]
-		s.table.Stage(name, c.Network, c.Claim, s.connectorOpener(plan.next, c))
+		s.table.Stage(name, c.Network, c.Claim, s.connectorOpener(name, plan.next, c))
 	}
 	previous := s.settings.Swap(plan.next)
 	if previous != nil {
@@ -393,12 +393,12 @@ func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
 	if m.table.Connections()[name].State != core.StateError {
 		return m.viewAfter(r, nil)
 	}
-	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(st, c))
+	m.table.Stage(name, c.Network, c.Claim, m.connectorOpener(name, st, c))
 	m.table.Start()
 	return m.viewAfter(r, nil)
 }
 
-func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
+func (s *state) connectorOpener(connection string, st *settings, c *installed) core.Opener {
 	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
 		Certificate: func(name string) (*tls.Certificate, error) {
 			return st.authority.Issue(name, leafLifetime, leafBackdate)
@@ -410,19 +410,19 @@ func (s *state) connectorOpener(st *settings, c *installed) core.Opener {
 		grants.Secrets[name] = worker.Secret{Configured: value.Configured(), OAuth: value.OAuth(), Placeholder: c.placeholders[name], Value: value.Value}
 	}
 	if workers == nil {
-		return func(ctx context.Context) (connector.Instance, error) { return c.Open(ctx, grants.Host()) }
+		return s.connectors.observe(connection, func(ctx context.Context) (connector.Instance, error) { return c.Open(ctx, grants.Host()) })
 	}
-	return func(ctx context.Context) (connector.Instance, error) {
+	return s.connectors.observe(connection, func(ctx context.Context) (connector.Instance, error) {
 		data, err := json.Marshal(c.ConnectionSpec)
 		if err != nil {
 			return connector.Instance{}, err
 		}
-		p, err := worker.Launch(ctx, workers.Start, data, grants, workerLimits)
+		p, err := worker.Launch(ctx, s.connectors.track(connection, workers.Start), data, grants, workerLimits)
 		if err != nil {
 			return connector.Instance{}, err
 		}
 		return p.Instance(), nil
-	}
+	})
 }
 
 func (s held) secretUnchanged(id format.SecretID, value *credential.Value, before json.RawMessage) bool {

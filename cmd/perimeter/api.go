@@ -302,6 +302,9 @@ func (s *state) adminAPI(owner bool) http.Handler {
 	mux.Handle("GET /catalogs/updates", authorizedHandler(m, 0, pathCall(config.CatalogsRead), func(r *http.Request, _ struct{}) (any, error) {
 		return s.catalogUpdates(r.Context())
 	}))
+	mux.Handle("GET /diagnostics", authorizedHandler(m, 0, pathCall(config.DiagnosticsRead), func(*http.Request, struct{}) (any, error) {
+		return s.diagnostics(), nil
+	}))
 	mux.Handle("GET /audit", authorizedListHandler(m, config.AuditRead, func(r *http.Request, shows func(string) bool) (any, error) {
 		return s.readAuditPage(r.Context(), r.URL.Query().Get("before"), shows)
 	}))

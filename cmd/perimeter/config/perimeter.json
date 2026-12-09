@@ -17,6 +17,7 @@
       "proposals.others": { "title": "Propose changes beyond its own access", "effects": ["write"] },
       "audit.read": { "title": "Read the audit log", "effects": ["read"] },
       "catalogs.read": { "title": "Check for catalog updates", "effects": ["read"] },
+      "diagnostics.read": { "title": "Read diagnostics and the recent log", "effects": ["read"] },
       "explain": { "title": "Explain another identity's access", "effects": ["read"] },
       "bunkers.relay": { "title": "Relay to a bunker", "effects": ["execute"] },
       "routes.publish": { "title": "Publish device routes", "effects": ["execute"] },

@@ -568,9 +568,9 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 
 func sendsToConnection(facts.Observation) Flow { return Flow{SendsTo: config.SendsToConnection} }
 
-var privateActions = map[string]bool{config.RequestsRead: true, config.AuditRead: true}
+var privateActions = map[string]bool{config.RequestsRead: true, config.AuditRead: true, config.DiagnosticsRead: true}
 
-// Requests and the audit log are the owner's private data; every other action shows configuration, which is not.
+// Requests, the audit log and the Perimeter's own log are the owner's private data; every other action shows configuration, which is not.
 func PerimeterFlow(o facts.Observation) Flow {
 	if o.Operation != nil && privateActions[o.Operation.Action] {
 		return Flow{Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustTrusted}}

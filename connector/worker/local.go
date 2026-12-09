@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -64,25 +65,27 @@ func (m *Local) Start(ctx context.Context, config []byte, broker http.Handler) (
 		bl.Close()
 		return Endpoint{}, err
 	}
-	childCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	childCtx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	brokerDone := make(chan struct{})
 	go func() { defer close(brokerDone); serveRPC(childCtx, bl, broker, m.Limits) }()
 	cmd.Stdin = bytes.NewReader(config)
 	cmd.ExtraFiles = []*os.File{file}
 	if err := cmd.Start(); err != nil {
-		cancel()
+		cancel(nil)
 		bl.Close()
 		<-brokerDone
 		return Endpoint{}, errors.New("could not start connector worker sandbox")
 	}
 	done := make(chan struct{})
-	c := Endpoint{Context: childCtx, Dial: unixDial(apiPath), Done: done, Close: sync.OnceFunc(func() {
-		cancel()
+	c := Endpoint{Context: childCtx, Pid: cmd.Process.Pid, Dial: unixDial(apiPath), Done: done, Close: sync.OnceFunc(func() {
+		cancel(nil)
 		cmd.Process.Kill()
 		bl.Close()
 	})}
 	go func() {
 		cmd.Wait()
+		// Unless it was closed first, the worker's context ends with how it exited.
+		cancel(fmt.Errorf("connector worker exited: %s", cmd.ProcessState))
 		c.Close()
 		<-brokerDone
 		os.RemoveAll(directory)

@@ -35,6 +35,7 @@ import {
 } from "./components";
 import { useMonitor } from "./monitor";
 import { AgentConnectionAccess } from "./Agents";
+import { Diagnostics } from "./Diagnostics";
 import { SavedRules, ToolReview } from "./Approvals";
 
 const CATALOG_MATCH_LIMIT = 3;
@@ -319,6 +320,7 @@ function MyConnections(props: { expanded?: string }) {
       </Show>
       <CatalogDialog preset={chosen()} onClose={() => setChosen()} />
       <Show when={!query()}>
+        <Diagnostics />
         <GlobalPermissions />
       </Show>
     </>

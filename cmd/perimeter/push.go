@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -59,6 +60,11 @@ func (s held) push(f summaryFacts) {
 			res, err := webpush.SendNotificationWithContext(ctx, message, &webpush.Subscription{Endpoint: sub.Endpoint, Keys: webpush.Keys{P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth}},
 				&webpush.Options{HTTPClient: client, Subscriber: pushSubject, VAPIDPublicKey: keys.PushPublicKey, VAPIDPrivateKey: keys.PushPrivateKey,
 					TTL: int(approvalWait.Seconds()), Urgency: webpush.UrgencyHigh})
+			// An endpoint is a capability URL, so it is left out of the log.
+			var sending *url.Error
+			if errors.As(err, &sending) {
+				err = fmt.Errorf("%s: %w", sending.Op, sending.Err)
+			}
 			if err != nil {
 				log.Printf("push: %v", err)
 				return

@@ -157,6 +157,32 @@ export type CatalogUpdate = {
   // The update is to the presets the Perimeter ships with, not to a listed source.
   shipped?: boolean;
 };
+// Sizes are bytes; times are UTC. The cgroup's max is null without a limit.
+export type Diagnostics = {
+  go: string;
+  build: string;
+  started: string;
+  now: string;
+  memory: {
+    heap_inuse: number;
+    sys: number;
+    rss?: number;
+    cgroup?: {
+      current: number;
+      max: number | null;
+      oom: number;
+      oom_kill: number;
+    };
+  };
+  workers: { connection: string; pid?: number; rss?: number; exits: number }[];
+  connections: {
+    name: string;
+    state: string;
+    error?: string;
+    since?: string;
+  }[];
+  log: { time: string; text: string }[];
+};
 export type View = {
   generation: number;
   revision: number;
@@ -259,6 +285,7 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
+  diagnostics(signal?: AbortSignal): Promise<Diagnostics>;
   unlock(generation?: number, signal?: AbortSignal): Promise<View>;
   onboard(
     view: View,
@@ -613,6 +640,7 @@ export function ownerApi(
         signal,
       ),
     catalogUpdates: (signal) => get("/catalogs/updates", signal),
+    diagnostics: (signal) => get("/diagnostics", signal),
     unlock,
     async onboard(view, choices, signal) {
       if (onboarded(view)) return view;

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -165,25 +166,30 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 func (s *state) handlerForKey(o *owner, api http.Handler) sshtransport.HandlerForKey {
 	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
 		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
-			return s.ownerTunnel(api), nil
+			return loggedTunnel(config.OwnerName, "console", s.ownerTunnel(api)), nil
 		}
+		name := "unenrolled bunker"
 		if publisher, err := s.routes.PublisherTunnel(conn.User(), key, func(fingerprint string) (bool, error) {
 			if _, unlocked := s.generation(); !unlocked {
 				return false, errLocked
 			}
-			_, trusted := s.identities.Lookup(fingerprint)
+			p, trusted := s.identities.Lookup(fingerprint)
+			if trusted {
+				name = p.Name
+			}
 			return trusted, nil
 		}); publisher != nil || err != nil {
-			return publisher, err
+			return loggedTunnel(name, "route", publisher), err
 		}
 		if cert, ok := key.(*ssh.Certificate); ok && identityCA != nil {
 			return s.certificateTunnel(cert)
 		}
 		fingerprint := ssh.FingerprintSHA256(key)
-		if st := s.settings.Load(); st == nil || st.NameByFingerprint[fingerprint] == "" {
+		st := s.settings.Load()
+		if st == nil || st.NameByFingerprint[fingerprint] == "" {
 			return nil, errNoAccess
 		}
-		return s.agentTunnel(fingerprint), nil
+		return loggedTunnel(st.NameByFingerprint[fingerprint], "agent", s.agentTunnel(fingerprint)), nil
 	}
 }
 
@@ -195,11 +201,37 @@ func (s *state) certificateTunnel(cert *ssh.Certificate) (sshtransport.Handler, 
 	if _, err := s.bindCertificate(p); err != nil {
 		return nil, err
 	}
-	return func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+	return loggedTunnel(p.Name, "agent", func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		if s.registerCertificate(p, time.Unix(int64(cert.ValidBefore), 0)) == nil {
 			s.agentTunnel(p.Key)(conn, chans, reqs)
 		}
-	}, nil
+	}), nil
+}
+
+// A tunnel's open and close are logged with its identity, so a dropped session can be placed in time.
+func loggedTunnel(name, kind string, next sshtransport.Handler) sshtransport.Handler {
+	if next == nil {
+		return nil
+	}
+	return func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+		opened := time.Now()
+		log.Printf("ssh: %s %s tunnel opened", name, kind)
+		go func() {
+			reason := conn.Wait()
+			var op *net.OpError
+			switch {
+			case errors.Is(reason, io.EOF):
+				reason = errors.New("closed by the other end")
+			case errors.Is(reason, net.ErrClosed):
+				reason = errors.New("closed by the Perimeter")
+			case errors.As(reason, &op):
+				// The peer's address is left out of the log.
+				reason = op.Err
+			}
+			log.Printf("ssh: %s %s tunnel closed after %s: %v", name, kind, time.Since(opened).Round(time.Second), reason)
+		}()
+		next(conn, chans, reqs)
+	}
 }
 
 var (

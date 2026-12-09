@@ -27,6 +27,7 @@ import (
 
 type Endpoint struct {
 	Context context.Context
+	Pid     int
 	Dial    func(context.Context) (net.Conn, error)
 	Done    <-chan struct{}
 	Close   func()
@@ -125,7 +126,7 @@ func Launch(ctx context.Context, start func(ctx context.Context, config []byte, 
 	return running, nil
 }
 
-func (p *Process) Ready() error { return p.Context.Err() }
+func (p *Process) Ready() error { return context.Cause(p.Context) }
 
 func (p *Process) Close() error {
 	p.Endpoint.Close()
