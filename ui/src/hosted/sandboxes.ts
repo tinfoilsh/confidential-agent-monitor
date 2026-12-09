@@ -377,8 +377,8 @@ export async function connectSandbox({
   );
   const status = await sandbox.status(signal);
   const agent = agentKey(resource);
-  const hostKey = monitor.hostKey();
   const { view } = await monitor.client.read(signal);
+  const hostKey = monitor.hostKey();
   checkHostKey(view.host_key, hostKey);
   const known = Object.values(view.config.identities ?? {}).some(
     (identity) => identity.key === agent,
@@ -425,13 +425,14 @@ export async function openBunker(
 
 // After a Monitor restart, re-links each still-authorized, bound sandbox to the
 // newly verified host key; removed identities and CLI-held sandboxes are left alone.
-export async function relinkSandboxes(monitor: OpenedMonitor) {
+export async function relinkSandboxes(
+  monitor: OpenedMonitor,
+  { view } = monitor.snapshot,
+) {
   const failures: string[] = [];
   const hostKey = monitor.hostKey();
-  checkHostKey(monitor.snapshot.view.host_key, hostKey);
-  const identities = Object.values(
-    monitor.snapshot.view.config.identities ?? {},
-  );
+  checkHostKey(view.host_key, hostKey);
+  const identities = Object.values(view.config.identities ?? {});
   const rows = (await monitor.scope.fresh()).filter(
     (row) => routed(monitor, row) && row.status === "running",
   );
