@@ -736,6 +736,10 @@ export function RuleText(props: {
     props.agent !== undefined && props.id !== undefined
       ? m.view()!.config.stale?.[props.agent]?.[props.id]
       : undefined;
+  const used = (grant: number) =>
+    props.agent !== undefined && props.id !== undefined
+      ? (m.view()!.used?.[props.agent]?.[`${props.id}/${grant}`] ?? 0)
+      : 0;
   return (
     <span>
       <strong>
@@ -753,7 +757,37 @@ export function RuleText(props: {
           </span>
         </Show>
       </strong>
-      <RuleGrants rule={props.rule} agent={props.agent} id={props.id} />
+      <For each={props.rule.grants}>
+        {(grant, i) => (
+          <small class="rule-scope">
+            <Show when={props.rule.reason || props.rule.grants.length > 1}>
+              {grant.connection} · {owner.ruleTitle(m.view()!, grant)} ·{" "}
+            </Show>
+            {(() => {
+              const text = owner.scopeText(
+                m.view()!,
+                grant.connection,
+                props.rule.scope ?? grant.parameters,
+              );
+              return typeof text === "string" ? (
+                <code title={text}>{text}</code>
+              ) : (
+                <For each={text} fallback="Any request">
+                  {(t) => <code title={t}>{t}</code>}
+                </For>
+              );
+            })()}
+            <Show when={grant.uses}>
+              {(uses) => (
+                <>
+                  {" "}
+                  · {Math.max(0, uses() - used(i()))} of {uses()} uses left
+                </>
+              )}
+            </Show>
+          </small>
+        )}
+      </For>
       <Show when={props.rule.expires}>
         {(expires) => (
           <small class="muted">
@@ -768,56 +802,6 @@ export function RuleText(props: {
       </Show>
       {props.children}
     </span>
-  );
-}
-export function RuleGrants(props: {
-  rule: owner.Rule;
-  agent?: string;
-  id?: string;
-}) {
-  const m = useMonitor();
-  return (
-    <For each={props.rule.grants}>
-      {(grant, i) => {
-        const cover = {
-          ...grant,
-          connection: grant.connection ?? props.rule.connection ?? "",
-        };
-        const scope = () =>
-          owner.scopeText(
-            m.view()!,
-            cover.connection,
-            props.rule.scope ?? grant.parameters,
-          );
-        const used = () =>
-          m.view()!.used?.[props.agent ?? ""]?.[`${props.id}/${i()}`] ?? 0;
-        return (
-          <small class="rule-scope">
-            <Show when={props.rule.reason || props.rule.grants.length > 1}>
-              {cover.connection} · {owner.ruleTitle(m.view()!, cover)} ·{" "}
-            </Show>
-            {(() => {
-              const text = scope();
-              return typeof text === "string" ? (
-                <code title={text}>{text}</code>
-              ) : (
-                <For each={text} fallback="Any request">
-                  {(t) => <code title={t}>{t}</code>}
-                </For>
-              );
-            })()}
-            <Show when={grant.uses}>
-              {(uses) => (
-                <>
-                  {" "}
-                  · {Math.max(0, uses() - used())} of {uses()} uses left
-                </>
-              )}
-            </Show>
-          </small>
-        );
-      }}
-    </For>
   );
 }
 // Row actions stay outside the disclosure so they are available when it is closed.

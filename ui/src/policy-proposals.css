@@ -104,9 +104,8 @@
 .proposal-access > small {
   color: var(--muted);
 }
-.proposal-group > .rule-scope {
+.proposal-access > span > :is(strong, small) {
   display: block;
-  margin: 0 14px 12px;
 }
 .proposal-label {
   color: var(--muted);

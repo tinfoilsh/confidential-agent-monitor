@@ -7,13 +7,7 @@ import {
   refresh,
 } from "solid-js";
 import * as owner from "./owner.js";
-import {
-  ConnectorIcon,
-  Disclosure,
-  Icon,
-  RuleGrants,
-  createRecord,
-} from "./components";
+import { ConnectorIcon, Disclosure, Icon, createRecord } from "./components";
 import { useMonitor } from "./monitor";
 import "./policy-proposals.css";
 
@@ -400,22 +394,66 @@ function ConnectionChanges(props: {
 
 // What a proposal changes, in the owner's terms, then the exact source diff.
 export function ProposalChanges(props: { record: owner.RequestRecord }) {
+  const m = useMonitor();
   return (
     <>
       <For each={proposalConnections(props.record)}>
         {(name) => <ConnectionChanges record={props.record} name={name} />}
       </For>
       <For each={(props.record.changes ?? []).filter(isRule)}>
-        {(change) => (
-          <section class="proposal-group">
-            <h4>
-              Allowed for{" "}
-              {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)} once
-              approved
-            </h4>
-            <RuleGrants rule={change.value as owner.Rule} />
-          </section>
-        )}
+        {(change) => {
+          const rule = change.value as owner.Rule;
+          return (
+            <section class="proposal-group">
+              <h4>
+                Allowed for{" "}
+                {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)}{" "}
+                once approved
+              </h4>
+              <For each={rule.grants}>
+                {(grant) => {
+                  // A proposed rule may name one connection for all its grants.
+                  const cover = {
+                    ...grant,
+                    connection: grant.connection ?? rule.connection ?? "",
+                  };
+                  const scope = [
+                    owner.scopeText(
+                      m.view()!,
+                      cover.connection,
+                      grant.parameters,
+                    ),
+                  ].flat();
+                  return (
+                    <div class="proposal-access">
+                      <ConnectorIcon
+                        preset={proposalPreset(
+                          props.record,
+                          m.view()!,
+                          cover.connection,
+                        )}
+                      />
+                      <span>
+                        <strong>{owner.ruleTitle(m.view()!, cover)}</strong>
+                        <small class="muted">
+                          {[
+                            cover.connection,
+                            ...(scope.length ? scope : ["Any request"]),
+                            ...(grant.uses
+                              ? [
+                                  `${grant.uses} ${grant.uses === 1 ? "use" : "uses"}`,
+                                ]
+                              : []),
+                          ].join(" · ")}
+                        </small>
+                      </span>
+                    </div>
+                  );
+                }}
+              </For>
+            </section>
+          );
+        }}
       </For>
       <Show when={props.record.facts.details?.policy}>
         {(policy) => (

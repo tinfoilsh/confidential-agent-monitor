@@ -219,18 +219,6 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 	return changes, nil
 }
 
-// A proposed rule lasts its minutes from the approval.
-func (r *record) started() []tomledit.Change {
-	changes := slices.Clone(r.Changes)
-	for i, change := range changes {
-		if rule, ok := change.Value.(config.Rule); ok {
-			rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
-			changes[i].Value = rule
-		}
-	}
-	return changes
-}
-
 func (s held) findAnswerable(id string, input Answer, revision uint64) (*record, error) {
 	if revision != s.doc.Revision {
 		return nil, errPolicyConflict
@@ -315,7 +303,15 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			}
 			saved.record = r
 			if input.Choice != answerSave {
-				return r.started(), nil
+				changes := slices.Clone(r.Changes)
+				for i, change := range changes {
+					// A proposed rule lasts its minutes from the approval.
+					if rule, ok := change.Value.(config.Rule); ok {
+						rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
+						changes[i].Value = rule
+					}
+				}
+				return changes, nil
 			}
 			return h.ruleChange(r, input.Minutes)
 		}, check: func(h held) error {

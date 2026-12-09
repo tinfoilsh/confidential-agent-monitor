@@ -212,7 +212,7 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
 	t := c.tiersFor(identity, groups, connection, nil)
-	r := Resolved{Reaches: t.reaches || c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
+	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
