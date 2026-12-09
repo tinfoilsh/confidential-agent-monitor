@@ -9,9 +9,17 @@ import {
   omit,
   onCleanup,
   onSettled,
+  untrack,
   useContext,
   type Accessor,
 } from "solid-js";
+import {
+  Virtualizer,
+  elementScroll,
+  observeElementOffset,
+  observeElementRect,
+  type VirtualizerOptions,
+} from "@tanstack/virtual-core";
 import type { JSX } from "@solidjs/web";
 import { normalizeProps, useMachine } from "@zag-js/solid";
 import * as tagsInput from "@zag-js/tags-input";
@@ -425,6 +433,49 @@ export function Disclosure(props: {
       <Show when={visited()}>{props.children(open)}</Show>
     </details>
   );
+}
+// Rows are drawn only around the visible part of a list, at this height until measured.
+const ROW_ESTIMATE_PX = 49;
+const OVERSCAN_ROWS = 6;
+// Each drawn row takes ref={virtualizer.measureElement} and its data-index; the list takes padding().
+export function createVirtualRows(
+  options: () => Pick<
+    VirtualizerOptions<Element, Element>,
+    "count" | "getScrollElement" | "getItemKey"
+  > &
+    Partial<VirtualizerOptions<Element, Element>>,
+) {
+  const [version, setVersion] = createSignal(0);
+  const all = (): VirtualizerOptions<Element, Element> => ({
+    estimateSize: () => ROW_ESTIMATE_PX,
+    overscan: OVERSCAN_ROWS,
+    scrollToFn: elementScroll,
+    observeElementRect,
+    observeElementOffset,
+    useAnimationFrameWithResizeObserver: true,
+    ...options(),
+    onChange: () => setVersion((v) => v + 1),
+  });
+  const virtualizer = new Virtualizer(untrack(all));
+  createEffect(all, (next) => {
+    virtualizer.setOptions(next);
+    setVersion((v) => v + 1);
+  });
+  onSettled(() => {
+    const cleanup = virtualizer._didMount();
+    virtualizer._willUpdate();
+    return cleanup;
+  });
+  const items = createMemo(() => (version(), virtualizer.getVirtualItems()));
+  // Item offsets count from the top of the scroll element, which is scrollMargin above the list.
+  const padding = () => {
+    const margin = virtualizer.options.scrollMargin;
+    return {
+      "padding-top": `${(items()[0]?.start ?? margin) - margin}px`,
+      "padding-bottom": `${virtualizer.getTotalSize() - ((items().at(-1)?.end ?? margin) - margin)}px`,
+    };
+  };
+  return { virtualizer, items, padding };
 }
 export function Empty(props: {
   title: string;

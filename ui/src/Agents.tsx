@@ -1,21 +1,11 @@
 import {
   For,
   Show,
-  createEffect,
   createMemo,
   createOptimistic,
   createSignal,
   createUniqueId,
-  onSettled,
-  untrack,
 } from "solid-js";
-import {
-  Virtualizer,
-  elementScroll,
-  observeElementOffset,
-  observeElementRect,
-  type VirtualizerOptions,
-} from "@tanstack/virtual-core";
 import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
@@ -36,6 +26,7 @@ import {
   Search,
   SectionHeading,
   SkeletonRows,
+  createVirtualRows,
   href,
 } from "./components";
 import { useMonitor } from "./monitor";
@@ -1066,9 +1057,6 @@ export function AgentConnectionAccess(props: {
     </div>
   );
 }
-// Rows are drawn only around the visible part of the list, at this height until measured.
-const ROW_ESTIMATE_PX = 49;
-const OVERSCAN_ROWS = 6;
 // Named for its bunker, so the rows below read as that bunker's settings.
 function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
@@ -1079,30 +1067,11 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
     ),
   ]);
   let list!: HTMLDivElement;
-  const [version, setVersion] = createSignal(0);
-  const options = (): VirtualizerOptions<HTMLDivElement, HTMLDivElement> => ({
+  const { virtualizer, items, padding } = createVirtualRows(() => ({
     count: rows().length,
     getScrollElement: () => list,
-    estimateSize: () => ROW_ESTIMATE_PX,
     getItemKey: (index) => rows()[index],
-    overscan: OVERSCAN_ROWS,
-    scrollToFn: elementScroll,
-    observeElementRect,
-    observeElementOffset,
-    useAnimationFrameWithResizeObserver: true,
-    onChange: () => setVersion((v) => v + 1),
-  });
-  const virtualizer = new Virtualizer(untrack(options));
-  createEffect(options, (next) => {
-    virtualizer.setOptions(next);
-    setVersion((v) => v + 1);
-  });
-  onSettled(() => {
-    const cleanup = virtualizer._didMount();
-    virtualizer._willUpdate();
-    return cleanup;
-  });
-  const items = createMemo(() => (version(), virtualizer.getVirtualItems()));
+  }));
   return (
     <section
       class="stack gap-12"
@@ -1119,12 +1088,7 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
         }
       />
       <div class="agent-access virtual" ref={list}>
-        <div
-          style={{
-            "padding-top": `${items()[0]?.start ?? 0}px`,
-            "padding-bottom": `${virtualizer.getTotalSize() - (items().at(-1)?.end ?? 0)}px`,
-          }}
-        >
+        <div style={padding()}>
           <For each={items().map((item) => rows()[item.index])}>
             {(connection, i) => (
               <AgentConnectionAccess

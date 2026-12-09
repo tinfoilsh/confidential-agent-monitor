@@ -974,6 +974,83 @@ export const presetOf = (view: View, name: string): Omit<Preset, "defaults"> =>
   view.presets[connections(view)[name]?.preset] ?? UNKNOWN_PRESET;
 export const matchOnly = (view: View, name: string) =>
   !!connections(view)[name]?.match_only;
+const SSH_PORT = 22;
+export type SSHHost = {
+  host: string;
+  port: number;
+  user: string;
+  host_key: string;
+};
+type SSHSetup = { [key: string]: Json } | undefined;
+const sshHost = (s: SSHSetup): SSHHost => ({
+  host: String(s?.host ?? ""),
+  port: Number(s?.port) || SSH_PORT,
+  user: String(s?.user ?? ""),
+  host_key: String(s?.host_key ?? ""),
+});
+// An SSH or SFTP server and the jump hosts the Perimeter logs in to on the way, first hop first.
+export function sshRoute(view: View, name: string) {
+  const c = connections(view)[name],
+    kind = kindOf(c);
+  if (kind !== "ssh" && kind !== "sftp") return;
+  const server = setupOf(c),
+    jumps: SSHHost[] = [];
+  // As the connector reads it, a jump with no host is none.
+  for (
+    let jump = server?.jump as SSHSetup;
+    jump?.host;
+    jump = jump.jump as SSHSetup
+  )
+    jumps.unshift(sshHost(jump));
+  return { server: sshHost(server), jumps };
+}
+export type SSHRoute = NonNullable<ReturnType<typeof sshRoute>>;
+export const sshAddress = ({ host, port, user }: SSHHost) =>
+  `${user ? `${user}@` : ""}${host.includes(":") ? `[${host}]` : host}:${port}`;
+export const sshVia = ({ jumps }: SSHRoute) =>
+  jumps.length ? `via ${jumps.map((jump) => jump.host).join(" → ")}` : "";
+// The public key without the comment that names its connection.
+const sshKey = (view: View, name: string) =>
+  view.fields?.[name]
+    ?.find((f) => f.public_key)
+    ?.public_key?.split(" ", 2)
+    .join(" ");
+// Servers imported together share one generated key.
+export function serversSharingKey(view: View, name: string) {
+  const key = sshKey(view, name);
+  return key
+    ? serviceNames(view)
+        .filter((other) => other !== name && sshKey(view, other) === key)
+        .sort()
+    : [];
+}
+export const SSH_GROUP = "SSH servers";
+// What a search of the connections list matches; a server also matches its group and each address on its route.
+export const connectionSearch = (view: View) =>
+  serviceNames(view)
+    .sort()
+    .map((name) => {
+      const route = sshRoute(view, name);
+      return {
+        name,
+        ssh: !!route,
+        search: [
+          name,
+          presetOf(view, name).title,
+          ...(route
+            ? [SSH_GROUP, ...[route.server, ...route.jumps].map(sshAddress)]
+            : []),
+        ]
+          .join(" ")
+          .toLowerCase(),
+      };
+    });
+// Connections that cannot connect or wait for the owner.
+export const needAttention = (view: View, names: string[]) =>
+  names.filter((name) => {
+    const state = connectionStatus(review(view, name))?.state;
+    return state === "error" || state === "review";
+  }).length;
 const fill = (text: string, scope?: { [key: string]: any }) =>
   text.replace(/\{(\w+)\}/g, (m, k) => scope?.[k] ?? m);
 const filled = <T>(c: T, values?: { [key: string]: any }): T =>
