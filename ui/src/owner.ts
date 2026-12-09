@@ -69,6 +69,7 @@ export type Rule = {
   operation?: string;
   scope?: Record<string, Json>;
   requirements?: Requirement[];
+  expires?: string;
 };
 export type Identity = {
   key?: string;
@@ -162,6 +163,7 @@ export type View = {
   catalog_id?: string;
   host_key: string;
   host_id: string;
+  push_key?: string;
   ca: string;
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
@@ -278,8 +280,14 @@ export type OwnerApi = {
     id: string,
     decision: Choice,
     gaps?: string[],
+    minutes?: number,
     signal?: AbortSignal,
   ): Promise<View>;
+  push(
+    subscription: PushSubscriptionJSON & { url?: string },
+    remove?: boolean,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   enroll(
     identities: {
       [name: string]: { key: string; routes: boolean; restore: boolean };
@@ -640,13 +648,15 @@ export function ownerApi(
         signal,
       );
     },
-    decide: (id, decision, gaps, signal) =>
+    decide: (id, decision, gaps, minutes, signal) =>
       snapshot(
         "POST",
         `/requests/${encodeURIComponent(id)}`,
-        { decision, gaps, revision },
+        { decision, gaps, minutes, revision },
         signal,
       ),
+    push: (subscription, remove, signal) =>
+      post(remove ? "/push/remove" : "/push", subscription, signal),
     enroll: (identities, signal) =>
       snapshot("POST", "/enroll", identities, signal),
     signIn: (connection, name, redirect, credential, signal) =>
@@ -1132,6 +1142,29 @@ export function ordered(records: RequestRecord[], dismissed: string[] = []) {
         ? Date.parse(a.expires!) - Date.parse(b.expires!)
         : 0),
   );
+}
+export const MINUTE = 60_000;
+const DURATION_UNITS = [
+  ["day", 24 * 60],
+  ["hour", 60],
+  ["minute", 1],
+] as const;
+// Intl.DurationFormat is missing from browsers the console still supports.
+export function duration(ms: number) {
+  let left = Math.ceil(ms / MINUTE);
+  return DURATION_UNITS.flatMap(([unit, size]) => {
+    const count = Math.floor(left / size);
+    left %= size;
+    return count
+      ? [
+          new Intl.NumberFormat("en", {
+            style: "unit",
+            unit,
+            unitDisplay: "long",
+          }).format(count),
+        ]
+      : [];
+  }).join(", ");
 }
 export function timeLeft(r: RequestRecord, now = Date.now()) {
   const s = Math.max(0, Math.round((Date.parse(r.expires!) - now) / 1000));

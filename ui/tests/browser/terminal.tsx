@@ -179,6 +179,7 @@ const client: owner.OwnerApi = {
   onboard: unexpected,
   importSSHConfig: unexpected,
   decide: unexpected,
+  push: unexpected,
   enroll: unexpected,
   signIn: unexpected,
   finishSignIn: unexpected,

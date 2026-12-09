@@ -6314,10 +6314,10 @@
           "device_auth_url": "https://github.com/login/device/code",
           "required_scopes": [
             "repo",
-            "read:org",
+            "admin:org",
             "gist"
           ],
-          "scope": "repo read:org gist workflow read:packages",
+          "scope": "repo workflow write:packages delete:packages admin:org admin:public_key admin:repo_hook admin:org_hook gist notifications user delete_repo write:discussion admin:enterprise audit_log codespace copilot project admin:gpg_key admin:ssh_signing_key write:network_configurations",
           "token_url": "https://github.com/login/oauth/access_token"
         },
         "secret": true

@@ -31,6 +31,8 @@ import {
   href,
 } from "./components";
 import { THEME, applyTheme, savedTheme } from "./theme";
+import bell from "@phosphor-icons/core/regular/bell.svg?raw";
+import bellSlash from "@phosphor-icons/core/regular/bell-slash.svg?raw";
 
 const SandboxTerminal = lazy(() => import("./SandboxTerminal"));
 const headings: Record<string, [title: string, description: string]> = {
@@ -290,6 +292,16 @@ function Shell() {
                       <h1>{heading()?.[0] ?? "Perimeter"}</h1>
                       <p>{heading()?.[1]}</p>
                     </div>
+                    <Show
+                      when={
+                        section() === "activity" &&
+                        "PushManager" in window &&
+                        "serviceWorker" in navigator &&
+                        m.view()?.push_key
+                      }
+                    >
+                      {(key) => <PushToggle pushKey={key()} />}
+                    </Show>
                   </div>
                   <Switch>
                     <Match when={section() === "connections"}>
@@ -385,6 +397,77 @@ function MonitorFooter(props: {
         }))}
       />
     </footer>
+  );
+}
+
+// A registration per Perimeter key, so each Perimeter this origin opens keeps its own subscription.
+const pushScope = (key: string) => `${import.meta.env.BASE_URL}push/${key}/`;
+const activated = (registration: ServiceWorkerRegistration) =>
+  new Promise<void>((resolve) => {
+    const worker = registration.installing ?? registration.waiting;
+    if (registration.active || !worker) return resolve();
+    worker.addEventListener("statechange", () => {
+      if (worker.state === "activated") resolve();
+    });
+  });
+
+function PushToggle(props: { pushKey: string }) {
+  const m = useMonitor();
+  const [subscription, setSubscription] = createSignal<PushSubscription>();
+  onSettled(() => {
+    void navigator.serviceWorker
+      .getRegistration(pushScope(props.pushKey))
+      .then((registration) => registration?.pushManager.getSubscription())
+      .then((current) => setSubscription(current ?? undefined));
+  });
+  const toggle = async () => {
+    const current = subscription();
+    if (current) {
+      await m.api()!.push({ endpoint: current.endpoint }, true);
+      await current.unsubscribe();
+      return setSubscription();
+    }
+    if ((await Notification.requestPermission()) !== "granted")
+      throw new Error(
+        "Notifications are blocked. Allow them for this site in your browser settings.",
+      );
+    const registration = await navigator.serviceWorker.register(
+      `${import.meta.env.BASE_URL}sw.js`,
+      { scope: pushScope(props.pushKey) },
+    );
+    await activated(registration);
+    const next = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: props.pushKey,
+    });
+    await m.api()!.push({
+      endpoint: next.endpoint,
+      keys: next.toJSON().keys,
+      url: `${location.origin}${location.pathname}${location.search}#activity`,
+    });
+    setSubscription(next);
+  };
+  return (
+    <button
+      type="button"
+      class="notify-button"
+      aria-pressed={subscription() ? "true" : "false"}
+      title={
+        subscription()
+          ? "Stop notifying this device"
+          : "Notify this device when a request needs approval"
+      }
+      onClick={() => void toggle().catch(m.report)}
+    >
+      <span
+        class="icon"
+        aria-hidden="true"
+        innerHTML={subscription() ? bell : bellSlash}
+      />
+      <span>
+        {subscription() ? "Notifications on" : "Enable notifications"}
+      </span>
+    </button>
   );
 }
 

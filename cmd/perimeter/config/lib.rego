@@ -228,7 +228,8 @@ waived contains requirement.id if {
 	r.connection == facts.connection
 	r.action == op.action
 	r.operation == op.id
-	r.scope == auth.scope
+	# A rule without a scope covers any request of its operation.
+	object.get(r, "scope", auth.scope) == auth.scope
 	some requirement in r.requirements
 }
 

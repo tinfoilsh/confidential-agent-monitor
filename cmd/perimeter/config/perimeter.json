@@ -19,7 +19,8 @@
       "catalogs.read": { "title": "Check for catalog updates", "effects": ["read"] },
       "explain": { "title": "Explain another identity's access", "effects": ["read"] },
       "bunkers.relay": { "title": "Relay to a bunker", "effects": ["execute"] },
-      "routes.publish": { "title": "Publish device routes", "effects": ["execute"] }
+      "routes.publish": { "title": "Publish device routes", "effects": ["execute"] },
+      "push.write": { "title": "Turn push notifications on or off", "effects": ["admin"] }
     }
   }
 }

@@ -364,6 +364,7 @@ function createMonitor(options: MonitorOptions) {
     record: owner.RequestRecord,
     decision: owner.Choice,
     shown?: owner.RequestRecord,
+    minutes?: number,
   ) =>
     perform(
       (client) =>
@@ -371,6 +372,7 @@ function createMonitor(options: MonitorOptions) {
           record.id,
           decision,
           decision === "deny" ? undefined : owner.gapIds(shown),
+          minutes,
         ),
       decision === "save" && owner.stateAt(record, Date.now()) === "expired"
         ? "Rule saved. Retry the request from your bunker."
@@ -393,8 +395,13 @@ function createMonitor(options: MonitorOptions) {
         },
       },
     );
-  const signIn = (connection: string, field: owner.CredentialField) =>
-    perform(async (client) => {
+  const signIn = (connection: string, field: owner.CredentialField) => {
+    // The tab opens within the click and copies this session, so the provider's redirect can finish there.
+    sessionStorage.setItem(RETURN, location.search + location.hash);
+    const tab = open();
+    if (tab) tab.opener = null;
+    let sent = false;
+    return perform(async (client) => {
       setDeviceSignIn(undefined);
       const result = await client.signIn(
         connection,
@@ -411,9 +418,12 @@ function createMonitor(options: MonitorOptions) {
         });
         return;
       }
-      sessionStorage.setItem(RETURN, location.search + location.hash);
-      location.assign(result.url);
-    }, "");
+      sent = true;
+      (tab ?? window).location.assign(result.url);
+    }, "").finally(() => {
+      if (!sent) tab?.close();
+    });
+  };
   const deviceSignIn = () => {
     const attempt = signInAttempt();
     return attempt?.source === api() ? attempt : undefined;

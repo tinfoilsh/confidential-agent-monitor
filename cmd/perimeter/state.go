@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/SherClockHolmes/webpush-go"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
@@ -154,6 +155,11 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	authority, err := ensureAuthority(&doc.Keys)
 	if err != nil {
 		return false, err
+	}
+	if doc.Keys.PushPrivateKey == "" {
+		if doc.Keys.PushPrivateKey, doc.Keys.PushPublicKey, err = webpush.GenerateVAPIDKeys(); err != nil {
+			return false, err
+		}
 	}
 	hostID, err := credential.Thumbprint(authority.Leaf.PublicKey)
 	if err != nil {

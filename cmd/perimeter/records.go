@@ -31,6 +31,7 @@ const (
 	answerDeny = "deny"
 
 	maxRecords           = 1000
+	maxAllowFor          = 3 * 24 * time.Hour
 	maxReasonBytes       = 4096
 	maxSummaryTitleBytes = 512
 	auditPrefix          = "audit/"
@@ -46,6 +47,8 @@ type Answer struct {
 	Choice string   `json:"decision"`
 	Reason string   `json:"reason,omitempty"`
 	Gaps   []string `json:"gaps,omitempty"`
+	// A saved rule with minutes covers any request of its operation until it expires.
+	Minutes int `json:"minutes,omitempty"`
 }
 
 type Review struct {
@@ -71,6 +74,8 @@ type record struct {
 	summary summaryFacts
 	// The digest of the record as stored while it awaits an answer.
 	stored [sha256.Size]byte
+	// Closed once the request waiting on the record has taken its answers.
+	taken chan struct{}
 }
 
 type savedAnswer struct {
@@ -141,6 +146,9 @@ func (s held) findRecord(id string) *record {
 
 func (s held) announce(r *record) {
 	events.Info("record", "record", summarize(r), "generation", s.doc.Generation)
+	if r.State == format.RecordPending {
+		s.push(r.summaryFacts())
+	}
 }
 
 func (s held) settleRecord(r *record, refused *refusal) {
@@ -170,6 +178,7 @@ func (s held) outdateRecord(r *record) {
 }
 
 func (s held) auditRecord(r *record) {
+	r.take()
 	if line, err := json.Marshal(r); err != nil {
 		log.Printf("audit record %s: %v", r.ID, err)
 	} else {
@@ -179,23 +188,34 @@ func (s held) auditRecord(r *record) {
 	s.announce(r)
 }
 
-func (s held) ruleChange(r *record) (tomledit.Change, error) {
+func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 	f := r.summaryFacts()
 	if f.Kind == config.KindAdmission {
-		return tomledit.Change{}, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
+		return nil, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
 	}
 	if f.Operation == nil || f.Operation.ID == "" {
-		return tomledit.Change{}, errors.New("a request without a known operation cannot be saved")
+		return nil, errors.New("a request without a known operation cannot be saved")
 	}
 	p, exists := s.identities.Lookup(f.Principal.Key)
 	if !exists || p.Name != f.Principal.Name {
-		return tomledit.Change{}, errors.New("the requesting identity was revoked or replaced")
+		return nil, errors.New("the requesting identity was revoked or replaced")
 	}
-	if _, declared := s.settings.Load().Identities[p.Name]; !declared {
-		return tomledit.Change{}, errors.New("an approval for a certificate that binds to no declared identity cannot be saved as a rule")
+	identity, declared := s.settings.Load().Identities[p.Name]
+	if !declared {
+		return nil, errors.New("an approval for a certificate that binds to no declared identity cannot be saved as a rule")
 	}
-	return tomledit.Change{Path: []string{"identities", p.Name, "rules", r.ID}, Value: config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
-		Scope: r.Scope, Requirements: slices.Clone(r.Decision.Gaps)}}, nil
+	rule := config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
+		Scope: r.Scope, Requirements: slices.Clone(r.Decision.Gaps)}
+	if minutes != 0 {
+		rule.Scope, rule.Expires = nil, time.Now().Add(time.Duration(minutes)*time.Minute)
+	}
+	changes := []tomledit.Change{{Path: []string{"identities", p.Name, "rules", r.ID}, Value: rule}}
+	for id, saved := range identity.Rules {
+		if saved.Expired() {
+			changes = append(changes, tomledit.Change{Path: []string{"identities", p.Name, "rules", id}, Delete: true})
+		}
+	}
+	return changes, nil
 }
 
 func (s held) findAnswerable(id string, input Answer, revision uint64) (*record, error) {
@@ -204,6 +224,9 @@ func (s held) findAnswerable(id string, input Answer, revision uint64) (*record,
 	}
 	if len(input.Reason) > maxReasonBytes {
 		return nil, fmt.Errorf("a reason must be at most %d bytes", maxReasonBytes)
+	}
+	if input.Minutes < 0 || input.Minutes > int(maxAllowFor/time.Minute) || input.Minutes != 0 && input.Choice != answerSave {
+		return nil, fmt.Errorf("only a saved rule can expire, after at most %v", maxAllowFor)
 	}
 	r := s.findRecord(id)
 	if r == nil {
@@ -223,6 +246,9 @@ func (s held) findAnswerable(id string, input Answer, revision uint64) (*record,
 func (s held) appendReview(r *record, review Review) {
 	review.Time = time.Now()
 	r.Reviews = append(r.Reviews, review)
+	if r.State == format.RecordPending && r.taken == nil {
+		r.taken = make(chan struct{})
+	}
 	s.records.Notify()
 }
 
@@ -232,6 +258,30 @@ func (s held) appendSavedReview(r *record, review Review) {
 		r.State = format.RecordAllowed
 	}
 	s.appendReview(r, review)
+}
+
+func (r *record) take() {
+	if r.taken != nil {
+		close(r.taken)
+		r.taken = nil
+	}
+}
+
+// An answer's view waits for its request to take it, so the request no longer shows as pending.
+func (s *state) awaitTaken(ctx context.Context, id string) {
+	var taken chan struct{}
+	s.locked(func(h held) {
+		if r := h.findRecord(id); r != nil {
+			taken = r.taken
+		}
+	})
+	if taken == nil {
+		return
+	}
+	select {
+	case <-taken:
+	case <-ctx.Done():
+	}
 }
 
 func (s *state) answerRequest(ctx context.Context, id string, input Answer, revision uint64) error {
@@ -254,8 +304,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			if input.Choice != answerSave {
 				return r.Changes, nil
 			}
-			change, err := h.ruleChange(r)
-			return []tomledit.Change{change}, err
+			return h.ruleChange(r, input.Minutes)
 		}, check: func(h held) error {
 			current, err := h.findAnswerable(id, input, revision)
 			if err == nil && current != saved.record {

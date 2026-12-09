@@ -26,6 +26,19 @@ type Keys struct {
 	HostKey string `json:"host_key"`
 	CACert  string `json:"ca_cert"`
 	CAKey   string `json:"ca_key"`
+	// The VAPID pair that signs push notifications, base64url encoded.
+	PushPublicKey  string `json:"push_public_key,omitempty"`
+	PushPrivateKey string `json:"push_private_key,omitempty"`
+}
+
+// A browser's push subscription, and the page its notifications open.
+type PushSubscription struct {
+	Endpoint string `json:"endpoint"`
+	Keys     struct {
+		P256dh string `json:"p256dh"`
+		Auth   string `json:"auth"`
+	} `json:"keys"`
+	URL string `json:"url"`
 }
 
 type Label struct {
@@ -44,6 +57,7 @@ type Document struct {
 	Credentials Secrets                    `json:"credentials,omitempty"`
 	Enrolled    map[string]bool            `json:"enrolled,omitempty"`
 	Pending     map[string]json.RawMessage `json:"pending,omitempty"`
+	Push        []PushSubscription         `json:"push,omitempty"`
 }
 
 func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {

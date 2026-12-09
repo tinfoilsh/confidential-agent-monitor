@@ -274,7 +274,7 @@ func (c *Config) staleness(r Rule) string {
 func (c *Config) LiveRules(identity string) []Rule {
 	var live []Rule
 	for _, r := range c.Identities[identity].Rules {
-		if c.staleness(r) == "" {
+		if c.staleness(r) == "" && !r.Expired() {
 			live = append(live, r)
 		}
 	}
