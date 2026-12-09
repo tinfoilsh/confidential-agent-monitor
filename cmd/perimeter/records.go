@@ -551,6 +551,9 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 		// Judged with the proposal applied, so a rule may come with the connection it covers.
 		if r, ok := change.Value.(config.Rule); ok && err == nil && cfg.Staleness(r) != "" {
 			err = errors.New(cfg.Staleness(r))
+		} else if ok && err == nil {
+			spec, _ := cfg.Spec(r.Connection)
+			err = connections.CheckParameters(spec, r.Parameters)
 		}
 	}
 	if err != nil {
