@@ -479,15 +479,6 @@ summary + * {
   background: var(--nav-hover);
   color: var(--nav-text);
 }
-button.nav-item {
-  justify-content: flex-start;
-  min-height: 0;
-  border: 0;
-  background: none;
-}
-button.nav-item:hover:not(:disabled) {
-  background: var(--nav-hover);
-}
 .nav-item.on {
   background: var(--nav-line);
   color: var(--nav-text);
@@ -586,6 +577,13 @@ button.nav-item:hover:not(:disabled) {
   color: var(--dim);
   font-family: inherit;
   font-size: 16px;
+}
+.notify-button {
+  flex: none;
+  border-style: dashed;
+  background: none;
+  color: var(--muted);
+  box-shadow: none;
 }
 /* The sidebar is dark in both themes, so the badge keeps one palette. */
 .nav-count.nav-attention {

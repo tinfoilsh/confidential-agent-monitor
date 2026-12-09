@@ -292,6 +292,16 @@ function Shell() {
                       <h1>{heading()?.[0] ?? "Perimeter"}</h1>
                       <p>{heading()?.[1]}</p>
                     </div>
+                    <Show
+                      when={
+                        section() === "activity" &&
+                        "PushManager" in window &&
+                        "serviceWorker" in navigator &&
+                        m.view()?.push_key
+                      }
+                    >
+                      {(key) => <PushToggle pushKey={key()} />}
+                    </Show>
                   </div>
                   <Switch>
                     <Match when={section() === "connections"}>
@@ -373,15 +383,6 @@ function MonitorFooter(props: {
           </a>
         )}
       </Show>
-      <Show
-        when={
-          "PushManager" in window &&
-          "serviceWorker" in navigator &&
-          m.view()?.push_key
-        }
-      >
-        {(key) => <PushToggle pushKey={key()} />}
-      </Show>
       <TabBar
         class="theme-switch"
         label="Color theme"
@@ -449,7 +450,7 @@ function PushToggle(props: { pushKey: string }) {
   return (
     <button
       type="button"
-      class="nav-item"
+      class="notify-button"
       aria-pressed={subscription() ? "true" : "false"}
       title={
         subscription()
@@ -463,7 +464,9 @@ function PushToggle(props: { pushKey: string }) {
         aria-hidden="true"
         innerHTML={subscription() ? bell : bellSlash}
       />
-      <span>{subscription() ? "Notifications on" : "Get notified"}</span>
+      <span>
+        {subscription() ? "Notifications on" : "Enable notifications"}
+      </span>
     </button>
   );
 }
