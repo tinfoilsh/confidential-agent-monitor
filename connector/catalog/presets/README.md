@@ -189,6 +189,9 @@ built-in checks and never stand in for `allow`.
 explanations for built-in requirements. Saved rules carry them as `requirements`;
 only each requirement's ID grants authority. Messages are for display.
 Saved approvals waive IDs for the same facts version, connection, operation, and scope.
+A rule that names no `operation` covers its action and every action beneath it,
+`parameters` limit it to requests that carry those values, `allow = true` allows
+what it covers whatever the identity's access says, and `uses` and `expires` end it.
 Use a stable ID for each requirement. A new requirement that appears while a
 request waits cannot be covered by an approval of the earlier requirements.
 Saved approvals survive policy and data edits: a requirement they do not name

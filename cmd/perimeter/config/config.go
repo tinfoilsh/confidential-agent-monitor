@@ -2,6 +2,7 @@ package config
 
 import (
 	"cmp"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -538,7 +539,12 @@ func (c *Config) AgentView(p facts.Principal) (map[string]any, error) {
 	return facts.JSON[map[string]any](map[string]any{"lattices": c.Lattices, "identities": map[string]any{p.Name: identity}, "connections": connections})
 }
 
-func proposalTarget(path []string) (string, bool) {
+func proposalTarget(change tomledit.Change) (string, bool) {
+	path := change.Path
+	// Only the Perimeter builds a change that holds a Rule, so the changes a proposal carries never write one.
+	if r, ok := change.Value.(Rule); ok {
+		return r.Connection, true
+	}
 	switch {
 	case len(path) >= 2 && path[0] == "connections" && path[1] != "":
 		return path[1], true
@@ -551,7 +557,7 @@ func proposalTarget(path []string) (string, bool) {
 func ProposalChanges(p facts.Principal, changes []tomledit.Change, others bool) (map[string][]tomledit.Change, error) {
 	groups := map[string][]tomledit.Change{}
 	for _, change := range changes {
-		target, ok := proposalTarget(change.Path)
+		target, ok := proposalTarget(change)
 		if !ok || change.From != nil {
 			return nil, errors.New("proposals may change only connection setup and access")
 		}
@@ -572,14 +578,18 @@ type Proposal struct {
 	Changes []tomledit.Change `json:"changes,omitempty"`
 	Reason  string            `json:"reason"`
 	Delete  [][]string        `json:"delete,omitempty"`
+	// Rules that allow the proposer what they cover, for Minutes from their approval.
+	Rules   []Rule `json:"rules,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
 }
 
-func (p Proposal) ParseChanges() ([]tomledit.Change, error) {
-	if (p.Source != "" || p.Delete != nil) == (p.Changes != nil) {
-		return nil, errors.New("proposal requires exactly one of a TOML fragment or structured changes")
+func (p Proposal) ParseChanges(c *Config, identity string) ([]tomledit.Change, error) {
+	source := p.Source != "" || p.Delete != nil
+	if source == (p.Changes != nil) && (source || p.Rules == nil) {
+		return nil, errors.New("proposal requires rules, or exactly one of a TOML fragment or structured changes")
 	}
 	changes := p.Changes
-	if changes == nil {
+	if source {
 		var err error
 		if changes, err = tomledit.ParseFragment(p.Source); err != nil {
 			return nil, err
@@ -587,6 +597,20 @@ func (p Proposal) ParseChanges() ([]tomledit.Change, error) {
 		for _, path := range p.Delete {
 			changes = append(changes, tomledit.Change{Path: path, Delete: true})
 		}
+	}
+	if _, declared := c.Identities[identity]; !declared && p.Rules != nil {
+		return nil, errors.New("only a declared identity can propose rules")
+	}
+	for _, r := range p.Rules {
+		// The proposer chooses what a rule covers and how many requests it applies to; the rest is the Perimeter's.
+		rule := Rule{Version: FactsVersion, Connection: r.Connection, Action: r.Action, Operation: r.Operation, Parameters: r.Parameters, Requirements: []Requirement{}, Allow: true, Uses: r.Uses}
+		switch reason := c.staleness(rule); {
+		case reason != "":
+			return nil, errors.New(reason)
+		case r.Action == "" || r.Uses < 0:
+			return nil, errors.New("a rule needs an action, and its uses cannot be negative")
+		}
+		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()}, Value: rule})
 	}
 	if len(changes) == 0 || len(changes) > maxProposalChanges {
 		return nil, fmt.Errorf("proposal must contain 1-%d changes", maxProposalChanges)

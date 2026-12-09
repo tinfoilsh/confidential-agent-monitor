@@ -68,6 +68,7 @@ type record struct {
 	Scope    map[string]any     `json:"scope"`
 	Reviews  []Review           `json:"reviews,omitempty"`
 	Changes  []tomledit.Change  `json:"changes,omitempty"`
+	Minutes  int                `json:"minutes,omitempty"`
 
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
@@ -218,6 +219,18 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 	return changes, nil
 }
 
+// A proposed rule lasts its minutes from the approval.
+func (r *record) started() []tomledit.Change {
+	changes := slices.Clone(r.Changes)
+	for i, change := range changes {
+		if rule, ok := change.Value.(config.Rule); ok {
+			rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
+			changes[i].Value = rule
+		}
+	}
+	return changes
+}
+
 func (s held) findAnswerable(id string, input Answer, revision uint64) (*record, error) {
 	if revision != s.doc.Revision {
 		return nil, errPolicyConflict
@@ -302,7 +315,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			}
 			saved.record = r
 			if input.Choice != answerSave {
-				return r.Changes, nil
+				return r.started(), nil
 			}
 			return h.ruleChange(r, input.Minutes)
 		}, check: func(h held) error {
@@ -552,9 +565,8 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 	if reason == "" || len(reason) > maxReasonBytes {
 		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReasonBytes)
 	}
-	changes, err := input.ParseChanges()
-	if err != nil {
-		return nil, err
+	if (input.Rules != nil) != (input.Minutes > 0) || input.Minutes > int(maxAllowFor/time.Minute) {
+		return nil, fmt.Errorf("proposed rules, and only they, need minutes of at most %v", maxAllowFor)
 	}
 	if policyFile != "" {
 		return nil, errPolicyFile
@@ -563,6 +575,10 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		p, known := s.identities.Lookup(fingerprint)
 		if !known {
 			return nil, errNoAgent
+		}
+		changes, err := input.ParseChanges(before.Config, p.Name)
+		if err != nil {
+			return nil, err
 		}
 		var others bool
 		s.locked(func(h held) { others = h.mayProposeOthers(before, p) })
@@ -579,7 +595,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 			if err != nil {
 				return nil, fmt.Errorf("connection %s: %w", target, err)
 			}
-			proposals = append(proposals, &record{Changes: groups[target], Facts: raw})
+			proposals = append(proposals, &record{Changes: groups[target], Facts: raw, Minutes: input.Minutes})
 		}
 
 		var receipts []proposalReceipt

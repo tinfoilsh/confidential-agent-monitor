@@ -93,6 +93,8 @@ With owner authentication, `perimeter policy diff FILE` validates a complete TOM
 policy replacement and `perimeter policy apply FILE` applies it. By contrast,
 `perimeter policy propose FILE --reason …` submits a service-scoped TOML fragment
 for review; `--changes FILE` submits structured path/value/deletion edits instead.
+`--rules FILE --minutes N` proposes rules that allow the proposer a set of actions
+for that long, each optionally for a limited number of requests.
 
 Automation on a paired computer should use its trusted-device identity instead of
 an owner session:
