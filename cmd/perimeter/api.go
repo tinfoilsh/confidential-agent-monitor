@@ -240,10 +240,13 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return m.viewAfter(r, err)
 	}))
 	mux.Handle("POST /labels/{identity}", authorizedLockedHandler(m, bodyCall(config.LabelsWrite, "identity"), held.setLabel))
-	mux.Handle("POST /push", authorizedLockedHandler(m, pathCall(config.PushWrite), held.subscribe))
-	mux.Handle("POST /push/remove", authorizedLockedHandler(m, pathCall(config.PushWrite), func(h held, r *http.Request, sub format.PushSubscription) (any, error) {
-		return nil, h.unsubscribe(r.Context(), sub.Endpoint)
-	}))
+	// A notification names every waiting request, so only the owner subscribes.
+	if owner {
+		mux.Handle("POST /push", authorizedLockedHandler(m, pathCall(config.PushWrite), held.subscribe))
+		mux.Handle("POST /push/remove", authorizedLockedHandler(m, pathCall(config.PushWrite), func(h held, r *http.Request, sub format.PushSubscription) (any, error) {
+			return nil, h.unsubscribe(r.Context(), sub.Endpoint)
+		}))
+	}
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
 	mux.Handle("POST /connections/{connection}/retry", authorizedHandler(m, maxDocumentBytes, pathCall(config.ConnectionsControl, "connection"), m.retryConnection))
@@ -490,9 +493,12 @@ type ownerView struct {
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
-	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert, PushKey: doc.Keys.PushPublicKey,
+	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
 		CatalogID: st.catalogID, Presets: st.catalog}
+	if c, _ := callerFrom(r.Context()); c.Name == config.OwnerName {
+		v.PushKey = doc.Keys.PushPublicKey
+	}
 	if r.URL.Query().Get("catalog") == st.catalogID {
 		v.Presets = nil
 	}
