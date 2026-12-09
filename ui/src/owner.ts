@@ -579,8 +579,14 @@ export function ownerApi(
       body,
       signal,
     )) as View & { pending?: true };
-    // An older Perimeter sends no resolved access, which every page reads.
-    if (view?.config && !("resolved" in view.config))
+    // An older Perimeter sends no resolved access or rule grants, which pages read.
+    if (
+      view?.config &&
+      (!("resolved" in view.config) ||
+        Object.values(view.config.identities ?? {}).some((identity) =>
+          Object.values(identity.rules ?? {}).some((rule) => !rule.grants),
+        ))
+    )
       throw new OwnerError(
         "This Perimeter is older than this console.",
         UPGRADE_REQUIRED,
