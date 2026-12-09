@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"maps"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
 	"gocloud.dev/blob"
@@ -19,7 +17,6 @@ const StateVersion = 6
 
 const (
 	documentObject = "monitor.enc"
-	pendingPrefix  = "pending/"
 )
 
 type Keys struct {
@@ -48,16 +45,15 @@ type Label struct {
 }
 
 type Document struct {
-	Version     int                        `json:"version"`
-	Generation  uint64                     `json:"generation"`
-	Revision    uint64                     `json:"revision"`
-	Keys        Keys                       `json:"keys"`
-	Labels      map[string]Label           `json:"labels"`
-	Policy      string                     `json:"policy"`
-	Credentials Secrets                    `json:"credentials,omitempty"`
-	Enrolled    map[string]bool            `json:"enrolled,omitempty"`
-	Pending     map[string]json.RawMessage `json:"pending,omitempty"`
-	Push        []PushSubscription         `json:"push,omitempty"`
+	Version     int                `json:"version"`
+	Generation  uint64             `json:"generation"`
+	Revision    uint64             `json:"revision"`
+	Keys        Keys               `json:"keys"`
+	Labels      map[string]Label   `json:"labels"`
+	Policy      string             `json:"policy"`
+	Credentials Secrets            `json:"credentials,omitempty"`
+	Enrolled    map[string]bool    `json:"enrolled,omitempty"`
+	Push        []PushSubscription `json:"push,omitempty"`
 }
 
 func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {
@@ -110,35 +106,6 @@ func Save(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer, d D
 		return err
 	}
 	return bucket.WriteAll(ctx, documentObject, sealer.SealState(plain), nil)
-}
-
-// A record awaiting an answer is stored as its own object, so saving it leaves the document as it is.
-func SavePending(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer, id string, record []byte) error {
-	return bucket.WriteAll(ctx, pendingPrefix+id, sealer.Seal(pendingPrefix+id, record), nil)
-}
-
-func DeletePending(ctx context.Context, bucket *blob.Bucket, id string) error {
-	if err := bucket.Delete(ctx, pendingPrefix+id); gcerrors.Code(err) != gcerrors.NotFound {
-		return err
-	}
-	return nil
-}
-
-func LoadPending(ctx context.Context, bucket *blob.Bucket, sealer sealedlog.Sealer) (map[string][]byte, error) {
-	records := map[string][]byte{}
-	keys, err := Storage(bucket).List(ctx, pendingPrefix, "")
-	for _, key := range keys {
-		raw, err := bucket.ReadAll(ctx, key)
-		if err == nil {
-			raw, err = sealer.Open(key, raw)
-		}
-		if err != nil {
-			log.Printf("pending record %s: %v", key, err)
-			continue
-		}
-		records[strings.TrimPrefix(key, pendingPrefix)] = raw
-	}
-	return records, err
 }
 
 func documentMissing(ctx context.Context, bucket *blob.Bucket, err error) (bool, error) {
