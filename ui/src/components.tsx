@@ -733,11 +733,16 @@ export function RuleText(props: {
 }) {
   const m = useMonitor();
   const scope = () =>
-    owner.scopeText(m.view()!, props.rule.connection, props.rule.scope);
-  const stale = () =>
+    owner.scopeText(
+      m.view()!,
+      props.rule.connection,
+      props.rule.scope ?? props.rule.parameters,
+    );
+  const saved = <T,>(by: Record<string, Record<string, T>> = {}) =>
     props.agent !== undefined && props.id !== undefined
-      ? m.view()!.config.stale?.[props.agent]?.[props.id]
+      ? by[props.agent]?.[props.id]
       : undefined;
+  const stale = () => saved(m.view()!.config.stale);
   return (
     <span>
       <strong>
@@ -745,6 +750,12 @@ export function RuleText(props: {
         <Show when={stale()}>
           {" "}
           <span class="badge">Stale</span>
+        </Show>
+        <Show when={props.rule.allow}>
+          {" "}
+          <span class="badge" title="Allowed whatever the access level">
+            Grant
+          </span>
         </Show>
       </strong>
       <small class="rule-scope">
@@ -765,6 +776,14 @@ export function RuleText(props: {
             {Date.parse(expires()) > m.now()
               ? `Expires in ${owner.duration(Date.parse(expires()) - m.now())}`
               : "Expired"}
+          </small>
+        )}
+      </Show>
+      <Show when={props.rule.uses}>
+        {(uses) => (
+          <small class="muted">
+            {Math.max(0, uses() - (saved(m.view()!.used) ?? 0))} of {uses()}{" "}
+            uses left
           </small>
         )}
       </Show>

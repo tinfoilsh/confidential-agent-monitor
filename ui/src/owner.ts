@@ -68,7 +68,10 @@ export type Rule = {
   action: string;
   operation?: string;
   scope?: Record<string, Json>;
+  parameters?: Record<string, Json>;
   requirements?: Requirement[];
+  allow?: boolean;
+  uses?: number;
   expires?: string;
 };
 export type Identity = {
@@ -165,6 +168,7 @@ export type View = {
   host_id: string;
   push_key?: string;
   ca: string;
+  used?: Record<string, Record<string, number>>;
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
@@ -215,6 +219,7 @@ export type RequestRecord = {
   reviews?: ApprovalAnswer[];
   segment?: string;
   changes?: Change[];
+  minutes?: number;
   facts: {
     kind: "operation" | "admission" | "";
     title?: string;

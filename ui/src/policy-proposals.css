@@ -104,6 +104,9 @@
 .proposal-access > small {
   color: var(--muted);
 }
+.proposal-access > span > :is(strong, small) {
+  display: block;
+}
 .proposal-label {
   color: var(--muted);
 }

@@ -7,7 +7,13 @@ import {
   refresh,
 } from "solid-js";
 import * as owner from "./owner.js";
-import { ConnectorIcon, Disclosure, Icon, createRecord } from "./components";
+import {
+  ConnectorIcon,
+  Disclosure,
+  Icon,
+  RuleText,
+  createRecord,
+} from "./components";
 import { useMonitor } from "./monitor";
 import "./policy-proposals.css";
 
@@ -86,6 +92,12 @@ const accessItem = (
         leaf,
       }
     : { label: "Access", kind: kind === "level" ? "level" : undefined, leaf };
+// A proposed rule is shown whole, not setting by setting.
+const isRule = (change: owner.Change) =>
+  change.path.length === 4 &&
+  change.path[0] === "identities" &&
+  change.path[2] === "rules" &&
+  !change.delete;
 // Every changed setting, split into the connection's own setup and who may use it.
 function changeGroups(view: owner.View, record: owner.RequestRecord) {
   const name = record.facts.connection;
@@ -95,7 +107,8 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
     access = new Map<string, Item[]>();
   const grant = (who: string, item: Item) =>
     access.set(who, [...(access.get(who) ?? []), item]);
-  for (const leaf of (record.changes ?? []).flatMap(leaves)) {
+  const changes = record.changes ?? [];
+  for (const leaf of changes.filter((c) => !isRule(c)).flatMap(leaves)) {
     const [root, a, b, c, ...rest] = leaf.path;
     if (root === "connections" && a === name) {
       const setting = leaf.path.slice(2).join("/");
@@ -119,7 +132,10 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
       );
     else other.push({ label: leaf.path.join(" › "), leaf });
   }
-  return { setup, access: [...access], other };
+  const rules = changes
+    .filter(isRule)
+    .map((c) => [c.path[1], c.value as owner.Rule] as const);
+  return { setup, access: [...access], rules, other };
 }
 const itemText = (view: owner.View, item: Item, value: owner.Json) =>
   item.kind === "level"
@@ -357,6 +373,30 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                     <small>{LEVEL_NOTES[item.leaf.value as owner.Level]}</small>
                   )}
                 </For>
+              </div>
+            )}
+          </For>
+        </section>
+      </Show>
+      <Show when={groups().rules.length}>
+        <section class="proposal-group">
+          <h4>
+            Allowed for{" "}
+            {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)} once
+            approved
+          </h4>
+          <For each={groups().rules}>
+            {([who, rule]) => (
+              <div class="proposal-access">
+                <Icon
+                  name={
+                    owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
+                      .icon
+                  }
+                />
+                <RuleText rule={rule}>
+                  <small class="muted">{who}</small>
+                </RuleText>
               </div>
             )}
           </For>
