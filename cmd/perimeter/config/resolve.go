@@ -284,8 +284,10 @@ func (c *Config) Staleness(r Rule) string {
 func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	live := map[string]Rule{}
 	for id, r := range c.Identities[identity].Rules {
-		for i, part := range r.Parts() {
-			if part.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(part) == "" && !r.Expired() {
+		parts := r.Parts()
+		stale := slices.ContainsFunc(parts, func(part Rule) bool { return c.Staleness(part) != "" })
+		for i, part := range parts {
+			if part.Connection == connection && (r.Enabled == nil || *r.Enabled) && !stale && !r.Expired() {
 				live[partKey(id, i)] = part
 			}
 		}
