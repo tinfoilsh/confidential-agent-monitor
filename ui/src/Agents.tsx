@@ -843,6 +843,7 @@ export function AgentConnectionAccess(props: {
   access?: ReturnType<typeof owner.agentAccess>[number];
   onActions?: (actions: Record<string, owner.Mode | null>) => void;
   control?: JSX.Element;
+  pick?: JSX.Element;
   index?: number;
   ref?: (row: HTMLDivElement) => void;
 }) {
@@ -954,6 +955,7 @@ export function AgentConnectionAccess(props: {
   return (
     <div class="acct" ref={props.ref} data-index={props.index}>
       <div class="row">
+        {props.pick}
         <button
           class={["access-toggle", { off: !entry().reaches }]}
           type="button"
@@ -1078,13 +1080,85 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
       (connection) => connection !== owner.BUNKERS,
     ),
   ]);
+  const presetTitle = (connection: string) =>
+    connection === owner.BUNKERS
+      ? m.view()!.presets[owner.BUNKERS].title
+      : owner.presetOf(m.view()!, connection).title;
+  const title = (connection: string) =>
+    connection === owner.BUNKERS || owner.isBuiltin(connection)
+      ? presetTitle(connection)
+      : undefined;
+  const pickable = createMemo(
+    () =>
+      new Set(
+        rows().filter(
+          (connection) => owner.settableLevels(m.view()!, connection).length,
+        ),
+      ),
+  );
+  const bulk = () => pickable().size > 1;
+  const [query, setQuery] = createSignal("");
+  const needle = () => (bulk() ? query().trim().toLowerCase() : "");
+  const shown = createMemo(() =>
+    rows().filter(
+      (connection) =>
+        !needle() ||
+        [connection, presetTitle(connection)].some((text) =>
+          text.toLowerCase().includes(needle()),
+        ),
+    ),
+  );
+  // Kept by connection name; only the selected rows the filter shows are set.
+  const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
+  const shownPickable = createMemo(() =>
+    shown().filter((connection) => pickable().has(connection)),
+  );
+  const chosen = createMemo(() =>
+    shownPickable().filter((connection) => selected().has(connection)),
+  );
+  const pick = (names: string[], on: boolean) =>
+    setSelected((previous) => {
+      const next = new Set(previous);
+      for (const name of names) {
+        if (on) next.add(name);
+        else next.delete(name);
+      }
+      return next;
+    });
+  const [level, setLevel] = createSignal<owner.Level | "inherit">("ask");
+  const target = () => {
+    const value = level();
+    return value === "inherit" ? null : value;
+  };
+  const changes = createMemo(() =>
+    owner.edits.setLevels(
+      m.view()!,
+      props.name,
+      chosen(),
+      target(),
+      props.holder,
+    ),
+  );
+  const unoffered = () => {
+    const value = target();
+    return value
+      ? chosen().filter(
+          (connection) =>
+            !owner.settableLevels(m.view()!, connection).includes(value),
+        ).length
+      : 0;
+  };
+  const apply = async () => {
+    if (changes().length && (await m.edit(changes())))
+      setSelected(new Set<string>());
+  };
   let list!: HTMLDivElement;
   const [version, setVersion] = createSignal(0);
   const options = (): VirtualizerOptions<HTMLDivElement, HTMLDivElement> => ({
-    count: rows().length,
+    count: shown().length,
     getScrollElement: () => list,
     estimateSize: () => ROW_ESTIMATE_PX,
-    getItemKey: (index) => rows()[index],
+    getItemKey: (index) => shown()[index],
     overscan: OVERSCAN_ROWS,
     scrollToFn: elementScroll,
     observeElementRect,
@@ -1118,6 +1192,65 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
               : `What ${props.name} can reach through the Perimeter, and what asks you first.`
         }
       />
+      <Show when={bulk()}>
+        <div class="access-bulk">
+          <Search
+            label="Filter connections"
+            value={query()}
+            onInput={(value) => {
+              setQuery(value);
+              list.scrollTop = 0;
+            }}
+          />
+          <label class="access-bulk-all">
+            <input
+              type="checkbox"
+              checked={
+                shownPickable().length > 0 &&
+                chosen().length === shownPickable().length
+              }
+              disabled={!shownPickable().length}
+              onChange={(e) => pick(shownPickable(), e.currentTarget.checked)}
+            />
+            Select shown
+          </label>
+          <small class="muted">{chosen().length} selected</small>
+          <label class="access-bulk-set">
+            Set selected to
+            <select
+              class="access-select level"
+              data-value={level()}
+              value={level()}
+              onChange={(e) =>
+                setLevel(e.currentTarget.value as owner.Level | "inherit")
+              }
+            >
+              <For each={Object.keys(owner.LEVELS) as owner.Level[]}>
+                {(value) => (
+                  <option value={value}>{owner.LEVELS[value]}</option>
+                )}
+              </For>
+              <option value="inherit">Reset to inherited</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="button"
+            disabled={m.busy() || !changes().length}
+            onClick={() => void apply()}
+          >
+            Apply
+          </button>
+        </div>
+        <Show when={unoffered()}>
+          {(count) => (
+            <p class="muted access-bulk-note">
+              {count()} selected can't be set to {owner.LEVELS[target()!]} and
+              will stay as {count() === 1 ? "it is" : "they are"}.
+            </p>
+          )}
+        </Show>
+      </Show>
       <div class="agent-access virtual" ref={list}>
         <div
           style={{
@@ -1125,7 +1258,8 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
             "padding-bottom": `${virtualizer.getTotalSize() - (items().at(-1)?.end ?? 0)}px`,
           }}
         >
-          <For each={items().map((item) => rows()[item.index])}>
+          {/* A filter can shrink the list before the virtualizer catches up. */}
+          <For each={items().flatMap((item) => shown()[item.index] ?? [])}>
             {(connection, i) => (
               <AgentConnectionAccess
                 ref={virtualizer.measureElement}
@@ -1133,17 +1267,32 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
                 name={props.name}
                 holder={props.holder}
                 connection={connection}
-                title={
-                  connection === owner.BUNKERS
-                    ? m.view()!.presets[owner.BUNKERS].title
-                    : owner.isBuiltin(connection)
-                      ? owner.presetOf(m.view()!, connection).title
-                      : undefined
+                title={title(connection)}
+                pick={
+                  <Show when={bulk()}>
+                    <Show
+                      when={pickable().has(connection)}
+                      fallback={<span class="access-pick" />}
+                    >
+                      <input
+                        type="checkbox"
+                        class="access-pick"
+                        aria-label={`Select ${title(connection) ?? connection}`}
+                        checked={selected().has(connection)}
+                        onChange={(e) =>
+                          pick([connection], e.currentTarget.checked)
+                        }
+                      />
+                    </Show>
+                  </Show>
                 }
               />
             )}
           </For>
         </div>
+        <Show when={rows().length && !shown().length}>
+          <p class="muted">No matching connections.</p>
+        </Show>
         <Show
           when={
             !owner

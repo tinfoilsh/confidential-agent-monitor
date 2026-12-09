@@ -1236,6 +1236,16 @@ export const levelsOf = (c?: Connection) =>
     ([l]) =>
       !["custom_api", "tcp", BUNKERS].includes(c?.preset ?? "") || l !== "read",
   );
+// The levels a connection's access control lets you choose; none for the Perimeter itself.
+export function settableLevels(view: View, connection: string): Level[] {
+  const c =
+    connections(view)[connection] ??
+    (connection === BUNKERS ? ({ preset: BUNKERS } as Connection) : undefined);
+  if (!c || isBuiltin(connection)) return [];
+  return levelsOf(c)
+    .map(([level]) => level)
+    .filter((level) => c.preset !== BUNKERS || level !== "allow");
+}
 
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
 // Model calls pay for their usage, so this effect decides them apart from other payments.
@@ -2090,6 +2100,26 @@ export const edits = {
       : []),
     ...edits.setAccess(name, connection, { level }, holder),
   ],
+  // The edit each connection's own access control makes, skipping those that do not offer the level; null resets to inherited.
+  setLevels: (
+    view: View,
+    name: string,
+    names: string[],
+    level: Level | null,
+    holder?: Holder,
+  ): Change[] =>
+    [...new Set(names)].flatMap((connection) => {
+      const own = holders(view, holder)[name]?.connections?.[connection]?.level,
+        levels = settableLevels(view, connection);
+      if (!levels.length) return [];
+      if (level === null)
+        return own
+          ? edits.setAccess(name, connection, { level: null }, holder)
+          : [];
+      return own === level || !levels.includes(level)
+        ? []
+        : edits.setLevel(view, name, connection, level, holder);
+    }),
   // An action set to null inherits again.
   setAccess: (
     name: string,

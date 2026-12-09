@@ -981,18 +981,31 @@ export function AddConnection(props: { preset: string }) {
 function ImportSSHConfig() {
   const m = useMonitor();
   const [config, setConfig] = createSignal(""),
-    [knownHosts, setKnownHosts] = createSignal("");
-  return (
+    [knownHosts, setKnownHosts] = createSignal(""),
+    [created, setCreated] = createSignal<string[]>([]);
+  const form = () => (
     <form
       class="form-fields"
       onSubmit={async (e) => {
         e.preventDefault();
+        let added: string[] = [];
         if (
-          await m.perform((client) =>
-            client.importSSHConfig(m.view()!, config(), knownHosts()),
-          )
+          !(await m.perform(async (client) => {
+            const before = m.view()!;
+            const after = await client.importSSHConfig(
+              before,
+              config(),
+              knownHosts(),
+            );
+            added = Object.keys(after.config?.connections ?? {}).filter(
+              (name) => !Object.hasOwn(before.config.connections ?? {}, name),
+            );
+            return after;
+          }))
         )
-          location.hash = href("connections");
+          return;
+        if (added.length) setCreated(added);
+        else location.hash = href("connections");
       }}
     >
       <SectionHeading
@@ -1018,6 +1031,102 @@ function ImportSSHConfig() {
         <button class="primary" disabled={m.busy()}>
           Import servers
         </button>
+      </div>
+    </form>
+  );
+  return (
+    <Show when={created().length} fallback={form()}>
+      <GrantServers servers={created()} />
+    </Show>
+  );
+}
+function GrantServers(props: { servers: string[] }) {
+  const m = useMonitor();
+  const [chosen, setChosen] = createSignal<string[]>([]),
+    [level, setLevel] = createSignal<owner.Level>("ask");
+  const listed = (): [owner.Holder, string][] => [
+    ...owner
+      .sandboxNames(m.view()!)
+      .map((name): [owner.Holder, string] => ["identities", name]),
+    ...owner
+      .groupNames(m.view()!)
+      .map((name): [owner.Holder, string] => ["groups", name]),
+  ];
+  const changes = () =>
+    listed()
+      .filter(([holder, name]) => chosen().includes(`${holder}/${name}`))
+      .flatMap(([holder, name]) =>
+        owner.edits.setLevels(m.view()!, name, props.servers, level(), holder),
+      );
+  const row = (holder: owner.Holder, name: string) => {
+    const key = `${holder}/${name}`;
+    return (
+      <div class="acct">
+        <label class="row">
+          <span class="access-toggle">
+            <Icon name={holder === "groups" ? "tag" : "sandboxes"} />
+            <b class="truncate">{name}</b>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={chosen().includes(key)}
+            onChange={(e) => {
+              const on = e.currentTarget.checked;
+              setChosen((keys) =>
+                on ? [...keys, key] : keys.filter((k) => k !== key),
+              );
+            }}
+          />
+        </label>
+      </div>
+    );
+  };
+  return (
+    <form
+      class="form-fields"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (changes().length) void m.edit(changes(), href("connections"));
+      }}
+    >
+      <SectionHeading
+        title="Give access to the new servers"
+        description={`Imported ${props.servers.length} new ${props.servers.length === 1 ? "server" : "servers"}. Choose who can reach all of them; you can change each one later.`}
+      />
+      <div class="field">
+        <span>Bunkers and groups</span>
+        <div class="agent-access">
+          <For each={owner.sandboxNames(m.view()!)}>
+            {(name) => row("identities", name)}
+          </For>
+          <For each={owner.groupNames(m.view()!)}>
+            {(name) => row("groups", name)}
+          </For>
+        </div>
+      </div>
+      <label>
+        Access
+        <select
+          value={level()}
+          onChange={(e) => setLevel(e.currentTarget.value as owner.Level)}
+        >
+          <For
+            each={(Object.keys(owner.LEVELS) as owner.Level[]).filter(
+              (l) => l !== "off",
+            )}
+          >
+            {(l) => <option value={l}>{owner.LEVELS[l]}</option>}
+          </For>
+        </select>
+      </label>
+      <div class="form-actions">
+        <button class="primary" disabled={m.busy() || !changes().length}>
+          Give access
+        </button>
+        <a class="button" href={href("connections")}>
+          Skip
+        </a>
       </div>
     </form>
   );

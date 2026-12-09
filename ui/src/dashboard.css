@@ -1790,6 +1790,35 @@ details[open] > summary > .collection-chevron {
   max-height: 60vh;
   overflow-y: auto;
 }
+.access-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.access-bulk > .search-field {
+  max-width: 320px;
+}
+.access-bulk .access-select {
+  width: auto;
+}
+:is(.access-bulk-all, .access-bulk-set) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--font-detail);
+}
+.access-bulk-all > input,
+.acct .access-pick {
+  flex: none;
+  width: 16px;
+  margin: 0;
+}
+.access-bulk-note {
+  margin: 0;
+  font-size: var(--font-detail);
+}
 .agent-inline .agent-maintenance {
   margin-top: 16px;
   border: 1px solid var(--line);
