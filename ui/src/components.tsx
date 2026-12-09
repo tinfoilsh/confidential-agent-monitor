@@ -725,11 +725,6 @@ export function CopyField(props: {
     </div>
   );
 }
-const ruleExpiry = new Intl.DateTimeFormat(undefined, {
-  weekday: "short",
-  hour: "numeric",
-  minute: "2-digit",
-});
 export function RuleText(props: {
   rule: owner.Rule;
   agent?: string;
@@ -768,7 +763,7 @@ export function RuleText(props: {
         {(expires) => (
           <small class="muted">
             {Date.parse(expires()) > m.now()
-              ? `Until ${ruleExpiry.format(Date.parse(expires()))}`
+              ? `Expires in ${owner.duration(Date.parse(expires()) - m.now())}`
               : "Expired"}
           </small>
         )}
