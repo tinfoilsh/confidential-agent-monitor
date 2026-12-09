@@ -1237,7 +1237,7 @@ html [data-sonner-toaster] {
 }
 .popover-menu {
   inset: auto;
-  min-width: 160px;
+  min-width: max(160px, var(--anchor-width, 0px));
   margin: 0;
   padding: 4px;
   border: 1px solid var(--edge);
@@ -1248,6 +1248,7 @@ html [data-sonner-toaster] {
 }
 .popover-menu > button {
   display: flex;
+  width: 100%;
   justify-content: flex-start;
   border: 0;
   background: none;

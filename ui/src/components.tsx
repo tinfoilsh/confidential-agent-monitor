@@ -784,6 +784,8 @@ export function RowMenu(props: {
   icon?: JSX.Element;
   class?: string;
   disabled?: boolean;
+  // The menu spans from this element to its trigger.
+  from?: () => HTMLElement;
 }) {
   const id = createUniqueId();
   let trigger!: HTMLButtonElement, menu!: HTMLDivElement;
@@ -814,6 +816,10 @@ export function RowMenu(props: {
           const anchor = trigger.getBoundingClientRect();
           menu.style.top = `${anchor.bottom + MENU_GAP}px`;
           menu.style.right = `${innerWidth - anchor.right}px`;
+          menu.style.setProperty(
+            "--anchor-width",
+            `${anchor.right - (props.from?.() ?? trigger).getBoundingClientRect().left}px`,
+          );
         }}
         onToggle={(event) => {
           if (event.newState === "open")

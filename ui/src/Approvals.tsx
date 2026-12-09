@@ -50,6 +50,7 @@ export function ApprovalActions(props: {
       props.onFailed?.();
   };
   const [first, ...longer] = ALLOW_FOR;
+  let allowFor!: HTMLButtonElement;
   return (
     <Show when={Object.values(can()).some(Boolean)}>
       <div class="decision-buttons">
@@ -73,6 +74,7 @@ export function ApprovalActions(props: {
         <Show when={can().save}>
           <div class="split-button">
             <button
+              ref={allowFor}
               class="allow"
               title={`${owner.grantText(props.record.facts.operation?.id)}, until it expires`}
               disabled={!props.shown}
@@ -83,6 +85,7 @@ export function ApprovalActions(props: {
             <RowMenu
               label="Allow for longer"
               class="split-menu"
+              from={() => allowFor}
               icon={
                 <span class="icon" aria-hidden="true" innerHTML={caretDown} />
               }
