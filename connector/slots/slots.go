@@ -129,18 +129,24 @@ func (s Set) Covers(origin, path string) bool {
 	return slices.ContainsFunc(s.slots, func(slot Slot) bool { return slot.OAuth == "" && slot.serves(origin) && under(path, slot.Path) })
 }
 
-// BasicPassword names the credential of the one Basic password slot for origin and path, as Git's credential helper finds it.
+// BasicPassword names the credential of the Basic password slot with the longest path over origin and path, as Git's URL configuration picks it.
 func (s Set) BasicPassword(origin, path string) string {
-	var names []string
+	name, longest, tied := "", -1, false
 	for _, slot := range s.slots {
-		if slot.Basic == "password" && slot.serves(origin) && under(path, slot.Path) {
-			names = append(names, slot.Value)
+		if slot.Basic != "password" || !slot.serves(origin) || !under(path, slot.Path) {
+			continue
+		}
+		switch {
+		case len(slot.Path) > longest:
+			name, longest, tied = slot.Value, len(slot.Path), false
+		case len(slot.Path) == longest:
+			tied = true
 		}
 	}
-	if len(names) != 1 {
+	if tied {
 		return ""
 	}
-	return names[0]
+	return name
 }
 
 func (s *Slot) serves(origin string) bool {
