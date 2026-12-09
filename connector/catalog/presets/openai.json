@@ -1306,9 +1306,7 @@
         ]
       }
     },
-    "env": {
-      "OPENAI_API_KEY": "token"
-    },
+    "env": {"OPENAI_API_KEY": "token"},
     "fields": [
       {
         "credential": true,

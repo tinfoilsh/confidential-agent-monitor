@@ -1249,9 +1249,7 @@
         ]
       }
     },
-    "env": {
-      "SENTRY_AUTH_TOKEN": "token"
-    },
+    "env": {"SENTRY_AUTH_TOKEN": "token"},
     "fields": [
       {
         "default": "https://sentry.io",

@@ -217,9 +217,7 @@
         ]
       }
     },
-    "env": {
-      "CO_API_KEY": "api_key"
-    },
+    "env": {"CO_API_KEY": "api_key"},
     "fields": [
       {
         "credential": true,

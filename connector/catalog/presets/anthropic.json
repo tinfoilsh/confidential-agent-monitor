@@ -884,9 +884,7 @@
         ]
       }
     },
-    "env": {
-      "ANTHROPIC_API_KEY": "token"
-    },
+    "env": {"ANTHROPIC_API_KEY": "token"},
     "fields": [
       {
         "credential": true,

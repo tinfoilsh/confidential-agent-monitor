@@ -3,9 +3,7 @@
   "catalog": {
     "group": "api",
     "order": 13,
-    "env": {
-      "CLOUDSDK_AUTH_ACCESS_TOKEN": "token"
-    },
+    "env": {"CLOUDSDK_AUTH_ACCESS_TOKEN": "token"},
     "fields": [
       {"key": "credentials", "label": "Service account key or authorized user credentials (JSON)", "paths": [], "secret": true, "multiline": true},
       {"key": "token", "label": "Google Cloud credentials", "credential": true, "secret": true, "compose": {"google": "{credentials}"}}

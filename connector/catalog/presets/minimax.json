@@ -260,9 +260,7 @@
         ]
       }
     },
-    "env": {
-      "MINIMAX_API_KEY": "api_key"
-    },
+    "env": {"MINIMAX_API_KEY": "api_key"},
     "fields": [
       {
         "credential": true,

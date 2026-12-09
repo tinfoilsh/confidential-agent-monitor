@@ -752,9 +752,7 @@
         ]
       }
     },
-    "env": {
-      "OPENROUTER_API_KEY": "token"
-    },
+    "env": {"OPENROUTER_API_KEY": "token"},
     "fields": [
       {
         "credential": true,

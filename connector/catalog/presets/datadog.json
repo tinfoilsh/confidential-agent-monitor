@@ -7478,10 +7478,7 @@
         ]
       }
     },
-    "env": {
-      "DD_API_KEY": "api_key",
-      "DD_APP_KEY": "application_key"
-    },
+    "env": {"DD_API_KEY": "api_key", "DD_APP_KEY": "application_key"},
     "fields": [
       {
         "credential": true,

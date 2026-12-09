@@ -154,9 +154,7 @@
       "sends": "anyone",
       "strangers": true
     },
-    "env": {
-      "CARGO_REGISTRY_TOKEN": "token"
-    },
+    "env": {"CARGO_REGISTRY_TOKEN": "token"},
     "fields": [
       {
         "credential": true,

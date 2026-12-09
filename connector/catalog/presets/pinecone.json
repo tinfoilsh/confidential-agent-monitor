@@ -341,9 +341,7 @@
         ]
       }
     },
-    "env": {
-      "PINECONE_API_KEY": "api_key"
-    },
+    "env": {"PINECONE_API_KEY": "api_key"},
     "fields": [
       {
         "key": "origin",

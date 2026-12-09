@@ -59,9 +59,7 @@
       "sends": "anyone",
       "strangers": true
     },
-    "env": {
-      "TF_TOKEN_registry_terraform_io": "token"
-    },
+    "env": {"TF_TOKEN_registry_terraform_io": "token"},
     "fields": [
       {
         "default": "https://registry.terraform.io",

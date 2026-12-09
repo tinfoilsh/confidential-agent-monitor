@@ -127,9 +127,7 @@
         ]
       }
     },
-    "env": {
-      "MOONSHOT_API_KEY": "api_key"
-    },
+    "env": {"MOONSHOT_API_KEY": "api_key"},
     "fields": [
       {
         "credential": true,

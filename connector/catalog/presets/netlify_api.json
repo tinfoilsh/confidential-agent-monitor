@@ -699,9 +699,7 @@
         ]
       }
     },
-    "env": {
-      "NETLIFY_AUTH_TOKEN": "token"
-    },
+    "env": {"NETLIFY_AUTH_TOKEN": "token"},
     "fields": [
       {
         "credential": true,

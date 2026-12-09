@@ -2055,9 +2055,7 @@
         ]
       }
     },
-    "env": {
-      "HF_TOKEN": "api_key"
-    },
+    "env": {"HF_TOKEN": "api_key"},
     "fields": [
       {
         "credential": true,

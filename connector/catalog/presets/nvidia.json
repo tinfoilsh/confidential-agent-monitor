@@ -58,9 +58,7 @@
         ]
       }
     },
-    "env": {
-      "NVIDIA_API_KEY": "api_key"
-    },
+    "env": {"NVIDIA_API_KEY": "api_key"},
     "fields": [
       {
         "default": "https://integrate.api.nvidia.com",

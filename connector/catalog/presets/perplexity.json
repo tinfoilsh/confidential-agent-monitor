@@ -276,9 +276,7 @@
         ]
       }
     },
-    "env": {
-      "PERPLEXITY_API_KEY": "api_key"
-    },
+    "env": {"PERPLEXITY_API_KEY": "api_key"},
     "fields": [
       {
         "credential": true,
