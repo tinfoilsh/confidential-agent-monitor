@@ -158,7 +158,7 @@
         "title": "Read"
       },
       "finetuning.finetuned_models.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "generate": {
         "title": "Generate"

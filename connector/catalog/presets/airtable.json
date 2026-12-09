@@ -53,13 +53,13 @@
         "title": "Send"
       },
       "comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "date_dependency_metadata": {
         "title": "Date dependency metadata"
       },
       "date_dependency_metadata.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "general": {
         "title": "General"
@@ -86,7 +86,7 @@
         "title": "Read"
       },
       "meta.bases.block_installations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "meta.bases.collaborators": {
         "title": "Collaborators"

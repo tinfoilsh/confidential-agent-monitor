@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.audit_events": {
         "title": "Audit events"

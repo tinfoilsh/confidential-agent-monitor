@@ -815,7 +815,7 @@
         "title": "Read"
       },
       "push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "push.events": {
         "title": "Events"
@@ -896,7 +896,7 @@
         "title": "Send"
       },
       "send.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "send.push.send": {
         "title": "Send"

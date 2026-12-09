@@ -181,7 +181,7 @@ func markRoutes(ops []specOp) {
 }
 
 func actionTitle(s string) string {
-	if title := map[string]string{"repos": "Repositories", "orgs": "Organizations", "user": "Account", "graphql": "GraphQL", "gpg_keys": "GPG keys", "ssh_signing_keys": "SSH signing keys", "read": "Read", "write": "Create and edit", "admin": "Manage", "execute": "Run", "pay": "Make payments", "open": "Open and edit", "push": "Push commits", "merge": "Merge", "use": "Use tools"}[s]; title != "" {
+	if title := map[string]string{"repos": "Repositories", "orgs": "Organizations", "user": "Account", "graphql": "GraphQL", "gpg_keys": "GPG keys", "ssh_signing_keys": "SSH signing keys"}[s]; title != "" {
 		return title
 	}
 	s = strings.ReplaceAll(s, "_", " ")
@@ -191,14 +191,31 @@ func actionTitle(s string) string {
 	return strings.ToUpper(s[:1]) + s[1:]
 }
 
-func addActionParents(actions map[string]any, action string) {
-	parts := strings.Split(action, ".")
-	for i, part := range parts {
-		key := strings.Join(parts[:i+1], ".")
-		if _, ok := actions[key]; !ok {
-			actions[key] = map[string]any{"title": actionTitle(part)}
-		}
+// Capability names are titled only where they are an operation's capability, not a resource that shares the name.
+func capabilityTitle(verb string, methods []string) string {
+	if verb == "write" && len(methods) > 0 && !slices.ContainsFunc(methods, func(m string) bool { return m != "PATCH" }) {
+		return "Edit"
 	}
+	if title := map[string]string{"write": "Create and edit", "admin": "Manage", "execute": "Run", "pay": "Make payments", "open": "Open and edit", "push": "Push commits", "use": "Use tools"}[verb]; title != "" {
+		return title
+	}
+	return actionTitle(verb)
+}
+
+// Siblings sharing a title look like duplicate permissions in the app.
+func titleCollisions(record map[string]any) []string {
+	actions, _ := record["catalog"].(map[string]any)["actions"].(map[string]any)
+	seen := map[string]string{}
+	var out []string
+	for _, key := range sortedKeys(actions) {
+		title, _ := actions[key].(map[string]any)["title"].(string)
+		sibling := key[:max(strings.LastIndex(key, "."), 0)] + "\x00" + strings.ToLower(title)
+		if other, ok := seen[sibling]; ok {
+			out = append(out, fmt.Sprintf("actions %s and %s share the title %q", other, key, title))
+		}
+		seen[sibling] = key
+	}
+	return out
 }
 
 func groupRecord(record map[string]any, hints map[string]specOp) int {
@@ -220,6 +237,7 @@ func groupRecord(record map[string]any, hints map[string]specOp) int {
 	}
 	curated := maps.Clone(actions)
 	changed := 0
+	methods := map[string][]string{}
 	for id, value := range ops {
 		op := value.(map[string]any)
 		old := op["action"].(string)
@@ -250,10 +268,25 @@ func groupRecord(record map[string]any, hints map[string]specOp) int {
 		if next != old {
 			op["action"] = next
 			changed++
-		} else if meta, ok := oldActions[next]; ok {
-			actions[next] = meta
 		}
-		addActionParents(actions, next)
+		methods[next] = append(methods[next], o.Method)
+	}
+	// Existing actions keep their shipped titles, which may be edited by hand.
+	for action := range methods {
+		parts := strings.Split(action, ".")
+		for i, part := range parts {
+			key := strings.Join(parts[:i+1], ".")
+			if _, ok := actions[key]; ok {
+				continue
+			}
+			if meta, ok := oldActions[key]; ok {
+				actions[key] = meta
+			} else if ms, ok := methods[key]; ok {
+				actions[key] = map[string]any{"title": capabilityTitle(part, ms)}
+			} else {
+				actions[key] = map[string]any{"title": actionTitle(part)}
+			}
+		}
 	}
 	catalog["actions"] = actions
 	return changed
@@ -313,6 +346,9 @@ func groupShipped(only []string) error {
 		}
 		before, _ := json.Marshal(record)
 		count := groupRecord(record, hints)
+		for _, collision := range titleCollisions(record) {
+			fmt.Printf("%s: %s\n", name, collision)
+		}
 		after, _ := json.Marshal(record)
 		if string(before) != string(after) {
 			if err := writeJSON(file, record); err != nil {

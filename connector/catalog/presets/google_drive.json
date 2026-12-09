@@ -113,13 +113,13 @@
         "title": "Send"
       },
       "drive.files.comments.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drive.files.comments.send": {
         "title": "Send"
       },
       "drive.files.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drive.files.delete": {
         "title": "Delete"
@@ -176,7 +176,7 @@
         "title": "Read"
       },
       "drive.files.revisions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drive.files.trash": {
         "title": "Trash"

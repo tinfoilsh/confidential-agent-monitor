@@ -176,7 +176,7 @@
         "title": "Read"
       },
       "me.calendar.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.calendar_groups": {
         "title": "Calendar groups"
@@ -620,7 +620,7 @@
         "title": "Read"
       },
       "me.contact_folders.child_folders.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.contact_folders.child_folders.contacts.read": {
         "title": "Read"
@@ -713,7 +713,7 @@
         "title": "Read"
       },
       "me.contact_folders.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.contact_folders.contacts.read": {
         "title": "Read"
@@ -806,7 +806,7 @@
         "title": "Read"
       },
       "me.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.contacts.read": {
         "title": "Read"
@@ -956,7 +956,7 @@
         "title": "Read"
       },
       "me.inference_classification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.mail": {
         "title": "Mail"
@@ -1625,7 +1625,7 @@
         "title": "Read"
       },
       "users.calendar.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.calendar_groups": {
         "title": "Calendar groups"
@@ -2069,7 +2069,7 @@
         "title": "Read"
       },
       "users.contact_folders.child_folders.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.contact_folders.child_folders.contacts.read": {
         "title": "Read"
@@ -2162,7 +2162,7 @@
         "title": "Read"
       },
       "users.contact_folders.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.contact_folders.contacts.read": {
         "title": "Read"
@@ -2255,7 +2255,7 @@
         "title": "Read"
       },
       "users.contacts.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.contacts.read": {
         "title": "Read"
@@ -2405,7 +2405,7 @@
         "title": "Read"
       },
       "users.inference_classification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.mail": {
         "title": "Mail"

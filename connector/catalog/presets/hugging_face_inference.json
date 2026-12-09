@@ -1628,7 +1628,7 @@
         "title": "Notifications"
       },
       "settings.notifications.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "settings.papers": {
         "title": "Papers"
@@ -1658,7 +1658,7 @@
         "title": "Watch"
       },
       "settings.watch.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "settings.webhooks": {
         "title": "Webhooks"

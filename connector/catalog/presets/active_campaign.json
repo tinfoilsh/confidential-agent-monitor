@@ -26,7 +26,7 @@
         "title": "Bulk update"
       },
       "account_custom_field_data.bulk_update.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "account_custom_field_data.delete": {
         "title": "Delete"
@@ -194,7 +194,7 @@
         "title": "Read"
       },
       "ai.brand.primary.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ai.brand.read": {
         "title": "Read"
@@ -209,7 +209,7 @@
         "title": "Read"
       },
       "ai.brand.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ai.customization": {
         "title": "Customization"
@@ -1166,7 +1166,7 @@
         "title": "Bulk update"
       },
       "deal_custom_field_data.bulk_update.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "deal_custom_field_data.delete": {
         "title": "Delete"
@@ -1277,7 +1277,7 @@
         "title": "Bulk update"
       },
       "deals.bulk_update.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "deals.delete": {
         "title": "Delete"

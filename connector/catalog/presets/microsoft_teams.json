@@ -86,7 +86,7 @@
         "title": "Manage"
       },
       "chats.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.last_message_preview": {
         "title": "Last message preview"
@@ -98,7 +98,7 @@
         "title": "Read"
       },
       "chats.last_message_preview.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.mark_chat_read_for_user": {
         "title": "Mark chat read for user"
@@ -269,7 +269,7 @@
         "title": "Create and edit"
       },
       "chats.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -299,7 +299,7 @@
         "title": "Create and edit"
       },
       "chats.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.migration": {
         "title": "Migration"
@@ -326,7 +326,7 @@
         "title": "Read"
       },
       "chats.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.pinned_messages": {
         "title": "Pinned messages"
@@ -506,13 +506,13 @@
         "title": "Create and edit"
       },
       "chats.targeted_messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.targeted_messages.send": {
         "title": "Send"
       },
       "chats.targeted_messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chats.unhide_for_user": {
         "title": "Unhide for user"
@@ -521,7 +521,7 @@
         "title": "Create and edit"
       },
       "chats.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "communications": {
         "title": "Communications"
@@ -692,7 +692,7 @@
         "title": "Manage"
       },
       "me.chats.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.last_message_preview": {
         "title": "Last message preview"
@@ -704,7 +704,7 @@
         "title": "Read"
       },
       "me.chats.last_message_preview.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.mark_chat_read_for_user": {
         "title": "Mark chat read for user"
@@ -875,7 +875,7 @@
         "title": "Create and edit"
       },
       "me.chats.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -905,7 +905,7 @@
         "title": "Create and edit"
       },
       "me.chats.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.migration": {
         "title": "Migration"
@@ -932,7 +932,7 @@
         "title": "Read"
       },
       "me.chats.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.pinned_messages": {
         "title": "Pinned messages"
@@ -1112,13 +1112,13 @@
         "title": "Create and edit"
       },
       "me.chats.targeted_messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.targeted_messages.send": {
         "title": "Send"
       },
       "me.chats.targeted_messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.chats.unhide_for_user": {
         "title": "Unhide for user"
@@ -1127,7 +1127,7 @@
         "title": "Create and edit"
       },
       "me.chats.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams": {
         "title": "Joined teams"
@@ -1409,7 +1409,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.channels.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.channels.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -1439,7 +1439,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.channels.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.channels.migration": {
         "title": "Migration"
@@ -1496,7 +1496,7 @@
         "title": "Read"
       },
       "me.joined_teams.channels.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.channels.tabs": {
         "title": "Tabs"
@@ -1523,7 +1523,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.channels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.complete_migration": {
         "title": "Complete migration"
@@ -1607,7 +1607,7 @@
         "title": "Manage"
       },
       "me.joined_teams.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.members": {
         "title": "Members"
@@ -1667,7 +1667,7 @@
         "title": "Read"
       },
       "me.joined_teams.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.photo": {
         "title": "Photo"
@@ -1685,7 +1685,7 @@
         "title": "Read"
       },
       "me.joined_teams.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.primary_channel": {
         "title": "Primary channel"
@@ -1919,7 +1919,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.primary_channel.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.primary_channel.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -1949,7 +1949,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.primary_channel.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.primary_channel.migration": {
         "title": "Migration"
@@ -2003,7 +2003,7 @@
         "title": "Read"
       },
       "me.joined_teams.primary_channel.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.primary_channel.tabs": {
         "title": "Tabs"
@@ -2030,7 +2030,7 @@
         "title": "Create and edit"
       },
       "me.joined_teams.primary_channel.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.joined_teams.read": {
         "title": "Read"
@@ -2315,7 +2315,7 @@
         "title": "Read"
       },
       "me.joined_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me.online_meetings": {
         "title": "Online meetings"
@@ -2555,7 +2555,7 @@
         "title": "Create and edit"
       },
       "me.presence.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams": {
         "title": "Teams"
@@ -2837,7 +2837,7 @@
         "title": "Create and edit"
       },
       "teams.channels.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.channels.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -2867,7 +2867,7 @@
         "title": "Create and edit"
       },
       "teams.channels.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.channels.migration": {
         "title": "Migration"
@@ -2921,7 +2921,7 @@
         "title": "Read"
       },
       "teams.channels.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.channels.tabs": {
         "title": "Tabs"
@@ -2948,7 +2948,7 @@
         "title": "Create and edit"
       },
       "teams.channels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.complete_migration": {
         "title": "Complete migration"
@@ -3032,7 +3032,7 @@
         "title": "Manage"
       },
       "teams.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.members": {
         "title": "Members"
@@ -3092,7 +3092,7 @@
         "title": "Read"
       },
       "teams.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.photo": {
         "title": "Photo"
@@ -3110,7 +3110,7 @@
         "title": "Read"
       },
       "teams.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.primary_channel": {
         "title": "Primary channel"
@@ -3344,7 +3344,7 @@
         "title": "Create and edit"
       },
       "teams.primary_channel.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.primary_channel.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -3374,7 +3374,7 @@
         "title": "Create and edit"
       },
       "teams.primary_channel.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.primary_channel.migration": {
         "title": "Migration"
@@ -3428,7 +3428,7 @@
         "title": "Read"
       },
       "teams.primary_channel.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.primary_channel.tabs": {
         "title": "Tabs"
@@ -3455,7 +3455,7 @@
         "title": "Create and edit"
       },
       "teams.primary_channel.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "teams.read": {
         "title": "Read"
@@ -3827,7 +3827,7 @@
         "title": "Manage"
       },
       "users.chats.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.last_message_preview": {
         "title": "Last message preview"
@@ -3839,7 +3839,7 @@
         "title": "Read"
       },
       "users.chats.last_message_preview.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.mark_chat_read_for_user": {
         "title": "Mark chat read for user"
@@ -4010,7 +4010,7 @@
         "title": "Create and edit"
       },
       "users.chats.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -4040,7 +4040,7 @@
         "title": "Create and edit"
       },
       "users.chats.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.migration": {
         "title": "Migration"
@@ -4067,7 +4067,7 @@
         "title": "Read"
       },
       "users.chats.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.pinned_messages": {
         "title": "Pinned messages"
@@ -4247,13 +4247,13 @@
         "title": "Create and edit"
       },
       "users.chats.targeted_messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.targeted_messages.send": {
         "title": "Send"
       },
       "users.chats.targeted_messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.chats.unhide_for_user": {
         "title": "Unhide for user"
@@ -4262,7 +4262,7 @@
         "title": "Create and edit"
       },
       "users.chats.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams": {
         "title": "Joined teams"
@@ -4544,7 +4544,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.channels.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.channels.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -4574,7 +4574,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.channels.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.channels.migration": {
         "title": "Migration"
@@ -4631,7 +4631,7 @@
         "title": "Read"
       },
       "users.joined_teams.channels.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.channels.tabs": {
         "title": "Tabs"
@@ -4658,7 +4658,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.channels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.complete_migration": {
         "title": "Complete migration"
@@ -4742,7 +4742,7 @@
         "title": "Manage"
       },
       "users.joined_teams.installed_apps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.members": {
         "title": "Members"
@@ -4802,7 +4802,7 @@
         "title": "Read"
       },
       "users.joined_teams.permission_grants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.photo": {
         "title": "Photo"
@@ -4820,7 +4820,7 @@
         "title": "Read"
       },
       "users.joined_teams.photo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.primary_channel": {
         "title": "Primary channel"
@@ -5054,7 +5054,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.primary_channel.messages.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.primary_channel.messages.reply_with_quote": {
         "title": "Reply with quote"
@@ -5084,7 +5084,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.primary_channel.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.primary_channel.migration": {
         "title": "Migration"
@@ -5138,7 +5138,7 @@
         "title": "Read"
       },
       "users.joined_teams.primary_channel.shared_with_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.primary_channel.tabs": {
         "title": "Tabs"
@@ -5165,7 +5165,7 @@
         "title": "Create and edit"
       },
       "users.joined_teams.primary_channel.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.joined_teams.read": {
         "title": "Read"
@@ -5450,7 +5450,7 @@
         "title": "Read"
       },
       "users.joined_teams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.online_meetings": {
         "title": "Online meetings"
@@ -5690,7 +5690,7 @@
         "title": "Create and edit"
       },
       "users.presence.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

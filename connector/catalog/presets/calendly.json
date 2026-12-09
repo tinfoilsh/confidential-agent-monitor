@@ -80,7 +80,7 @@
         "title": "Read"
       },
       "event_type_availability_schedules.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "event_type_available_times": {
         "title": "Event type available times"
@@ -161,7 +161,7 @@
         "title": "Read"
       },
       "meeting_recaps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "notes": {
         "title": "Notes"
@@ -218,7 +218,7 @@
         "title": "Polls"
       },
       "polls.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "recent_invitees": {
         "title": "Recent invitees"
@@ -341,7 +341,7 @@
         "title": "Read"
       },
       "user_meeting_limits.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users": {
         "title": "Users"

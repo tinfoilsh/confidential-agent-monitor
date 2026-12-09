@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.check": {
         "title": "Check"
@@ -110,7 +110,7 @@
         "title": "Bulk"
       },
       "alert.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "alert.case": {
         "title": "Case"
@@ -275,7 +275,7 @@
         "title": "Read"
       },
       "case.attachment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "case.attachments": {
         "title": "Attachments"
@@ -299,7 +299,7 @@
         "title": "Create and edit"
       },
       "case.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "case.comment": {
         "title": "Comment"
@@ -470,7 +470,7 @@
         "title": "Read"
       },
       "case_report.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "case_report_template": {
         "title": "Case report template"
@@ -548,7 +548,7 @@
         "title": "Delete"
       },
       "comment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "config": {
         "title": "Config"
@@ -722,7 +722,7 @@
         "title": "Delete"
       },
       "custom_event.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "custom_field": {
         "title": "Custom field"
@@ -857,7 +857,7 @@
         "title": "Delete"
       },
       "log.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "login": {
         "title": "Login"
@@ -887,7 +887,7 @@
         "title": "Bulk"
       },
       "observable.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "observable.delete": {
         "title": "Delete"
@@ -917,7 +917,7 @@
         "title": "Create and edit"
       },
       "observable.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organisation": {
         "title": "Organisation"
@@ -1013,7 +1013,7 @@
         "title": "Delete"
       },
       "procedure.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "profile": {
         "title": "Profile"
@@ -1067,7 +1067,7 @@
         "title": "Read"
       },
       "tag.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "task": {
         "title": "Task"
@@ -1091,7 +1091,7 @@
         "title": "Bulk"
       },
       "task.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "task.delete": {
         "title": "Delete"
@@ -1115,7 +1115,7 @@
         "title": "Share"
       },
       "task.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "taxonomy": {
         "title": "Taxonomy"

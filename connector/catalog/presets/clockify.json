@@ -197,7 +197,7 @@
         "title": "Status"
       },
       "workspaces.expenses.categories.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.expenses.categories.write": {
         "title": "Create and edit"
@@ -290,7 +290,7 @@
         "title": "Status"
       },
       "workspaces.invoices.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.invoices.write": {
         "title": "Create and edit"
@@ -308,7 +308,7 @@
         "title": "Read"
       },
       "workspaces.member_profile.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.projects": {
         "title": "Projects"
@@ -323,7 +323,7 @@
         "title": "Read"
       },
       "workspaces.projects.custom_fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.projects.delete": {
         "title": "Delete"
@@ -332,7 +332,7 @@
         "title": "Estimate"
       },
       "workspaces.projects.estimate.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.projects.from_template": {
         "title": "From template"
@@ -377,7 +377,7 @@
         "title": "Template"
       },
       "workspaces.projects.template.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.projects.users": {
         "title": "Users"
@@ -542,7 +542,7 @@
         "title": "Invoiced"
       },
       "workspaces.time_entries.invoiced.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.time_entries.read": {
         "title": "Read"

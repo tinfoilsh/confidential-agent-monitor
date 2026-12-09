@@ -113,7 +113,7 @@
         "title": "Create and edit"
       },
       "campaigns.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "campaigns.push.actions": {
         "title": "Actions"
@@ -440,7 +440,7 @@
         "title": "Base"
       },
       "lists.fields.base.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "lists.fields.extra": {
         "title": "Extra"
@@ -593,7 +593,7 @@
         "title": "Read"
       },
       "push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "push.apps": {
         "title": "Apps"
@@ -809,7 +809,7 @@
         "title": "Read"
       },
       "reports.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "reports.push.read": {
         "title": "Read"
@@ -1142,7 +1142,7 @@
         "title": "Send"
       },
       "verify.request.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "verify.request.push.send": {
         "title": "Send"

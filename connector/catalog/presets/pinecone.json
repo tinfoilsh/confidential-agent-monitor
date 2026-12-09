@@ -83,7 +83,7 @@
         "title": "Read"
       },
       "backup_schedules.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "backups": {
         "title": "Backups"

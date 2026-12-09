@@ -251,7 +251,7 @@
         "title": "Read"
       },
       "tuned_models.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

@@ -149,7 +149,7 @@
         "title": "Send"
       },
       "cases.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "cases.configure": {
         "title": "Configure"
@@ -170,7 +170,7 @@
         "title": "Connector"
       },
       "cases.connector.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "cases.connector.push.send": {
         "title": "Send"
@@ -710,7 +710,7 @@
         "title": "Read"
       },
       "note.write": {
-        "title": "Create and edit"
+        "title": "Add and edit"
       },
       "osquery": {
         "title": "Osquery"
@@ -776,7 +776,7 @@
         "title": "Pinned event"
       },
       "pinned_event.write": {
-        "title": "Create and edit"
+        "title": "Pin and unpin"
       },
       "risk_score": {
         "title": "Risk score"
@@ -797,7 +797,7 @@
         "title": "Configure"
       },
       "risk_score.engine.saved_object.configure.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "risk_score.engine.schedule_now": {
         "title": "Schedule now"
@@ -998,7 +998,7 @@
         "title": "Favorite"
       },
       "timeline.favorite.write": {
-        "title": "Create and edit"
+        "title": "Add and remove"
       },
       "timeline.prepackaged": {
         "title": "Prepackaged"

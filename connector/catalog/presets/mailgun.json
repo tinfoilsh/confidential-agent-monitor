@@ -446,7 +446,7 @@
         "title": "Create and edit"
       },
       "domains.tracking.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "domains.tracking.open.write": {
         "title": "Create and edit"
@@ -674,7 +674,7 @@
         "title": "Subaccounts"
       },
       "ips.subaccounts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "keys": {
         "title": "Keys"

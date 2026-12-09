@@ -26,7 +26,7 @@
         "title": "Read"
       },
       "drives.items.workbook.application.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.comments": {
         "title": "Comments"
@@ -62,13 +62,13 @@
         "title": "Send"
       },
       "drives.items.workbook.comments.replies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.comments.send": {
         "title": "Send"
       },
       "drives.items.workbook.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.delete": {
         "title": "Delete"
@@ -2219,7 +2219,7 @@
         "title": "Read"
       },
       "drives.items.workbook.functions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.functions.xirr": {
         "title": "Xirr"
@@ -2339,7 +2339,7 @@
         "title": "Read"
       },
       "drives.items.workbook.names.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.names.range.insert": {
         "title": "Insert"
@@ -2390,7 +2390,7 @@
         "title": "Read"
       },
       "drives.items.workbook.names.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.names.range.unmerge": {
         "title": "Unmerge"
@@ -2522,7 +2522,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.data_body_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.data_body_range.insert": {
         "title": "Insert"
@@ -2573,7 +2573,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.data_body_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.data_body_range.unmerge": {
         "title": "Unmerge"
@@ -2687,7 +2687,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.filter.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.header_row_range": {
         "title": "Header row range"
@@ -2735,7 +2735,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.header_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.header_row_range.insert": {
         "title": "Insert"
@@ -2786,7 +2786,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.header_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.header_row_range.unmerge": {
         "title": "Unmerge"
@@ -2861,7 +2861,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.range.insert": {
         "title": "Insert"
@@ -2912,7 +2912,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.range.unmerge": {
         "title": "Unmerge"
@@ -2990,7 +2990,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.total_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.total_row_range.insert": {
         "title": "Insert"
@@ -3041,7 +3041,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.columns.total_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.columns.total_row_range.unmerge": {
         "title": "Unmerge"
@@ -3131,7 +3131,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.data_body_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.data_body_range.insert": {
         "title": "Insert"
@@ -3182,7 +3182,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.data_body_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.data_body_range.unmerge": {
         "title": "Unmerge"
@@ -3260,7 +3260,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.header_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.header_row_range.insert": {
         "title": "Insert"
@@ -3311,7 +3311,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.header_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.header_row_range.unmerge": {
         "title": "Unmerge"
@@ -3386,7 +3386,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.range.insert": {
         "title": "Insert"
@@ -3437,7 +3437,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.range.unmerge": {
         "title": "Unmerge"
@@ -3533,7 +3533,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.rows.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.rows.range.insert": {
         "title": "Insert"
@@ -3584,7 +3584,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.rows.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.rows.range.unmerge": {
         "title": "Unmerge"
@@ -3647,7 +3647,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.tables.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.total_row_range": {
         "title": "Total row range"
@@ -3695,7 +3695,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.total_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.total_row_range.insert": {
         "title": "Insert"
@@ -3746,7 +3746,7 @@
         "title": "Read"
       },
       "drives.items.workbook.tables.total_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.tables.total_row_range.unmerge": {
         "title": "Unmerge"
@@ -3815,7 +3815,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.format.line": {
         "title": "Line"
@@ -3833,13 +3833,13 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines": {
         "title": "Major gridlines"
@@ -3869,19 +3869,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.major_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines": {
         "title": "Minor gridlines"
@@ -3911,19 +3911,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.minor_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.read": {
         "title": "Read"
@@ -3950,22 +3950,22 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.title.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.title.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.title.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.title.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.title.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.category_axis.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.delete": {
         "title": "Delete"
@@ -3995,7 +3995,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.format.line": {
         "title": "Line"
@@ -4013,13 +4013,13 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines": {
         "title": "Major gridlines"
@@ -4049,19 +4049,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.major_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines": {
         "title": "Minor gridlines"
@@ -4091,19 +4091,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.minor_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.read": {
         "title": "Read"
@@ -4130,22 +4130,22 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.title.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.title.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.title.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.title.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.title.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.series_axis.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis": {
         "title": "Value axis"
@@ -4169,7 +4169,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.format.line": {
         "title": "Line"
@@ -4187,13 +4187,13 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines": {
         "title": "Major gridlines"
@@ -4223,19 +4223,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.major_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines": {
         "title": "Minor gridlines"
@@ -4265,19 +4265,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.minor_gridlines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.read": {
         "title": "Read"
@@ -4304,25 +4304,25 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.title.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.title.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.title.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.title.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.title.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.value_axis.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.axes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.count": {
         "title": "Count"
@@ -4370,7 +4370,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.data_labels.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.data_labels.format.font": {
         "title": "Font"
@@ -4382,19 +4382,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.data_labels.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.data_labels.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.data_labels.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.data_labels.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.data_labels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.delete": {
         "title": "Delete"
@@ -4427,7 +4427,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.format.font": {
         "title": "Font"
@@ -4439,13 +4439,13 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.image": {
         "title": "Image"
@@ -4487,7 +4487,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.legend.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.legend.format.font": {
         "title": "Font"
@@ -4499,19 +4499,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.legend.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.legend.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.legend.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.legend.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.legend.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.position": {
         "title": "Position"
@@ -4562,7 +4562,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.series.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.series.format.line": {
         "title": "Line"
@@ -4580,13 +4580,13 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.series.format.line.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.series.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.series.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.series.points": {
         "title": "Points"
@@ -4628,13 +4628,13 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.series.points.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.series.points.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.series.points.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.series.points.read": {
         "title": "Read"
@@ -4682,7 +4682,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.charts.title.format.fill.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.title.format.font": {
         "title": "Font"
@@ -4694,19 +4694,19 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.title.format.font.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.title.format.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.title.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.title.read": {
         "title": "Read"
       },
       "drives.items.workbook.worksheets.charts.title.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.charts.worksheet": {
         "title": "Worksheet"
@@ -4766,7 +4766,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.insert": {
         "title": "Insert"
@@ -4856,7 +4856,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.names.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.names.range.insert": {
         "title": "Insert"
@@ -4907,7 +4907,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.names.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.names.range.unmerge": {
         "title": "Unmerge"
@@ -5006,7 +5006,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.protection.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.range": {
         "title": "Range"
@@ -5054,7 +5054,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.range.insert": {
         "title": "Insert"
@@ -5105,7 +5105,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.range.unmerge": {
         "title": "Unmerge"
@@ -5159,7 +5159,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables": {
         "title": "Tables"
@@ -5225,7 +5225,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.data_body_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.data_body_range.insert": {
         "title": "Insert"
@@ -5276,7 +5276,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.data_body_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.data_body_range.unmerge": {
         "title": "Unmerge"
@@ -5390,7 +5390,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.filter.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.header_row_range": {
         "title": "Header row range"
@@ -5438,7 +5438,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.header_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.header_row_range.insert": {
         "title": "Insert"
@@ -5489,7 +5489,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.header_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.header_row_range.unmerge": {
         "title": "Unmerge"
@@ -5564,7 +5564,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.range.insert": {
         "title": "Insert"
@@ -5615,7 +5615,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.range.unmerge": {
         "title": "Unmerge"
@@ -5693,7 +5693,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.total_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.total_row_range.insert": {
         "title": "Insert"
@@ -5744,7 +5744,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.columns.total_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.columns.total_row_range.unmerge": {
         "title": "Unmerge"
@@ -5834,7 +5834,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.data_body_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.data_body_range.insert": {
         "title": "Insert"
@@ -5885,7 +5885,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.data_body_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.data_body_range.unmerge": {
         "title": "Unmerge"
@@ -5963,7 +5963,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.header_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.header_row_range.insert": {
         "title": "Insert"
@@ -6014,7 +6014,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.header_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.header_row_range.unmerge": {
         "title": "Unmerge"
@@ -6089,7 +6089,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.range.insert": {
         "title": "Insert"
@@ -6140,7 +6140,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.range.unmerge": {
         "title": "Unmerge"
@@ -6236,7 +6236,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.rows.range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.rows.range.insert": {
         "title": "Insert"
@@ -6287,7 +6287,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.rows.range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.rows.range.unmerge": {
         "title": "Unmerge"
@@ -6350,7 +6350,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.worksheets.tables.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.total_row_range": {
         "title": "Total row range"
@@ -6398,7 +6398,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.total_row_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.total_row_range.insert": {
         "title": "Insert"
@@ -6449,7 +6449,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.tables.total_row_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.tables.total_row_range.unmerge": {
         "title": "Unmerge"
@@ -6539,7 +6539,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.used_range.format.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.used_range.insert": {
         "title": "Insert"
@@ -6590,7 +6590,7 @@
         "title": "Read"
       },
       "drives.items.workbook.worksheets.used_range.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.workbook.worksheets.used_range.unmerge": {
         "title": "Unmerge"
@@ -6629,7 +6629,7 @@
         "title": "Create and edit"
       },
       "drives.items.workbook.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "me": {
         "title": "Me"

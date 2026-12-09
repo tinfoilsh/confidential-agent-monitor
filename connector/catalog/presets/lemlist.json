@@ -29,7 +29,7 @@
         "title": "Send"
       },
       "calls.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "campaigns": {
         "title": "Campaigns"
@@ -161,7 +161,7 @@
         "title": "Read"
       },
       "campaigns.settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "campaigns.stats": {
         "title": "Stats"
@@ -428,7 +428,7 @@
         "title": "Read"
       },
       "domains_core.mailboxes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "domains_core.purchase": {
         "title": "Purchase"
@@ -911,7 +911,7 @@
         "title": "Read"
       },
       "user.sending_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users": {
         "title": "Users"
@@ -920,7 +920,7 @@
         "title": "Linkedin limits"
       },
       "users.linkedin_limits.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.read": {
         "title": "Read"
@@ -932,7 +932,7 @@
         "title": "Read"
       },
       "users.signature.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "views": {
         "title": "Views"

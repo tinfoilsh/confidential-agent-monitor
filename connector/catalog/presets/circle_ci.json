@@ -428,7 +428,7 @@
         "title": "Read"
       },
       "projects.triggers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "schedule": {
         "title": "Schedule"
@@ -440,7 +440,7 @@
         "title": "Read"
       },
       "schedule.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user": {
         "title": "Account"

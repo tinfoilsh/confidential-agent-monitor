@@ -119,7 +119,7 @@
         "title": "Trackers"
       },
       "checkout.orders.trackers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "checkout.orders.write": {
         "title": "Create and edit"
@@ -206,7 +206,7 @@
         "title": "Create and edit"
       },
       "customer.disputes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoicing": {
         "title": "Invoicing"

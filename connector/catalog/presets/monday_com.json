@@ -1148,7 +1148,7 @@
         "title": "Read"
       },
       "user": {
-        "title": "Account"
+        "title": "Users"
       },
       "user.admin": {
         "title": "Manage"
@@ -1184,7 +1184,7 @@
         "title": "Read"
       },
       "users": {
-        "title": "Users"
+        "title": "User invitations"
       },
       "users.send": {
         "title": "Send"

@@ -86,7 +86,7 @@
         "title": "Create and edit"
       },
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.ldap": {
         "title": "Ldap"

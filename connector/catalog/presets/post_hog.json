@@ -548,7 +548,7 @@
         "title": "Environment mapping"
       },
       "organizations.integrations.environment_mapping.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organizations.integrations.read": {
         "title": "Read"
@@ -710,7 +710,7 @@
         "title": "Complete product onboarding"
       },
       "organizations.projects.complete_product_onboarding.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organizations.projects.default_evaluation_contexts": {
         "title": "Default evaluation contexts"
@@ -764,7 +764,7 @@
         "title": "Read"
       },
       "organizations.projects.experiments_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organizations.projects.generate_conversations_public_token": {
         "title": "Generate conversations public token"
@@ -791,13 +791,13 @@
         "title": "Read"
       },
       "organizations.projects.logs_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organizations.projects.product_intent": {
         "title": "Product intent"
       },
       "organizations.projects.product_intent.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "organizations.projects.read": {
         "title": "Read"
@@ -833,7 +833,7 @@
         "title": "Read"
       },
       "organizations.projects.tracing_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "organizations.projects.write": {
         "title": "Create and edit"
@@ -1163,7 +1163,7 @@
         "title": "Read"
       },
       "projects.aeo_engines.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.aeo_keywords": {
         "title": "Aeo keywords"
@@ -1271,7 +1271,7 @@
         "title": "Read"
       },
       "projects.aeo_prompts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.aeo_setup": {
         "title": "Aeo setup"
@@ -2327,7 +2327,7 @@
         "title": "Read"
       },
       "projects.code_review.blind_spots.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.code_review.installation_claims": {
         "title": "Installation claims"
@@ -2348,7 +2348,7 @@
         "title": "Read"
       },
       "projects.code_review.perspectives.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.code_review.project_settings": {
         "title": "Project settings"
@@ -2366,7 +2366,7 @@
         "title": "Read"
       },
       "projects.code_review.project_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.code_review.repositories": {
         "title": "Repositories"
@@ -2414,7 +2414,7 @@
         "title": "Read"
       },
       "projects.code_review.resolution.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.code_review.reviews": {
         "title": "Reviews"
@@ -2450,7 +2450,7 @@
         "title": "Read"
       },
       "projects.code_review.validators.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.cohorts": {
         "title": "Cohorts"
@@ -2492,7 +2492,7 @@
         "title": "Persons to static cohort"
       },
       "projects.cohorts.persons_to_static_cohort.write": {
-        "title": "Create and edit"
+        "title": "Add"
       },
       "projects.cohorts.read": {
         "title": "Read"
@@ -2597,7 +2597,7 @@
         "title": "Create and edit"
       },
       "projects.conversations.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "projects.conversations.open.write": {
         "title": "Create and edit"
@@ -2717,7 +2717,7 @@
         "title": "Create and edit"
       },
       "projects.conversations.write": {
-        "title": "Create and edit"
+        "title": "Cancel"
       },
       "projects.custom_property_definitions": {
         "title": "Custom property definitions"
@@ -2984,7 +2984,7 @@
         "title": "Update"
       },
       "projects.dashboards.widgets.update.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.dashboards.widgets.write": {
         "title": "Create and edit"
@@ -3209,7 +3209,7 @@
         "title": "Read"
       },
       "projects.data_quality_checks.schedule.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.data_quality_checks.schedules": {
         "title": "Schedules"
@@ -3281,7 +3281,7 @@
         "title": "Read"
       },
       "projects.data_warehouse.data_quality_gate.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.data_warehouse.deprovision": {
         "title": "Deprovision"
@@ -3881,7 +3881,7 @@
         "title": "Reorder"
       },
       "projects.error_tracking.assignment_rules.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.assignment_rules.write": {
         "title": "Create and edit"
@@ -3893,7 +3893,7 @@
         "title": "Read"
       },
       "projects.error_tracking.built_in_filters.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.bypass_rules": {
         "title": "Bypass rules"
@@ -3908,7 +3908,7 @@
         "title": "Reorder"
       },
       "projects.error_tracking.bypass_rules.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.bypass_rules.write": {
         "title": "Create and edit"
@@ -3980,7 +3980,7 @@
         "title": "Reorder"
       },
       "projects.error_tracking.grouping_rules.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.grouping_rules.write": {
         "title": "Create and edit"
@@ -3998,7 +3998,7 @@
         "title": "Assign"
       },
       "projects.error_tracking.issues.assign.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.issues.bulk": {
         "title": "Bulk"
@@ -4040,7 +4040,7 @@
         "title": "Tag"
       },
       "projects.error_tracking.issues.tag.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.issues.tag_definitions": {
         "title": "Tag definitions"
@@ -4136,7 +4136,7 @@
         "title": "Settings"
       },
       "projects.error_tracking.settings.settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.severity_rules": {
         "title": "Severity rules"
@@ -4151,7 +4151,7 @@
         "title": "Reorder"
       },
       "projects.error_tracking.severity_rules.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.severity_rules.write": {
         "title": "Create and edit"
@@ -4163,7 +4163,7 @@
         "title": "Config"
       },
       "projects.error_tracking.spike_detection_config.config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.spike_detection_config.read": {
         "title": "Read"
@@ -4202,7 +4202,7 @@
         "title": "Reorder"
       },
       "projects.error_tracking.suppression_rules.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.error_tracking.suppression_rules.write": {
         "title": "Create and edit"
@@ -4808,7 +4808,7 @@
         "title": "Read"
       },
       "projects.external_data_schemas.destinations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.external_data_schemas.history_table": {
         "title": "History table"
@@ -4859,7 +4859,7 @@
         "title": "Bulk update schemas"
       },
       "projects.external_data_sources.bulk_update_schemas.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.external_data_sources.cdc": {
         "title": "Cdc"
@@ -4928,7 +4928,7 @@
         "title": "Read"
       },
       "projects.external_data_sources.destinations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.external_data_sources.direct_connection_options": {
         "title": "Direct connection options"
@@ -4997,7 +4997,7 @@
         "title": "Revenue analytics config"
       },
       "projects.external_data_sources.revenue_analytics_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.external_data_sources.setup": {
         "title": "Setup"
@@ -5468,7 +5468,7 @@
         "title": "Metadata"
       },
       "projects.groups_types.metadata.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.groups_types.metrics": {
         "title": "Metrics"
@@ -5510,7 +5510,7 @@
         "title": "Read"
       },
       "projects.health_issues.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.heatmap_capture": {
         "title": "Heatmap capture"
@@ -5573,7 +5573,7 @@
         "title": "Email"
       },
       "projects.hog_flows.actions.email.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.hog_flows.apply_utm_defaults": {
         "title": "Apply utm defaults"
@@ -5654,7 +5654,7 @@
         "title": "Graph"
       },
       "projects.hog_flows.graph.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.hog_flows.in_flight": {
         "title": "In flight"
@@ -5861,7 +5861,7 @@
         "title": "Rearrange"
       },
       "projects.hog_functions.rearrange.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.hog_functions.revisions": {
         "title": "Revisions"
@@ -6248,7 +6248,7 @@
         "title": "Read"
       },
       "projects.js_snippet.version.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.llm_analytics": {
         "title": "Llm analytics"
@@ -7223,7 +7223,7 @@
         "title": "Create and edit"
       },
       "projects.mcp_server_installations.tools.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.mcp_server_installations.unshare": {
         "title": "Unshare"
@@ -7463,7 +7463,7 @@
         "title": "Design"
       },
       "projects.messaging_templates.design.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.messaging_templates.make_transactional": {
         "title": "Make transactional"
@@ -8120,7 +8120,7 @@
         "title": "Publish"
       },
       "projects.product_tours.draft.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.product_tours.draft_status": {
         "title": "Draft status"
@@ -8354,7 +8354,7 @@
         "title": "Read"
       },
       "projects.review_hog.blind_spots.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.review_hog.perspectives": {
         "title": "Perspectives"
@@ -8363,7 +8363,7 @@
         "title": "Read"
       },
       "projects.review_hog.perspectives.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.review_hog.resolution": {
         "title": "Resolution"
@@ -8372,7 +8372,7 @@
         "title": "Read"
       },
       "projects.review_hog.resolution.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.review_hog.reviews": {
         "title": "Reviews"
@@ -8390,7 +8390,7 @@
         "title": "Read"
       },
       "projects.review_hog.validators.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.sandbox_custom_images": {
         "title": "Sandbox custom images"
@@ -8828,7 +8828,7 @@
         "title": "Send"
       },
       "projects.signals.reports.pr_review_comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.signals.reports.priority": {
         "title": "Priority"
@@ -9917,7 +9917,7 @@
         "title": "Output"
       },
       "projects.tasks.runs.output.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.tasks.runs.peers": {
         "title": "Peers"
@@ -9974,7 +9974,7 @@
         "title": "Summary"
       },
       "projects.tasks.runs.summary.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.tasks.runs.task_session": {
         "title": "Task session"
@@ -10289,7 +10289,7 @@
         "title": "Read"
       },
       "projects.transactional_code_emails.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.transactional_email_log": {
         "title": "Transactional email log"
@@ -10391,7 +10391,7 @@
         "title": "Read"
       },
       "projects.user_customer_analytics_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.vision": {
         "title": "Vision"
@@ -11465,7 +11465,7 @@
         "title": "Read"
       },
       "projects.workflow_sending_rules.current.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.workflow_setup": {
         "title": "Workflow setup"
@@ -11552,7 +11552,7 @@
         "title": "Read"
       },
       "user_facet_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user_home_settings": {
         "title": "User home settings"
@@ -11561,7 +11561,7 @@
         "title": "Read"
       },
       "user_home_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users": {
         "title": "Users"
@@ -11594,7 +11594,7 @@
         "title": "Email change request"
       },
       "users.email_change_request.write": {
-        "title": "Create and edit"
+        "title": "Cancel"
       },
       "users.github_login": {
         "title": "Github login"
@@ -11609,7 +11609,7 @@
         "title": "Read"
       },
       "users.hedgehog_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.integrations": {
         "title": "Integrations"
@@ -11714,7 +11714,7 @@
         "title": "Product intro seen"
       },
       "users.product_intro_seen.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.push_tokens": {
         "title": "Push tokens"

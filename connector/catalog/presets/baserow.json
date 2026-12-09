@@ -8,7 +8,7 @@
         "title": "Create and edit"
       },
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.audit_log": {
         "title": "Audit log"
@@ -218,7 +218,7 @@
         "title": "Read"
       },
       "agents.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ai_providers": {
         "title": "Ai providers"
@@ -338,7 +338,7 @@
         "title": "Create and edit"
       },
       "applications.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "assistant": {
         "title": "Assistant"
@@ -545,7 +545,7 @@
         "title": "Run"
       },
       "builder.data_source.write": {
-        "title": "Create and edit"
+        "title": "Edit and move"
       },
       "builder.domains": {
         "title": "Domains"
@@ -734,7 +734,7 @@
         "title": "Theme"
       },
       "builder.theme.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "builder.workflow_action": {
         "title": "Workflow action"
@@ -746,7 +746,7 @@
         "title": "Run"
       },
       "builder.workflow_action.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "chat_runs": {
         "title": "Chat runs"
@@ -794,13 +794,13 @@
         "title": "Read"
       },
       "dashboard.data_sources.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "dashboard.premium": {
         "title": "Premium"
       },
       "dashboard.premium.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "dashboard.public": {
         "title": "Public"
@@ -842,7 +842,7 @@
         "title": "Layout"
       },
       "dashboard.widgets.layout.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "dashboard.widgets.read": {
         "title": "Read"
@@ -860,13 +860,13 @@
         "title": "Read"
       },
       "data_sync.periodic_interval.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database": {
         "title": "Database"
       },
       "database.admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "database.admin.views": {
         "title": "Views"
@@ -881,7 +881,7 @@
         "title": "Share"
       },
       "database.admin.views.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.data_sync": {
         "title": "Data sync"
@@ -917,7 +917,7 @@
         "title": "Create and edit"
       },
       "database.data_sync.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.export": {
         "title": "Export"
@@ -1034,7 +1034,7 @@
         "title": "Read"
       },
       "database.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.formula": {
         "title": "Formula"
@@ -1133,7 +1133,7 @@
         "title": "Read"
       },
       "database.tables.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.tokens": {
         "title": "Tokens"
@@ -1160,7 +1160,7 @@
         "title": "Premium"
       },
       "database.view.premium.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.view.public_view": {
         "title": "Public view"
@@ -1208,7 +1208,7 @@
         "title": "Read"
       },
       "database.views.decoration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.decorations": {
         "title": "Decorations"
@@ -1223,7 +1223,7 @@
         "title": "Default values"
       },
       "database.views.default_values.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.delete": {
         "title": "Delete"
@@ -1235,7 +1235,7 @@
         "title": "Read"
       },
       "database.views.field_options.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.filter": {
         "title": "Filter"
@@ -1247,7 +1247,7 @@
         "title": "Read"
       },
       "database.views.filter.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.filter_group": {
         "title": "Filter group"
@@ -1259,7 +1259,7 @@
         "title": "Read"
       },
       "database.views.filter_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.filter_groups": {
         "title": "Filter groups"
@@ -1286,7 +1286,7 @@
         "title": "Read"
       },
       "database.views.form.edit_row.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.form.file": {
         "title": "File"
@@ -1373,7 +1373,7 @@
         "title": "Read"
       },
       "database.views.group_by.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.group_bys": {
         "title": "Group bys"
@@ -1451,7 +1451,7 @@
         "title": "Read"
       },
       "database.views.sort.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "database.views.sortings": {
         "title": "Sortings"
@@ -1535,7 +1535,7 @@
         "title": "Delete"
       },
       "database.workflow_action.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "field_permissions": {
         "title": "Field permissions"
@@ -1742,7 +1742,7 @@
         "title": "Read"
       },
       "notifications.write": {
-        "title": "Create and edit"
+        "title": "Mark as read"
       },
       "role": {
         "title": "Role"
@@ -1802,7 +1802,7 @@
         "title": "Delete"
       },
       "row_comments.comment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "row_comments.notification_mode": {
         "title": "Notification mode"
@@ -1964,7 +1964,7 @@
         "title": "Read"
       },
       "templates.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "trash": {
         "title": "Trash"
@@ -1982,7 +1982,7 @@
         "title": "Read"
       },
       "trash.write": {
-        "title": "Create and edit"
+        "title": "Restore"
       },
       "two_factor_auth": {
         "title": "Two factor auth"
@@ -2063,13 +2063,13 @@
         "title": "Preferences"
       },
       "user.preferences.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user.redo": {
         "title": "Redo"
       },
       "user.redo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user.schedule_account_deletion": {
         "title": "Schedule account deletion"
@@ -2105,7 +2105,7 @@
         "title": "Undo"
       },
       "user.undo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user_files": {
         "title": "User files"
@@ -2177,7 +2177,7 @@
         "title": "Create and edit"
       },
       "user_source.write": {
-        "title": "Create and edit"
+        "title": "Edit and move"
       },
       "user_source_auth_refresh": {
         "title": "User source auth refresh"

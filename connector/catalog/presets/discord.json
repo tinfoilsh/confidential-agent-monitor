@@ -83,7 +83,7 @@
         "title": "Read"
       },
       "applications.me.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "applications.read": {
         "title": "Read"
@@ -101,7 +101,7 @@
         "title": "Create and edit"
       },
       "applications.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "channels": {
         "title": "Channels"
@@ -323,7 +323,7 @@
         "title": "Read"
       },
       "channels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "gateway": {
         "title": "Gateway"
@@ -434,7 +434,7 @@
         "title": "Me"
       },
       "guilds.members.me.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.members.read": {
         "title": "Read"
@@ -500,7 +500,7 @@
         "title": "Read"
       },
       "guilds.requests.write": {
-        "title": "Create and edit"
+        "title": "Approve and reject"
       },
       "guilds.roles": {
         "title": "Roles"
@@ -575,7 +575,7 @@
         "title": "Read"
       },
       "guilds.stickers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.templates": {
         "title": "Templates"
@@ -614,13 +614,13 @@
         "title": "Read"
       },
       "guilds.voice_states.me.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.voice_states.read": {
         "title": "Read"
       },
       "guilds.voice_states.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.webhooks": {
         "title": "Webhooks"
@@ -635,7 +635,7 @@
         "title": "Read"
       },
       "guilds.welcome_screen.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.widget": {
         "title": "Widget"
@@ -650,10 +650,10 @@
         "title": "Read"
       },
       "guilds.widget.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "guilds.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "interactions": {
         "title": "Interactions"
@@ -710,7 +710,7 @@
         "title": "Channel linking"
       },
       "lobbies.channel_linking.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "lobbies.delete": {
         "title": "Delete"
@@ -938,7 +938,7 @@
         "title": "Read"
       },
       "users.me.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.read": {
         "title": "Read"

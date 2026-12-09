@@ -1208,7 +1208,7 @@
         "title": "Create and edit"
       },
       "ml.anomaly_detectors.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "ml.anomaly_detectors.open.write": {
         "title": "Create and edit"
@@ -1520,7 +1520,7 @@
         "title": "Read"
       },
       "open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "open.write": {
         "title": "Create and edit"

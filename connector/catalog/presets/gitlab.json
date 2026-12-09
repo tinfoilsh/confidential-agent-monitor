@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.active_context": {
         "title": "Active context"
@@ -368,7 +368,7 @@
         "title": "Read"
       },
       "ai.duo_workflows.workflows.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ai.duo_workflows.ws": {
         "title": "Ws"
@@ -1733,7 +1733,7 @@
         "title": "Read"
       },
       "groups.manage": {
-        "title": "Manage"
+        "title": "Credentials inventory"
       },
       "groups.manage.personal_access_tokens": {
         "title": "Personal access tokens"
@@ -2645,7 +2645,7 @@
         "title": "Trace"
       },
       "jobs.trace.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "jobs.write": {
         "title": "Create and edit"
@@ -3392,7 +3392,7 @@
         "title": "Status"
       },
       "projects.compliance_external_controls.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.custom_attributes": {
         "title": "Custom attributes"
@@ -4349,7 +4349,7 @@
         "title": "Read"
       },
       "projects.job_token_scope.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.jobs": {
         "title": "Jobs"
@@ -5840,7 +5840,7 @@
         "title": "Read"
       },
       "projects.pages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.pages_access": {
         "title": "Pages access"

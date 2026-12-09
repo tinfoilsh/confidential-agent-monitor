@@ -86,7 +86,7 @@
         "title": "Read"
       },
       "matrix.client.admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "matrix.client.admin.lock": {
         "title": "Lock"
@@ -665,7 +665,7 @@
         "title": "Read"
       },
       "matrix.client.user": {
-        "title": "Account"
+        "title": "User data"
       },
       "matrix.client.user.account_data": {
         "title": "Account data"

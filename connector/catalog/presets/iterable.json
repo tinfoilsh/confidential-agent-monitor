@@ -404,7 +404,7 @@
         "title": "Create and edit"
       },
       "push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "push.target": {
         "title": "Target"
@@ -464,7 +464,7 @@
         "title": "Delete"
       },
       "subscriptions.by_user_id.write": {
-        "title": "Create and edit"
+        "title": "Subscribe"
       },
       "subscriptions.to_double_opt_in": {
         "title": "To double opt in"
@@ -566,7 +566,7 @@
         "title": "Create and edit"
       },
       "templates.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "templates.push.proof": {
         "title": "Proof"

@@ -41,7 +41,7 @@
         "title": "Send"
       },
       "incidents.comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "incidents.read": {
         "title": "Read"
@@ -140,7 +140,7 @@
         "title": "Read"
       },
       "monitors.storm_protection.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "monitors.third_party_service": {
         "title": "Third party service"

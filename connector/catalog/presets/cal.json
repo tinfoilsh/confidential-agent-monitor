@@ -77,7 +77,7 @@
         "title": "Location"
       },
       "bookings.location.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "bookings.mark_absent": {
         "title": "Mark absent"
@@ -179,7 +179,7 @@
         "title": "Read"
       },
       "calendars.event.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "calendars.events": {
         "title": "Events"
@@ -287,7 +287,7 @@
         "title": "Share"
       },
       "event_types.private_links.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "event_types.read": {
         "title": "Read"
@@ -314,7 +314,7 @@
         "title": "Read"
       },
       "me.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "oauth": {
         "title": "Oauth"
