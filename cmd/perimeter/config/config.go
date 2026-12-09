@@ -413,9 +413,21 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	for _, name := range slices.Sorted(maps.Keys(next.Identities)) {
 		rules := next.Identities[name].Rules
 		for _, id := range slices.Sorted(maps.Keys(rules)) {
+			r, moved := rules[id], false
+			r.Grants = slices.Clone(r.Grants)
+			for i, cover := range r.Grants {
+				for to, from := range renamed {
+					if cover.Connection == from {
+						r.Grants[i].Connection, moved = to, true
+					}
+				}
+			}
+			path := []string{"identities", name, "rules", id}
 			// A rule the edit adds was written for the setup it leaves.
-			if _, was := c.Identities[name].Rules[id]; was && slices.ContainsFunc(rules[id].Grants, func(cover Cover) bool { return setup(cover.Connection, false) }) {
-				stale = append(stale, tomledit.Change{Path: []string{"identities", name, "rules", id}, Delete: true})
+			if _, was := c.Identities[name].Rules[id]; was && slices.ContainsFunc(r.Grants, func(cover Cover) bool { return setup(cover.Connection, false) }) {
+				stale = append(stale, tomledit.Change{Path: path, Delete: true})
+			} else if moved {
+				stale = append(stale, tomledit.Change{Path: path, Value: r})
 			}
 		}
 	}
@@ -427,7 +439,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	return edited, next, func(connection string) bool { return networks || setup(connection, true) }, renamed, err
 }
 
-// Access and rules that name a connection move or go with it.
+// Access to a connection moves or goes with it; Edit renames the rules that name it.
 func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 	cascaded := slices.Clone(changes)
 	for _, change := range changes {
@@ -444,19 +456,6 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 		var paths [][]string
 		for _, name := range slices.Sorted(maps.Keys(c.Identities)) {
 			paths = append(paths, []string{"identities", name, "connections", from})
-			rules := c.Identities[name].Rules
-			for _, id := range slices.Sorted(maps.Keys(rules)) {
-				r, renamed := rules[id], false
-				r.Grants = slices.Clone(r.Grants)
-				for i := range r.Grants {
-					if r.Grants[i].Connection == from {
-						r.Grants[i].Connection, renamed = to, true
-					}
-				}
-				if to != "" && renamed {
-					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id}, Value: r})
-				}
-			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(c.Groups)) {
 			paths = append(paths, []string{"groups", name, "connections", from})
