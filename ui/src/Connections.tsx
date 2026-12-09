@@ -1683,7 +1683,7 @@ function MatchOnlySetting(props: { name: string }) {
                   title: `Allow any request to ${props.name}?`,
                   description:
                     "Bunkers will be able to send requests the Perimeter does not recognize, including endpoints it has no definition for, with your credential. " +
-                    "Access and effect settings still apply, but such requests are judged like Custom API requests, without knowing what they do.",
+                    "Such requests get the strictest setting of any request the Perimeter recognizes on this connection, and may reach anyone.",
                   confirmLabel: "Allow any request",
                   destructive: true,
                 }))
@@ -1699,8 +1699,8 @@ function MatchOnlySetting(props: { name: string }) {
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
             Unrestricted API is on. Requests the Perimeter does not recognize
-            still reach this API with your credential and are judged like Custom
-            API requests.
+            still reach this API with your credential and get the strictest
+            setting of any request it recognizes.
           </p>
         </Show>
       </div>

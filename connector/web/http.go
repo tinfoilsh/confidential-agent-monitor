@@ -40,7 +40,6 @@ const (
 	HostChars = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
 
 	SignInAction = "session.sign-in"
-	CustomAction = "request"
 )
 
 var (

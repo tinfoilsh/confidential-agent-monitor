@@ -111,6 +111,8 @@ type tiers struct {
 	actions map[string]Setting
 	unset   string
 	reaches bool
+	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest of them.
+	unmatched *Setting
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -118,6 +120,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	if len(effects) == 0 {
 		effects = []string{EffectUnknown}
 	}
+	capped := t.unmatched != nil && unmatched(lineage, effects)
 	modes := map[string]Setting{}
 	for _, e := range effects {
 		s, covered := Setting{ModeOff, t.unset}, false
@@ -132,9 +135,25 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 				break
 			}
 		}
+		if capped && modeRank[t.unmatched.Mode] < modeRank[s.Mode] {
+			s = *t.unmatched
+		}
 		modes[e] = s
 	}
 	return modes
+}
+
+func unmatched(lineage, effects []string) bool {
+	return slices.Contains(effects, EffectUnknown) || slices.Equal(lineage, []string{facts.CustomAction})
+}
+
+// Custom API's only action is the custom one, so it caps nothing there.
+func (t tiers) capUnmatched(nodes []ActionNode) tiers {
+	reviewed := slices.DeleteFunc(slices.Clone(nodes), func(n ActionNode) bool { return n.Key == facts.CustomAction })
+	if settings, _ := t.indexed(reviewed); len(settings) != 0 {
+		t.unmatched = new(slices.MinFunc(settings, compareSettings))
+	}
+	return t
 }
 
 func strictest(settings map[string]Setting) Setting {
@@ -197,13 +216,14 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 }
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
-	r, t := c.resolve(identity, groups, connection)
-	r.Tree = t.tree(c.actionTree(connection))
+	nodes := c.actionTree(connection)
+	r, t := c.resolve(identity, groups, connection, nodes)
+	r.Tree = t.tree(nodes)
 	return r
 }
 
-func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection)
+func (c *Config) resolve(identity string, groups []string, connection string, nodes []ActionNode) (Resolved, tiers) {
+	t := c.tiersFor(identity, groups, connection).capUnmatched(nodes)
 	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -237,6 +257,9 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
+	}
+	if unmatched(lineage, effects) {
+		t = t.capUnmatched(c.actionTree(connection))
 	}
 	return t.modes(lineage, effects)
 }

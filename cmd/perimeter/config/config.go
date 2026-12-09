@@ -465,7 +465,7 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		trees[connection] = c.actionTree(connection)
 	}
 	owned := func(identity string, groups []string, connection string) ownerResolved {
-		r, t := c.resolve(identity, groups, connection)
+		r, t := c.resolve(identity, groups, connection, trees[connection])
 		o := ownerResolved{Resolved: r}
 		o.Settings, o.Nodes = t.indexed(trees[connection])
 		return o
