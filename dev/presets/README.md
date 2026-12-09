@@ -102,6 +102,12 @@ so the app can collapse groups and set permissions at any level. Effects stay
 on each operation and continue to determine its obligations independently of
 its display group. Read operations receive resource-specific actions too.
 
+Titles name what the actions do. Regeneration keeps the title of every action
+that still exists, so a shipped title can be edited by hand. A new group is
+titled after its resource and a new action after its capability, with a write
+action whose requests all use PATCH titled Edit. `generate` warns when sibling
+actions share a title, which the app would show as duplicate permissions.
+
 Grouping uses enclosing URL resources, strips the server base path,
 transport/version segments and terminal operation verbs, and handles dotted RPC
 methods. A segment with child routes keeps its full name. A name loses either its

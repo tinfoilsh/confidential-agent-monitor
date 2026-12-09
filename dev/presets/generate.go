@@ -848,6 +848,7 @@ func generateService(name string, sources map[string]source, lock lockFile) (gen
 		return r, err
 	}
 	r.Counts["regrouped"] = groupRecord(candidate, hints)
+	r.Warnings = append(r.Warnings, titleCollisions(candidate)...)
 	r.Counts["source_variants"] = len(r.Operations)
 	r.Counts["descriptors"] = len(operations)
 	r.Counts["conflicts"] = len(r.Conflicts)
