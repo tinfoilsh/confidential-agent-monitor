@@ -31,7 +31,7 @@ const (
 	answerDeny = "deny"
 
 	maxRecords           = 1000
-	maxAllowFor          = 24 * time.Hour
+	maxAllowFor          = 3 * 24 * time.Hour
 	maxReasonBytes       = 4096
 	maxSummaryTitleBytes = 512
 	auditPrefix          = "audit/"

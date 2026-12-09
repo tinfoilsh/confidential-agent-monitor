@@ -32,12 +32,7 @@ type ToolChange = owner.Review["changes"][number];
 // Below the 64px top bar that holds the menu on narrow screens.
 const MOBILE_TOAST_TOP = 72;
 // The first is the default; the menu offers the rest.
-const ALLOW_FOR: [minutes: number, label: string][] = [
-  [15, "15 minutes"],
-  [60, "1 hour"],
-  [240, "4 hours"],
-  [1440, "1 day"],
-];
+const ALLOW_FOR = [15, 1, 5, 2 * 60, 8 * 60, 3 * 24 * 60];
 
 // Allow once and Deny sit together; Allow always, which saves a rule, stands apart.
 export function ApprovalActions(props: {
@@ -81,9 +76,9 @@ export function ApprovalActions(props: {
               class="allow"
               title={`${owner.grantText(props.record.facts.operation?.id)}, until it expires`}
               disabled={!props.shown}
-              onClick={() => void answer("save", first[0])}
+              onClick={() => void answer("save", first)}
             >
-              Allow for {first[1]}
+              Allow for {owner.duration(first * owner.MINUTE)}
             </button>
             <RowMenu
               label="Allow for longer"
@@ -94,9 +89,9 @@ export function ApprovalActions(props: {
               disabled={!props.shown}
             >
               <For each={longer}>
-                {([minutes, label]) => (
+                {(minutes) => (
                   <button onClick={() => void answer("save", minutes)}>
-                    Allow for {label}
+                    Allow for {owner.duration(minutes * owner.MINUTE)}
                   </button>
                 )}
               </For>

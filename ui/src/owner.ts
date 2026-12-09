@@ -1143,6 +1143,16 @@ export function ordered(records: RequestRecord[], dismissed: string[] = []) {
         : 0),
   );
 }
+export const MINUTE = 60_000;
+const durationText = new Intl.DurationFormat("en", { style: "long" });
+export function duration(ms: number) {
+  const minutes = Math.ceil(ms / MINUTE);
+  return durationText.format({
+    days: Math.floor(minutes / (24 * 60)),
+    hours: Math.floor(minutes / 60) % 24,
+    minutes: minutes % 60,
+  });
+}
 export function timeLeft(r: RequestRecord, now = Date.now()) {
   const s = Math.max(0, Math.round((Date.parse(r.expires!) - now) / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
