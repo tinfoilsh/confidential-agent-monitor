@@ -73,6 +73,11 @@ export type Rule = {
   allow?: boolean;
   uses?: number;
   expires?: string;
+  reason?: string;
+  also?: Pick<
+    Rule,
+    "connection" | "action" | "operation" | "parameters" | "uses"
+  >[];
 };
 export type Identity = {
   key?: string;
@@ -1220,6 +1225,16 @@ const titlesOf = (view: View, connection: string) =>
       ),
     ).map((node) => [node.key, node.title]),
   );
+// A rule is each thing it covers, under the rest of what it says.
+export const ruleParts = (rule: Rule): Rule[] =>
+  [rule, ...(rule.also ?? [])].map((cover) => ({
+    ...rule,
+    operation: undefined,
+    parameters: undefined,
+    uses: undefined,
+    ...cover,
+    also: undefined,
+  }));
 export function ruleTitle(view: View, r: Rule) {
   const titles = titlesOf(view, r.connection);
   return (

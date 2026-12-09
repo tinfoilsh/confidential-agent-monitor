@@ -47,24 +47,44 @@ type Requirement struct {
 	Message string `json:"message"`
 }
 
+type Cover struct {
+	Connection string         `json:"connection"`
+	Action     string         `json:"action"`
+	Operation  string         `json:"operation,omitempty"`
+	Parameters map[string]any `json:"parameters,omitempty"`
+	// How many requests it applies to; zero is any number.
+	Uses int `json:"uses,omitempty"`
+}
+
 type Rule struct {
-	Enabled      *bool          `json:"enabled,omitempty"`
-	Version      int            `json:"version"`
-	Connection   string         `json:"connection"`
-	Action       string         `json:"action"`
-	Operation    string         `json:"operation,omitempty"`
+	Enabled *bool `json:"enabled,omitempty"`
+	Version int   `json:"version"`
+	Cover
 	Definition   string         `json:"definition,omitempty"`
 	Scope        map[string]any `json:"scope,omitzero"`
-	Parameters   map[string]any `json:"parameters,omitempty"`
 	Requirements []Requirement  `json:"requirements"`
 	// Allows what the rule covers, whatever the identity's access says.
-	Allow bool `json:"allow,omitempty"`
-	// How many requests the rule applies to; zero is any number.
-	Uses    int       `json:"uses,omitempty"`
+	Allow   bool      `json:"allow,omitempty"`
 	Expires time.Time `json:"expires,omitzero"`
+	// Why its proposer asked for it.
+	Reason string `json:"reason,omitempty"`
+	// What else the rule covers, each counting uses of its own.
+	Also []Cover `json:"also,omitempty"`
 }
 
 func (r Rule) Expired() bool { return !r.Expires.IsZero() && !time.Now().Before(r.Expires) }
+
+// A rule is each thing it covers, under the rest of what it says.
+func (r Rule) Parts() []Rule {
+	covers := append([]Cover{r.Cover}, r.Also...)
+	r.Also = nil
+	parts := make([]Rule, len(covers))
+	for i, cover := range covers {
+		parts[i] = r
+		parts[i].Cover = cover
+	}
+	return parts
+}
 
 type Identity struct {
 	Key         string                     `json:"key,omitempty"`
@@ -390,7 +410,7 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 		rules := next.Identities[name].Rules
 		for _, id := range slices.Sorted(maps.Keys(rules)) {
 			// A rule the edit adds was written for the setup it leaves.
-			if _, was := c.Identities[name].Rules[id]; was && setup(rules[id].Connection, false) {
+			if _, was := c.Identities[name].Rules[id]; was && slices.ContainsFunc(rules[id].Parts(), func(part Rule) bool { return setup(part.Connection, false) }) {
 				stale = append(stale, tomledit.Change{Path: []string{"identities", name, "rules", id}, Delete: true})
 			}
 		}
@@ -424,6 +444,15 @@ func (c *Config) Cascade(changes []tomledit.Change) []tomledit.Change {
 			for _, id := range slices.Sorted(maps.Keys(rules)) {
 				if to != "" && rules[id].Connection == from {
 					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "connection"}, Value: to})
+				}
+				also, renamed := slices.Clone(rules[id].Also), false
+				for i := range also {
+					if also[i].Connection == from {
+						also[i].Connection, renamed = to, true
+					}
+				}
+				if to != "" && renamed {
+					cascaded = append(cascaded, tomledit.Change{Path: []string{"identities", name, "rules", id, "also"}, Value: also})
 				}
 			}
 		}
@@ -540,36 +569,42 @@ func (c *Config) AgentView(p facts.Principal) (map[string]any, error) {
 	return facts.JSON[map[string]any](map[string]any{"lattices": c.Lattices, "identities": map[string]any{p.Name: identity}, "connections": connections})
 }
 
-func proposalTarget(change tomledit.Change) (string, bool) {
+func proposalTargets(change tomledit.Change) []string {
 	path := change.Path
 	// Only the Perimeter builds a change that holds a Rule, so the changes a proposal carries never write one.
 	if r, ok := change.Value.(Rule); ok {
-		return r.Connection, true
+		var targets []string
+		for _, part := range r.Parts() {
+			targets = append(targets, part.Connection)
+		}
+		return slices.Compact(slices.Sorted(slices.Values(targets)))
 	}
 	switch {
 	case len(path) >= 2 && path[0] == "connections" && path[1] != "":
-		return path[1], true
+		return []string{path[1]}
 	case len(path) >= 4 && (path[0] == "identities" || path[0] == "groups") && path[1] != "" && path[2] == "connections" && path[3] != "":
-		return path[3], true
+		return []string{path[3]}
 	}
-	return "", false
+	return nil
 }
 
 func ProposalChanges(p facts.Principal, changes []tomledit.Change, others bool) (map[string][]tomledit.Change, error) {
 	groups := map[string][]tomledit.Change{}
 	for _, change := range changes {
-		target, ok := proposalTarget(change)
-		if !ok || change.From != nil {
+		targets := proposalTargets(change)
+		if targets == nil || change.From != nil {
 			return nil, errors.New("proposals may change only connection setup and access")
 		}
 		// Access to the Perimeter's own API is the owner's to grant, never a proposal's.
-		if target == PerimeterConnection {
+		if slices.Contains(targets, PerimeterConnection) {
 			return nil, fmt.Errorf("proposals cannot change the %s connection", PerimeterConnection)
 		}
 		if !others && (change.Path[0] == "groups" || change.Path[0] == "identities" && change.Path[1] != p.Name) {
 			return nil, errors.New("this identity may propose only connection setup and its own access")
 		}
-		groups[target] = append(groups[target], change)
+		for _, target := range targets {
+			groups[target] = append(groups[target], change)
+		}
 	}
 	return groups, nil
 }
@@ -579,9 +614,9 @@ type Proposal struct {
 	Changes []tomledit.Change `json:"changes,omitempty"`
 	Reason  string            `json:"reason"`
 	Delete  [][]string        `json:"delete,omitempty"`
-	// Rules that allow the proposer what they cover, for Minutes from their approval.
-	Rules   []Rule `json:"rules,omitempty"`
-	Minutes int    `json:"minutes,omitempty"`
+	// What one rule allows the proposer, for Minutes from its approval.
+	Rules   []Cover `json:"rules,omitempty"`
+	Minutes int     `json:"minutes,omitempty"`
 }
 
 func (p Proposal) ParseChanges(c *Config, identity string) ([]tomledit.Change, error) {
@@ -603,15 +638,17 @@ func (p Proposal) ParseChanges(c *Config, identity string) ([]tomledit.Change, e
 		return nil, errors.New("only a declared identity can propose rules")
 	}
 	for _, r := range p.Rules {
-		// The proposer chooses what a rule covers and how many requests it applies to; the rest is the Perimeter's.
-		rule := Rule{Version: FactsVersion, Connection: r.Connection, Action: r.Action, Operation: r.Operation, Parameters: r.Parameters, Requirements: []Requirement{}, Allow: true, Uses: r.Uses}
 		if r.Action == "" || r.Uses < 0 {
 			return nil, errors.New("a rule needs an action, and its uses cannot be negative")
 		}
-		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()}, Value: rule})
 	}
-	if len(changes) == 0 || len(changes) > maxProposalChanges {
+	if count := len(changes) + len(p.Rules); count == 0 || count > maxProposalChanges {
 		return nil, fmt.Errorf("proposal must contain 1-%d changes", maxProposalChanges)
+	}
+	if len(p.Rules) != 0 {
+		// The proposer chooses what the rule covers and how many requests each part applies to; the rest is the Perimeter's.
+		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()},
+			Value: Rule{Version: FactsVersion, Cover: p.Rules[0], Also: p.Rules[1:], Requirements: []Requirement{}, Allow: true, Reason: p.Reason}})
 	}
 	return changes, nil
 }

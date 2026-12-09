@@ -7,13 +7,7 @@ import {
   refresh,
 } from "solid-js";
 import * as owner from "./owner.js";
-import {
-  ConnectorIcon,
-  Disclosure,
-  Icon,
-  RuleText,
-  createRecord,
-} from "./components";
+import { ConnectorIcon, Disclosure, Icon, createRecord } from "./components";
 import { useMonitor } from "./monitor";
 import "./policy-proposals.css";
 
@@ -98,15 +92,15 @@ const isRule = (change: owner.Change) =>
   change.path[0] === "identities" &&
   change.path[2] === "rules" &&
   !change.delete;
-// The connection a change belongs to, as the Perimeter groups a proposal's changes.
-const target = (change: owner.Change) =>
+// The connections a change belongs to, as the Perimeter groups a proposal's changes.
+const targets = (change: owner.Change) =>
   isRule(change)
-    ? (change.value as owner.Rule).connection
-    : change.path[change.path[0] === "connections" ? 1 : 3];
+    ? owner.ruleParts(change.value as owner.Rule).map((part) => part.connection)
+    : [change.path[change.path[0] === "connections" ? 1 : 3]];
 // A summary carries no changes, only its connections' names, comma-separated.
 const proposalConnections = (proposal: owner.RequestRecord) =>
   proposal.changes
-    ? [...new Set(proposal.changes.map(target))]
+    ? [...new Set(proposal.changes.flatMap(targets))]
     : proposal.facts.connection.split(", ");
 // Every changed setting of a connection, split into its own setup and who may use it.
 function changeGroups(
@@ -120,8 +114,10 @@ function changeGroups(
     access = new Map<string, Item[]>();
   const grant = (who: string, item: Item) =>
     access.set(who, [...(access.get(who) ?? []), item]);
-  const changes = (record.changes ?? []).filter((c) => target(c) === name);
-  for (const leaf of changes.filter((c) => !isRule(c)).flatMap(leaves)) {
+  const changes = (record.changes ?? []).filter(
+    (c) => !isRule(c) && targets(c)[0] === name,
+  );
+  for (const leaf of changes.flatMap(leaves)) {
     const [root, a, b, c, ...rest] = leaf.path;
     if (root === "connections" && a === name) {
       const setting = leaf.path.slice(2).join("/");
@@ -145,10 +141,7 @@ function changeGroups(
       );
     else other.push({ label: leaf.path.join(" › "), leaf });
   }
-  const rules = changes
-    .filter(isRule)
-    .map((c) => [c.path[1], c.value as owner.Rule] as const);
-  return { name, setup, access: [...access], rules, other };
+  return { name, setup, access: [...access], other };
 }
 const itemText = (view: owner.View, item: Item, value: owner.Json) =>
   item.kind === "level"
@@ -409,31 +402,6 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                   </For>
                 </section>
               </Show>
-              <Show when={group.rules.length}>
-                <section class="proposal-group">
-                  <h4>
-                    Allowed on {group.name} for{" "}
-                    {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)}{" "}
-                    once approved
-                  </h4>
-                  <For each={group.rules}>
-                    {([who, rule]) => (
-                      <div class="proposal-access">
-                        <Icon
-                          name={
-                            owner.IDENTITY_TYPES[
-                              owner.identityType(m.view()!, who)
-                            ].icon
-                          }
-                        />
-                        <RuleText rule={rule}>
-                          <small class="muted">{who}</small>
-                        </RuleText>
-                      </div>
-                    )}
-                  </For>
-                </section>
-              </Show>
               <Show when={group.other.length}>
                 <section class="proposal-group">
                   <h4>Other settings</h4>
@@ -443,6 +411,49 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
             </>
           );
         }}
+      </For>
+      <For each={(props.record.changes ?? []).filter(isRule)}>
+        {(change) => (
+          <section class="proposal-group">
+            <h4>
+              Allowed for{" "}
+              {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)} once
+              approved
+            </h4>
+            <For each={owner.ruleParts(change.value as owner.Rule)}>
+              {(part) => {
+                const scope = [
+                  owner.scopeText(m.view()!, part.connection, part.parameters),
+                ].flat();
+                return (
+                  <div class="proposal-access">
+                    <ConnectorIcon
+                      preset={proposalPreset(
+                        props.record,
+                        m.view()!,
+                        part.connection,
+                      )}
+                    />
+                    <span>
+                      <strong>{owner.ruleTitle(m.view()!, part)}</strong>
+                      <small class="muted">
+                        {[
+                          part.connection,
+                          ...(scope.length ? scope : ["Any request"]),
+                          ...(part.uses
+                            ? [
+                                `${part.uses} ${part.uses === 1 ? "use" : "uses"}`,
+                              ]
+                            : []),
+                        ].join(" · ")}
+                      </small>
+                    </span>
+                  </div>
+                );
+              }}
+            </For>
+          </section>
+        )}
       </For>
       <Show when={props.record.facts.details?.policy}>
         {(policy) => (

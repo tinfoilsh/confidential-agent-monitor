@@ -732,21 +732,16 @@ export function RuleText(props: {
   children?: JSX.Element;
 }) {
   const m = useMonitor();
-  const scope = () =>
-    owner.scopeText(
-      m.view()!,
-      props.rule.connection,
-      props.rule.scope ?? props.rule.parameters,
-    );
-  const saved = <T,>(by: Record<string, Record<string, T>> = {}) =>
+  // Each part of a rule counts its uses, the first under the rule's own name.
+  const saved = <T,>(by: Record<string, Record<string, T>> = {}, part = 0) =>
     props.agent !== undefined && props.id !== undefined
-      ? by[props.agent]?.[props.id]
+      ? by[props.agent]?.[part ? `${props.id}/${part}` : props.id]
       : undefined;
   const stale = () => saved(m.view()!.config.stale);
   return (
     <span>
       <strong>
-        {owner.ruleTitle(m.view()!, props.rule)}
+        {props.rule.reason || owner.ruleTitle(m.view()!, props.rule)}
         <Show when={stale()}>
           {" "}
           <span class="badge">Stale</span>
@@ -758,32 +753,46 @@ export function RuleText(props: {
           </span>
         </Show>
       </strong>
-      <small class="rule-scope">
-        {(() => {
-          const text = scope();
-          return typeof text === "string" ? (
-            <code title={text}>{text}</code>
-          ) : (
-            <For each={text} fallback="Any request">
-              {(t) => <code title={t}>{t}</code>}
-            </For>
-          );
-        })()}
-      </small>
+      <For each={owner.ruleParts(props.rule)}>
+        {(part, i) => (
+          <small class="rule-scope">
+            <Show when={props.rule.reason}>
+              {part.connection} · {owner.ruleTitle(m.view()!, part)} ·{" "}
+            </Show>
+            {(() => {
+              const text = owner.scopeText(
+                m.view()!,
+                part.connection,
+                part.scope ?? part.parameters,
+              );
+              return typeof text === "string" ? (
+                <code title={text}>{text}</code>
+              ) : (
+                <For each={text} fallback="Any request">
+                  {(t) => <code title={t}>{t}</code>}
+                </For>
+              );
+            })()}
+            <Show when={part.uses}>
+              {(uses) => (
+                <>
+                  {" "}
+                  · {Math.max(
+                    0,
+                    uses() - (saved(m.view()!.used, i()) ?? 0),
+                  )} of {uses()} uses left
+                </>
+              )}
+            </Show>
+          </small>
+        )}
+      </For>
       <Show when={props.rule.expires}>
         {(expires) => (
           <small class="muted">
             {Date.parse(expires()) > m.now()
               ? `Expires in ${owner.duration(Date.parse(expires()) - m.now())}`
               : "Expired"}
-          </small>
-        )}
-      </Show>
-      <Show when={props.rule.uses}>
-        {(uses) => (
-          <small class="muted">
-            {Math.max(0, uses() - (saved(m.view()!.used) ?? 0))} of {uses()}{" "}
-            uses left
           </small>
         )}
       </Show>

@@ -257,7 +257,14 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	next.Used = map[string]map[string]int{}
 	for name, counts := range current.Used {
 		next.Used[name] = maps.Clone(counts)
-		maps.DeleteFunc(next.Used[name], func(rule string, _ int) bool { _, kept := plan.next.Identities[name].Rules[rule]; return !kept })
+		rules := plan.next.Identities[name].Rules
+		maps.DeleteFunc(next.Used[name], func(key string, _ int) bool {
+			// A use is counted under its rule, or under one part of it.
+			rule, _, _ := strings.Cut(key, "/")
+			_, whole := rules[key]
+			_, part := rules[rule]
+			return !whole && !part
+		})
 	}
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {

@@ -205,7 +205,7 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 	if !declared {
 		return nil, errors.New("an approval for a certificate that binds to no declared identity cannot be saved as a rule")
 	}
-	rule := config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
+	rule := config.Rule{Version: config.FactsVersion, Cover: config.Cover{Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID},
 		Scope: r.Scope, Requirements: slices.Clone(r.Decision.Gaps)}
 	if minutes != 0 {
 		rule.Scope, rule.Expires = nil, time.Now().Add(time.Duration(minutes)*time.Minute)
@@ -222,10 +222,9 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 // A proposed rule lasts its minutes from the approval.
 func (r *record) started() []tomledit.Change {
 	changes := slices.Clone(r.Changes)
-	expires := time.Now().Add(time.Duration(r.Minutes) * time.Minute)
 	for i, change := range changes {
 		if rule, ok := change.Value.(config.Rule); ok {
-			rule.Expires = expires
+			rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
 			changes[i].Value = rule
 		}
 	}
@@ -549,12 +548,15 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 		err = errors.New("proposal does not change policy")
 	}
 	for _, change := range changes {
-		// Judged with the proposal applied, so a rule may come with the connection it covers.
-		if r, ok := change.Value.(config.Rule); ok && err == nil && cfg.Staleness(r) != "" {
-			err = errors.New(cfg.Staleness(r))
-		} else if ok && err == nil {
-			spec, _ := cfg.Spec(r.Connection)
-			err = connections.CheckParameters(spec, r.Parameters)
+		r, ok := change.Value.(config.Rule)
+		for _, part := range r.Parts() {
+			// Judged with the proposal applied, so a rule may come with the connection it covers.
+			if ok && err == nil && cfg.Staleness(part) != "" {
+				err = errors.New(cfg.Staleness(part))
+			} else if ok && err == nil {
+				spec, _ := cfg.Spec(part.Connection)
+				err = connections.CheckParameters(spec, part.Parameters)
+			}
 		}
 	}
 	if err != nil {
@@ -572,6 +574,7 @@ func (s held) mayProposeOthers(st *settings, p facts.Principal) bool {
 
 func (s *state) proposePolicy(ctx context.Context, fingerprint string, input config.Proposal) ([]proposalReceipt, error) {
 	reason := strings.TrimSpace(input.Reason)
+	input.Reason = reason
 	if reason == "" || len(reason) > maxReasonBytes {
 		return nil, fmt.Errorf("proposal needs a reason of 1-%d bytes", maxReasonBytes)
 	}
@@ -596,7 +599,7 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		if err != nil {
 			return nil, err
 		}
-		// Rules share one clock, so everything proposed with them is approved as one.
+		// One rule holds all that was asked for, so everything proposed with it is approved as one.
 		if input.Rules != nil {
 			groups = map[string][]tomledit.Change{strings.Join(slices.Sorted(maps.Keys(groups)), ", "): changes}
 		}

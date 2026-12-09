@@ -901,7 +901,11 @@ export function AgentConnectionAccess(props: {
   const rules = createMemo(() =>
     Object.entries(
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
-    ).filter(([, rule]) => rule.connection === props.connection),
+    ).filter(([, rule]) =>
+      owner
+        .ruleParts(rule)
+        .some((part) => part.connection === props.connection),
+    ),
   );
   const setAccess = (access: Parameters<typeof owner.edits.setAccess>[2]) =>
     m.edit(

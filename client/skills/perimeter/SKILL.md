@@ -114,8 +114,9 @@ perimeter policy propose --rules rules.json --minutes 30 --reason "Roll out the 
 `parameters` limits a rule to requests that carry those values, `operation` to
 one operation of the action, and `uses` to that many requests. Ask for the
 narrowest rules the task needs. The owner approves a proposal's rules together,
-whichever connections they cover. Pass `--changes` in the same proposal to set
-up a connection the rules cover, so one approval adds both.
+whichever connections they cover, and they are saved as one rule. Pass
+`--changes` in the same proposal to set up a connection the rules cover, so one
+approval adds both.
 
 A bunker may change only its own access and shared connection setup; a trusted
 device may also change other identities' and groups' access. Credentials, MCP tool approvals, keys,

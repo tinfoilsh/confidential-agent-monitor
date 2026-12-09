@@ -621,7 +621,12 @@ export function SavedRules() {
                 <ConnectorIcon connection={rule().connection} />
                 <RuleText rule={rule()} agent={name} id={id}>
                   <small>
-                    {name} · {rule().connection}
+                    {name} ·{" "}
+                    {[
+                      ...new Set(
+                        owner.ruleParts(rule()).map((part) => part.connection),
+                      ),
+                    ].join(", ")}
                   </small>
                 </RuleText>
               </a>

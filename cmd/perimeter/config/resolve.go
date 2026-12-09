@@ -284,11 +284,21 @@ func (c *Config) Staleness(r Rule) string {
 func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	live := map[string]Rule{}
 	for id, r := range c.Identities[identity].Rules {
-		if r.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(r) == "" && !r.Expired() {
-			live[id] = r
+		for i, part := range r.Parts() {
+			if part.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(part) == "" && !r.Expired() {
+				live[partKey(id, i)] = part
+			}
 		}
 	}
 	return live
+}
+
+// Each part of a rule counts its uses, the first under the rule's own name.
+func partKey(rule string, part int) string {
+	if part == 0 {
+		return rule
+	}
+	return fmt.Sprintf("%s/%d", rule, part)
 }
 
 // A rule covers its action and every action beneath it, narrowed by the operation, scope and parameters it names.
@@ -311,11 +321,13 @@ func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
 		for rule, r := range id.Rules {
-			if reason := c.Staleness(r); reason != "" {
-				if stale[name] == nil {
-					stale[name] = map[string]string{}
+			for _, part := range r.Parts() {
+				if reason := c.Staleness(part); reason != "" {
+					if stale[name] == nil {
+						stale[name] = map[string]string{}
+					}
+					stale[name][rule] = reason
 				}
-				stale[name][rule] = reason
 			}
 		}
 	}
