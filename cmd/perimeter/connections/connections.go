@@ -41,10 +41,12 @@ import (
 )
 
 const (
-	DomainSuffix       = ".perimeter"
-	placeholderPrefix  = "tfm_"
-	maxBodyBytes       = 8 << 20
-	maxParsedBodyBytes = 1 << 20
+	DomainSuffix      = ".perimeter"
+	placeholderPrefix = "tfm_"
+	maxBodyBytes      = 8 << 20
+	// A long agent conversation is one JSON body of several megabytes. A body left unparsed matches no
+	// operation, so the request is refused as unrecognized.
+	maxParsedBodyBytes = maxBodyBytes
 	maxSignedBodyBytes = 16 << 20
 	DialTimeout        = 30 * time.Second
 	RelayDrain         = 10 * time.Second
