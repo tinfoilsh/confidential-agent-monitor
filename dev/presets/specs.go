@@ -945,16 +945,11 @@ func parseBotocore(src []byte) (parsed, error) {
 		shape := m.Shapes[input]
 		switch protocol {
 		case "json":
-			o.Method, o.Path, o.Body = "POST", "/", "any"
+			o.Method, o.Path, o.Body, o.BodyType = "POST", "/", "json", "object"
 			o.Headers = map[string]any{"X-Amz-Target": m.Metadata.TargetPrefix + "." + name}
 		case "query", "ec2":
 			o.Method, o.Path, o.Body = "POST", "/", "form"
 			o.Fields = map[string]any{"Action": name}
-			for _, r := range shape.Required {
-				if resourceKey.MatchString(r) && m.Shapes[shape.Members[r].Shape].Type == "string" {
-					o.Required = append(o.Required, param{r, "form", "string", false})
-				}
-			}
 		case "rest-json", "rest-xml":
 			uri, query, _ := strings.Cut(op.HTTP.RequestURI, "?")
 			o.Path, o.Body, o.Query = patternPath(uri), "any", map[string]any{}
@@ -986,6 +981,13 @@ func parseBotocore(src []byte) (parsed, error) {
 			}
 		default:
 			return parsed{}, fmt.Errorf("botocore protocol %s is not supported", protocol)
+		}
+		if from := map[string]string{"json": "body", "form": "form"}[o.Body]; from != "" {
+			for _, r := range shape.Required {
+				if resourceKey.MatchString(r) && m.Shapes[shape.Members[r].Shape].Type == "string" {
+					o.Required = append(o.Required, param{r, from, "string", false})
+				}
+			}
 		}
 		if m.Metadata.EndpointPrefix == s3EndpointPrefix {
 			o.Origin = "{" + s3PathStyle + "}"
