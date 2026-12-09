@@ -65,7 +65,7 @@
         "title": "Read"
       },
       "blocks.children.write": {
-        "title": "Edit"
+        "title": "Append"
       },
       "blocks.delete": {
         "title": "Delete"

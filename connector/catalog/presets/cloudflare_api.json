@@ -1523,7 +1523,7 @@
         "title": "Read"
       },
       "accounts.autorag.rags.write": {
-        "title": "Edit"
+        "title": "Sync"
       },
       "accounts.basin_catalog": {
         "title": "Basin catalog"
@@ -1745,7 +1745,7 @@
         "title": "Edit"
       },
       "accounts.brand_protection.alerts.write": {
-        "title": "Edit"
+        "title": "Edit and verify"
       },
       "accounts.brand_protection.brands": {
         "title": "Brands"
@@ -3419,7 +3419,7 @@
         "title": "Create and edit"
       },
       "accounts.cloudforce_one.threat_signals.articles.write": {
-        "title": "Edit"
+        "title": "Mark as read"
       },
       "accounts.cloudforce_one.threat_signals.categories": {
         "title": "Categories"
@@ -5630,7 +5630,7 @@
         "title": "Read"
       },
       "accounts.images.sourcingkit.migrations.lifecycle.write": {
-        "title": "Edit"
+        "title": "Start and abort"
       },
       "accounts.images.sourcingkit.migrations.logs": {
         "title": "Logs"
@@ -14522,7 +14522,7 @@
         "title": "Read"
       },
       "zones.ssl.certificate_packs.write": {
-        "title": "Edit"
+        "title": "Restart validation"
       },
       "zones.ssl.recommendation": {
         "title": "Recommendation"

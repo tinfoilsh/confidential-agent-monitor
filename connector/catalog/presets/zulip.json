@@ -677,7 +677,7 @@
         "title": "Muted topics"
       },
       "users.me.subscriptions.muted_topics.write": {
-        "title": "Edit"
+        "title": "Mute and unmute"
       },
       "users.me.subscriptions.properties": {
         "title": "Properties"

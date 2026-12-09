@@ -710,7 +710,7 @@
         "title": "Read"
       },
       "note.write": {
-        "title": "Edit"
+        "title": "Add and edit"
       },
       "osquery": {
         "title": "Osquery"
@@ -776,7 +776,7 @@
         "title": "Pinned event"
       },
       "pinned_event.write": {
-        "title": "Edit"
+        "title": "Pin and unpin"
       },
       "risk_score": {
         "title": "Risk score"
@@ -998,7 +998,7 @@
         "title": "Favorite"
       },
       "timeline.favorite.write": {
-        "title": "Edit"
+        "title": "Add and remove"
       },
       "timeline.prepackaged": {
         "title": "Prepackaged"

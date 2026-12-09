@@ -599,7 +599,7 @@
         "title": "Project"
       },
       "cases.relationships.project.write": {
-        "title": "Edit"
+        "title": "Move"
       },
       "cases.relationships.servicenow_tickets": {
         "title": "Servicenow tickets"
@@ -3233,7 +3233,7 @@
         "title": "Read"
       },
       "llm_obs.datasets.draft_state.write": {
-        "title": "Edit"
+        "title": "Lock and unlock"
       },
       "llm_obs.datasets.read": {
         "title": "Read"
@@ -5306,7 +5306,7 @@
         "title": "Edit"
       },
       "security.findings.write": {
-        "title": "Edit"
+        "title": "Mute and unmute"
       },
       "security.ownership": {
         "title": "Ownership"
@@ -5438,7 +5438,7 @@
         "title": "To incident"
       },
       "security_analytics.signals.to_incident.write": {
-        "title": "Edit"
+        "title": "Add"
       },
       "security_entities": {
         "title": "Security entities"
@@ -5954,7 +5954,7 @@
         "title": "Create and edit"
       },
       "siem_historical_detections.jobs.write": {
-        "title": "Edit"
+        "title": "Cancel"
       },
       "slo": {
         "title": "Slo"
@@ -6047,7 +6047,7 @@
         "title": "Read"
       },
       "sourcemaps.write": {
-        "title": "Edit"
+        "title": "Restore"
       },
       "spans": {
         "title": "Spans"

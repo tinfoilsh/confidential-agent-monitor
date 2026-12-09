@@ -8,7 +8,7 @@
         "title": "Confirmations"
       },
       "accounts.confirmations.write": {
-        "title": "Edit"
+        "title": "Accept"
       },
       "accounts.delete": {
         "title": "Delete"

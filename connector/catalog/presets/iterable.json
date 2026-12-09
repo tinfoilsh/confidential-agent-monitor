@@ -464,7 +464,7 @@
         "title": "Delete"
       },
       "subscriptions.by_user_id.write": {
-        "title": "Edit"
+        "title": "Subscribe"
       },
       "subscriptions.to_double_opt_in": {
         "title": "To double opt in"

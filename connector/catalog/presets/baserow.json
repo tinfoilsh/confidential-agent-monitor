@@ -545,7 +545,7 @@
         "title": "Run"
       },
       "builder.data_source.write": {
-        "title": "Edit"
+        "title": "Edit and move"
       },
       "builder.domains": {
         "title": "Domains"
@@ -1742,7 +1742,7 @@
         "title": "Read"
       },
       "notifications.write": {
-        "title": "Edit"
+        "title": "Mark as read"
       },
       "role": {
         "title": "Role"
@@ -1982,7 +1982,7 @@
         "title": "Read"
       },
       "trash.write": {
-        "title": "Edit"
+        "title": "Restore"
       },
       "two_factor_auth": {
         "title": "Two factor auth"
@@ -2177,7 +2177,7 @@
         "title": "Create and edit"
       },
       "user_source.write": {
-        "title": "Edit"
+        "title": "Edit and move"
       },
       "user_source_auth_refresh": {
         "title": "User source auth refresh"

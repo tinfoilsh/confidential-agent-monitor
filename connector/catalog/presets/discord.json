@@ -500,7 +500,7 @@
         "title": "Read"
       },
       "guilds.requests.write": {
-        "title": "Edit"
+        "title": "Approve and reject"
       },
       "guilds.roles": {
         "title": "Roles"

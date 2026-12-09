@@ -797,7 +797,7 @@
         "title": "Product intent"
       },
       "organizations.projects.product_intent.write": {
-        "title": "Edit"
+        "title": "Add"
       },
       "organizations.projects.read": {
         "title": "Read"
@@ -2492,7 +2492,7 @@
         "title": "Persons to static cohort"
       },
       "projects.cohorts.persons_to_static_cohort.write": {
-        "title": "Edit"
+        "title": "Add"
       },
       "projects.cohorts.read": {
         "title": "Read"
@@ -2717,7 +2717,7 @@
         "title": "Create and edit"
       },
       "projects.conversations.write": {
-        "title": "Edit"
+        "title": "Cancel"
       },
       "projects.custom_property_definitions": {
         "title": "Custom property definitions"
@@ -11594,7 +11594,7 @@
         "title": "Email change request"
       },
       "users.email_change_request.write": {
-        "title": "Edit"
+        "title": "Cancel"
       },
       "users.github_login": {
         "title": "Github login"

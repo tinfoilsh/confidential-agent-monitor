@@ -110,7 +110,7 @@
         "title": "Decision"
       },
       "approval_workflow_instances.approval_requests.decision.write": {
-        "title": "Edit"
+        "title": "Approve and reject"
       },
       "approval_workflow_instances.approval_requests.read": {
         "title": "Read"

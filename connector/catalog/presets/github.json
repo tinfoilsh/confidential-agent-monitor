@@ -3098,7 +3098,7 @@
         "title": "Delete"
       },
       "orgs.properties.installations.values.write": {
-        "title": "Edit"
+        "title": "Set"
       },
       "orgs.properties.installations.write": {
         "title": "Register"
@@ -3122,7 +3122,7 @@
         "title": "Read"
       },
       "orgs.properties.values.write": {
-        "title": "Edit"
+        "title": "Set"
       },
       "orgs.public_members": {
         "title": "Public members"
@@ -5024,7 +5024,7 @@
         "title": "Read"
       },
       "repos.properties.values.write": {
-        "title": "Edit"
+        "title": "Set"
       },
       "repos.pulls": {
         "title": "Pulls"
@@ -7156,7 +7156,7 @@
       "issues/set-labels.json.5b3e844de606": {"action":"repos.issues.labels.write","body":"json","effects":["write"],"method":"PUT","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/{issue_number}/labels","scope":{"issue_number":{"at":"issue_number","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
       "issues/unlock": {"action":"repos.issues.delete","effects":["delete"],"method":"DELETE","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/{issue_number}/lock","path_patterns":{"issue_number":"[0-9]+"},"scope":{"issue_number":{"at":"issue_number","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"}}},
       "issues/unpin-comment": {"action":"repos.issues.comments.delete","effects":["delete"],"method":"DELETE","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/comments/{comment_id}/pin","path_patterns":{"comment_id":"[0-9]+"},"scope":{"comment_id":{"at":"comment_id","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"}}},
-      "issues/update": {"action":"repos.issues.write","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/{issue_number}","scope":{"issue_number":{"at":"issue_number","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"}}},
+      "issues/update": {"action":"repos.issues.open","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/{issue_number}","scope":{"issue_number":{"at":"issue_number","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"}}},
       "issues/update-comment": {"action":"repos.issues.comments.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/issues/comments/{comment_id}","scope":{"comment_id":{"at":"comment_id","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
       "issues/update-label": {"action":"repos.labels.write","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/labels/{name}","scope":{"name":{"at":"name","from":"path"},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"}}},
       "issues/update-label.json.001805ad66ff": {"action":"repos.labels.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/labels/{name}","scope":{"name":{"at":"name","from":"path"},"new_name":{"at":"/new_name","from":"body","optional":true},"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
