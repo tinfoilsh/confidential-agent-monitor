@@ -2138,7 +2138,9 @@ export const edits = {
         ([connection]) => (connection === PERIMETER) === perimeter,
       ),
       rules: Object.entries(identity.rules ?? {}).filter(
-        ([, rule]) => (rule.connection === PERIMETER) === perimeter,
+        ([, rule]) =>
+          ruleParts(rule).some((part) => part.connection === PERIMETER) ===
+          perimeter,
       ),
     });
     const copied = access(source, false),
