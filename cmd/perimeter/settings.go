@@ -265,6 +265,9 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			_, part := rules[rule]
 			return !whole && !part
 		})
+		if len(next.Used[name]) == 0 {
+			delete(next.Used, name)
+		}
 	}
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {
