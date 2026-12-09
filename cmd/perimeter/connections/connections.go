@@ -412,9 +412,9 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 		}
 	}
 	p.Hosts = hosts
-	p.SecretNames, p.NeedsHostKey = []string{"key"}, true
+	p.SecretNames, p.NeedsHostKey = []string{KeySecret}, true
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
-		return connector.Instance{Serve: handler(h.Dial, h.HostKey, func(ctx context.Context) (string, error) { return h.Secret(ctx, "key") })}, nil
+		return connector.Instance{Serve: handler(h.Dial, h.HostKey, func(ctx context.Context) (string, error) { return h.Secret(ctx, KeySecret) })}, nil
 	}
 	return nil
 }
@@ -437,13 +437,27 @@ func GenerateCredential(kind string) (json.RawMessage, error) {
 	return json.Marshal(key)
 }
 
+// KeySecret is the credential an SSH or SFTP connection signs in with.
+const KeySecret = "key"
+
+func UsesKey(protocol string) bool { return protocol == "ssh" || protocol == "sftp" }
+
 // Only a key stored as text has one to show; a key in a file is not read for a view.
 func PublicKey(protocol, connection string, raw json.RawMessage) string {
 	var private string
-	if protocol != "ssh" && protocol != "sftp" || json.Unmarshal(raw, &private) != nil {
+	if !UsesKey(protocol) || json.Unmarshal(raw, &private) != nil {
 		return ""
 	}
 	return ssh.AuthorizedKey(private, keyComment(connection))
+}
+
+// A key stored as text must be one the connection can sign in with.
+func CheckKey(protocol, secret string, raw json.RawMessage) error {
+	var private string
+	if !UsesKey(protocol) || secret != KeySecret || json.Unmarshal(raw, &private) != nil {
+		return nil
+	}
+	return ssh.CheckKey(private)
 }
 
 // A Tinfoil API key is long and random, so a short hash can name it without revealing it.

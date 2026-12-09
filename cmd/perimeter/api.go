@@ -219,12 +219,16 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				}
 			}
 		}
+		keys, err := keyCopies(input.Credentials)
+		if err != nil {
+			return nil, err
+		}
 		if err := generateCredentials(input.Credentials); err != nil {
 			return nil, err
 		}
-		err := s.writeSettings(r.Context(), settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
+		err = s.writeSettings(r.Context(), settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
 			return h.settings.Load().Cascade(input.Changes), nil
-		}, credentials: input.Credentials, check: reviewed(input.Revision)})
+		}, credentials: input.Credentials, keys: keys, check: reviewed(input.Revision)})
 		return m.viewAfter(r, err)
 	}))
 	mux.Handle("POST /ssh-config", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(_ *http.Request, input sshConfigInput) (any, error) {
@@ -472,6 +476,26 @@ func generateCredentials(credentials format.Secrets) error {
 		}
 	}
 	return nil
+}
+
+// A credential sent as {"copy": "web"} takes the SSH key stored for connection web, so the key never leaves the Perimeter.
+func keyCopies(credentials format.Secrets) (map[string]string, error) {
+	keys := map[string]string{}
+	for connection, values := range credentials {
+		for name, raw := range values {
+			var request struct {
+				Copy string `json:"copy"`
+			}
+			if json.Unmarshal(raw, &request) != nil || request.Copy == "" {
+				continue
+			}
+			if name != connections.KeySecret {
+				return nil, httpError{fmt.Errorf("connection %s: only an SSH key can be copied", connection), http.StatusBadRequest}
+			}
+			keys[connection] = request.Copy
+		}
+	}
+	return keys, nil
 }
 
 type ownerView struct {
