@@ -24,9 +24,11 @@
     "lambda": "aws_lambda",
     "rekognition": "aws_rekognition",
     "s3": "aws_s3",
+    "secretsmanager": "aws_secrets_manager",
     "ses": "aws_ses",
     "sns": "aws_sns",
     "sqs": "aws_sqs",
+    "ssm": "aws_ssm",
     "textract": "aws_textract",
     "transcribe": "aws_transcribe"
   }

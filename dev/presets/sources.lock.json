@@ -190,6 +190,16 @@
       "bytes": 1397156
     }
   ],
+  "aws_secrets_manager": [
+    {
+      "source": "github:boto/botocore@develop:botocore/data/secretsmanager/2017-10-17/service-2.json",
+      "url": "https://raw.githubusercontent.com/boto/botocore/d6d962b42426718b96a29b2df3a6fbe792c33a5e/botocore/data/secretsmanager/2017-10-17/service-2.json",
+      "commit": "d6d962b42426718b96a29b2df3a6fbe792c33a5e",
+      "sha256": "0112328a189c5e3372b82b795c6e5d53f37b7454166bc3e0fd13a08ded438c29",
+      "bytes": 173832,
+      "checked_at": "2026-12-09T06:38:04Z"
+    }
+  ],
   "aws_ses": [
     {
       "source": "github:boto/botocore@develop:botocore/data/ses/2010-12-01/service-2.json",
@@ -226,6 +236,16 @@
       "commit": "6197e54b71a21a2e6dab2177ca051e64b51f4452",
       "sha256": "282d08c85a2003ab91ed400a81339fe81952e446ae40a599877705903e870c0f",
       "bytes": 157139
+    }
+  ],
+  "aws_ssm": [
+    {
+      "source": "github:boto/botocore@develop:botocore/data/ssm/2014-11-06/service-2.json",
+      "url": "https://raw.githubusercontent.com/boto/botocore/d6d962b42426718b96a29b2df3a6fbe792c33a5e/botocore/data/ssm/2014-11-06/service-2.json",
+      "commit": "d6d962b42426718b96a29b2df3a6fbe792c33a5e",
+      "sha256": "5ed04be51fc332f7fb0329aaf4fd692e2c5b6b0cbcb71da640b7e8594a4ef83c",
+      "bytes": 947965,
+      "checked_at": "2026-12-09T06:44:37Z"
     }
   ],
   "aws_textract": [

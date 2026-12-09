@@ -1,0 +1,156 @@
+{
+  "catalog": {
+    "actions": {
+      "ssm": {
+        "title": "Systems Manager Parameter Store"
+      },
+      "ssm.delete": {
+        "effects": [
+          "delete"
+        ],
+        "title": "Delete parameters"
+      },
+      "ssm.policies": {
+        "title": "Resource policies"
+      },
+      "ssm.policies.admin": {
+        "effects": [
+          "admin",
+          "delete",
+          "share"
+        ],
+        "title": "Attach and delete resource policies"
+      },
+      "ssm.policies.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Read resource policies"
+      },
+      "ssm.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "List and describe parameters"
+      },
+      "ssm.tags": {
+        "title": "Tags"
+      },
+      "ssm.tags.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Read parameter tags"
+      },
+      "ssm.tags.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Edit parameter tags"
+      },
+      "ssm.values": {
+        "title": "Parameter values"
+      },
+      "ssm.values.read": {
+        "effects": [
+          "read"
+        ],
+        "title": "Read parameter values"
+      },
+      "ssm.write": {
+        "effects": [
+          "write"
+        ],
+        "title": "Create, update and label parameters"
+      }
+    },
+    "connection": {
+      "http": {
+        "slots": [
+          {
+            "origin": "https://example.com",
+            "path": "/",
+            "sigv4": {
+              "region": "us-east-1",
+              "secret": "secret_key",
+              "service": "ssm",
+              "session": "session_token"
+            },
+            "value": "access_key"
+          }
+        ]
+      }
+    },
+    "fields": [
+      {
+        "key": "origin",
+        "label": "Service endpoint (https://service.region.amazonaws.com)",
+        "paths": [
+          [
+            "policy_options",
+            "origin"
+          ],
+          [
+            "http",
+            "slots",
+            0,
+            "origin"
+          ]
+        ]
+      },
+      {
+        "key": "region",
+        "label": "Region (e.g. us-east-1)",
+        "path": [
+          "http",
+          "slots",
+          0,
+          "sigv4",
+          "region"
+        ]
+      },
+      {
+        "credential": true,
+        "key": "access_key",
+        "label": "Access key ID",
+        "secret": true
+      },
+      {
+        "credential": true,
+        "key": "secret_key",
+        "label": "Secret access key",
+        "secret": true
+      },
+      {
+        "credential": true,
+        "key": "session_token",
+        "label": "Session token (temporary credentials only)",
+        "secret": true
+      }
+    ],
+    "group": "api",
+    "replaced_by": "aws"
+  },
+  "title": "AWS Systems Manager Parameter Store",
+  "http": {
+    "origins": {"origin":["https://ssm-fips.{region}.amazonaws.com","https://ssm.{region}.amazonaws.com"]},
+    "operations": {
+      "AddTagsToResource": {"action":"ssm.tags.write","body":"json","effects":["write"],"fields":{"/ResourceType":"Parameter"},"headers":{"X-Amz-Target":"AmazonSSM.AddTagsToResource"},"method":"POST","origin":"{origin}","path":"/","scope":{"ResourceId":{"at":"/ResourceId","from":"body"}}},
+      "DeleteParameter": {"action":"ssm.delete","body":"json","effects":["delete"],"headers":{"X-Amz-Target":"AmazonSSM.DeleteParameter"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"}}},
+      "DeleteParameters": {"action":"ssm.delete","body":"json","effects":["delete"],"headers":{"X-Amz-Target":"AmazonSSM.DeleteParameters"},"method":"POST","origin":"{origin}","path":"/","scope":{"Names":{"at":"/Names","from":"body","type":"array"}}},
+      "DeleteResourcePolicy": {"action":"ssm.policies.admin","body":"json","effects":["delete","admin"],"headers":{"X-Amz-Target":"AmazonSSM.DeleteResourcePolicy"},"method":"POST","origin":"{origin}","path":"/","scope":{"ResourceArn":{"at":"/ResourceArn","from":"body"}}},
+      "DescribeParameters": {"action":"ssm.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.DescribeParameters"},"method":"POST","origin":"{origin}","path":"/","scope":{}},
+      "GetParameter": {"action":"ssm.values.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.GetParameter"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"},"WithDecryption":{"at":"/WithDecryption","from":"body","optional":true,"type":"boolean"}}},
+      "GetParameterHistory": {"action":"ssm.values.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.GetParameterHistory"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"},"WithDecryption":{"at":"/WithDecryption","from":"body","optional":true,"type":"boolean"}}},
+      "GetParameters": {"action":"ssm.values.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.GetParameters"},"method":"POST","origin":"{origin}","path":"/","scope":{"Names":{"at":"/Names","from":"body","type":"array"},"WithDecryption":{"at":"/WithDecryption","from":"body","optional":true,"type":"boolean"}}},
+      "GetParametersByPath": {"action":"ssm.values.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.GetParametersByPath"},"method":"POST","origin":"{origin}","path":"/","scope":{"ParameterFilters":{"at":"/ParameterFilters","from":"body","optional":true,"type":"array"},"Path":{"at":"/Path","from":"body"},"Recursive":{"at":"/Recursive","from":"body","optional":true,"type":"boolean"},"WithDecryption":{"at":"/WithDecryption","from":"body","optional":true,"type":"boolean"}}},
+      "GetResourcePolicies": {"action":"ssm.policies.read","body":"json","effects":["read"],"headers":{"X-Amz-Target":"AmazonSSM.GetResourcePolicies"},"method":"POST","origin":"{origin}","path":"/","scope":{"ResourceArn":{"at":"/ResourceArn","from":"body"}}},
+      "LabelParameterVersion": {"action":"ssm.write","body":"json","effects":["write"],"headers":{"X-Amz-Target":"AmazonSSM.LabelParameterVersion"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"}}},
+      "ListTagsForResource": {"action":"ssm.tags.read","body":"json","effects":["read"],"fields":{"/ResourceType":"Parameter"},"headers":{"X-Amz-Target":"AmazonSSM.ListTagsForResource"},"method":"POST","origin":"{origin}","path":"/","scope":{"ResourceId":{"at":"/ResourceId","from":"body"}}},
+      "PutParameter": {"action":"ssm.write","body":"json","effects":["write"],"headers":{"X-Amz-Target":"AmazonSSM.PutParameter"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"}}},
+      "PutResourcePolicy": {"action":"ssm.policies.admin","body":"json","effects":["share","admin"],"headers":{"X-Amz-Target":"AmazonSSM.PutResourcePolicy"},"method":"POST","origin":"{origin}","path":"/","scope":{"Policy":{"at":"/Policy","from":"body"},"ResourceArn":{"at":"/ResourceArn","from":"body"}}},
+      "RemoveTagsFromResource": {"action":"ssm.tags.write","body":"json","effects":["write"],"fields":{"/ResourceType":"Parameter"},"headers":{"X-Amz-Target":"AmazonSSM.RemoveTagsFromResource"},"method":"POST","origin":"{origin}","path":"/","scope":{"ResourceId":{"at":"/ResourceId","from":"body"}}},
+      "UnlabelParameterVersion": {"action":"ssm.write","body":"json","effects":["write"],"headers":{"X-Amz-Target":"AmazonSSM.UnlabelParameterVersion"},"method":"POST","origin":"{origin}","path":"/","scope":{"Name":{"at":"/Name","from":"body"}}}
+    }
+  }
+}
