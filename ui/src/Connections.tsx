@@ -978,6 +978,11 @@ export function AddConnection(props: { preset: string }) {
     </Show>
   );
 }
+// Jump hosts forward through this key, so port forwarding stays allowed.
+const AUTHORIZED_KEY_OPTIONS =
+  "no-agent-forwarding,no-X11-forwarding,no-user-rc";
+const authorizeKeyCommand = (key: string) =>
+  `(umask 077; mkdir -p ~/.ssh && echo '${AUTHORIZED_KEY_OPTIONS} ${key.replaceAll("'", "'\\''")}' >> ~/.ssh/authorized_keys)`;
 function ImportSSHConfig() {
   const m = useMonitor();
   const [config, setConfig] = createSignal(""),
@@ -1312,15 +1317,28 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                         </div>
                       </Show>
                       <Show when={field().public_key}>
-                        <CopyField
-                          label="Public key"
-                          value={field().public_key!}
-                          copyLabel={`Copy public key for ${props.name}`}
-                        />
-                        <p class="muted field-help">
-                          Add this line to ~/.ssh/authorized_keys on each
-                          server. The private key stays in the Perimeter.
-                        </p>
+                        {(key) => (
+                          <>
+                            <CopyField
+                              label="Public key"
+                              value={key()}
+                              copyLabel={`Copy public key for ${props.name}`}
+                            />
+                            <CopyField
+                              label="Command to authorize it on a server"
+                              value={authorizeKeyCommand(key())}
+                              copyLabel={`Copy the command that authorizes ${props.name}'s key`}
+                            />
+                            <p class="muted field-help">
+                              Run this on each server. The key may not forward
+                              an SSH agent or X11, or run ~/.ssh/rc. To accept
+                              it only from the Perimeter, add from="ADDRESS" to
+                              the line with the address your server sees it
+                              connect from. The private key stays in the
+                              Perimeter.
+                            </p>
+                          </>
+                        )}
                       </Show>
                       <Show when={local()}>
                         <LocalSignIn />
