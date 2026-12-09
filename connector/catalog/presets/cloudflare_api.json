@@ -434,7 +434,7 @@
         "title": "Seats"
       },
       "accounts.access.seats.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.access.service_tokens": {
         "title": "Service tokens"
@@ -614,7 +614,7 @@
         "title": "Read"
       },
       "accounts.addressing.prefixes.bgp.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.addressing.prefixes.bindings": {
         "title": "Bindings"
@@ -1001,7 +1001,7 @@
         "title": "Read"
       },
       "accounts.ai_gateway.gateways.logs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.ai_gateway.gateways.provider_configs": {
         "title": "Provider configs"
@@ -1067,7 +1067,7 @@
         "title": "Read"
       },
       "accounts.ai_gateway.logging_state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.ai_search": {
         "title": "Ai search"
@@ -1103,7 +1103,7 @@
         "title": "Read"
       },
       "accounts.ai_search.instances.jobs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.ai_search.instances.read": {
         "title": "Read"
@@ -1187,7 +1187,7 @@
         "title": "Read"
       },
       "accounts.ai_search.namespaces.instances.jobs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.ai_search.namespaces.instances.purge_cache": {
         "title": "Purge cache"
@@ -1523,7 +1523,7 @@
         "title": "Read"
       },
       "accounts.autorag.rags.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.basin_catalog": {
         "title": "Basin catalog"
@@ -1742,10 +1742,10 @@
         "title": "Refute"
       },
       "accounts.brand_protection.alerts.refute.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.brand_protection.alerts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.brand_protection.brands": {
         "title": "Brands"
@@ -1850,7 +1850,7 @@
         "title": "Refute"
       },
       "accounts.brand_protection.refute.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.brand_protection.scan_logo": {
         "title": "Scan logo"
@@ -2171,7 +2171,7 @@
         "title": "Read"
       },
       "accounts.builds.triggers.environment_variables.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.builds.triggers.purge_build_cache": {
         "title": "Purge build cache"
@@ -2234,7 +2234,7 @@
         "title": "Read"
       },
       "accounts.builds.workers.previews.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.builds.workers.purge_build_cache": {
         "title": "Purge build cache"
@@ -2915,7 +2915,7 @@
         "title": "Read"
       },
       "accounts.cloudforce_one.events.tag_categories.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.cloudforce_one.events.tags": {
         "title": "Tags"
@@ -2984,7 +2984,7 @@
         "title": "Bulk"
       },
       "accounts.cloudforce_one.events.update.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.cloudforce_one.events.write": {
         "title": "Create and edit"
@@ -3056,7 +3056,7 @@
         "title": "Read"
       },
       "accounts.cloudforce_one.priority_intelligence.matches.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.cloudforce_one.priority_intelligence.profile": {
         "title": "Profile"
@@ -3419,7 +3419,7 @@
         "title": "Create and edit"
       },
       "accounts.cloudforce_one.threat_signals.articles.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.cloudforce_one.threat_signals.categories": {
         "title": "Categories"
@@ -3434,7 +3434,7 @@
         "title": "Opt out"
       },
       "accounts.cloudforce_one.threat_signals.curated_feeds.opt_out.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.cloudforce_one.threat_signals.curated_feeds.read": {
         "title": "Read"
@@ -4109,7 +4109,7 @@
         "title": "Read"
       },
       "accounts.devices.physical_devices.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.devices.policies": {
         "title": "Policies"
@@ -4811,7 +4811,7 @@
         "title": "Read"
       },
       "accounts.dns_firewall.reverse_dns.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.dns_firewall.write": {
         "title": "Create and edit"
@@ -4856,7 +4856,7 @@
         "title": "Create and edit"
       },
       "accounts.dns_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.email": {
         "title": "Email"
@@ -5630,7 +5630,7 @@
         "title": "Read"
       },
       "accounts.images.sourcingkit.migrations.lifecycle.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.images.sourcingkit.migrations.logs": {
         "title": "Logs"
@@ -5897,7 +5897,7 @@
         "title": "Invoices"
       },
       "accounts.invoices.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.k2": {
         "title": "K2"
@@ -6314,7 +6314,7 @@
         "title": "Read"
       },
       "accounts.magic.advanced_tcp_protection.configs.tcp_protection_status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.magic.apps": {
         "title": "Apps"
@@ -6743,7 +6743,7 @@
         "title": "Advertisement"
       },
       "accounts.mnm.rules.advertisement.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.mnm.rules.bulk": {
         "title": "Bulk"
@@ -7061,7 +7061,7 @@
         "title": "Read"
       },
       "accounts.pay_per_crawl.zones_can_be_enabled.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.pay_per_use": {
         "title": "Pay per use"
@@ -7109,7 +7109,7 @@
         "title": "Zones can be enabled"
       },
       "accounts.pay_per_use.zones_can_be_enabled.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.payment_methods": {
         "title": "Payment methods"
@@ -7805,7 +7805,7 @@
         "title": "Read"
       },
       "accounts.registrar.registrations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.registrar_sandbox": {
         "title": "Registrar sandbox"
@@ -7859,7 +7859,7 @@
         "title": "Read"
       },
       "accounts.reporting.industry.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.reporting.policies": {
         "title": "Policies"
@@ -8192,7 +8192,7 @@
         "title": "Classification"
       },
       "accounts.security_center.insights.classification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.security_center.insights.context": {
         "title": "Context"
@@ -8285,7 +8285,7 @@
         "title": "Read"
       },
       "accounts.settings.ut_billing.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.shares": {
         "title": "Shares"
@@ -9248,7 +9248,7 @@
         "title": "Read"
       },
       "accounts.workers.observability.issues.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.workers.observability.metricsexport": {
         "title": "Metricsexport"
@@ -9380,7 +9380,7 @@
         "title": "Read"
       },
       "accounts.workers.scripts.script_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.workers.scripts.secrets": {
         "title": "Secrets"
@@ -9518,7 +9518,7 @@
         "title": "Latest"
       },
       "accounts.workers.workers.previews.deployments.latest.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.workers.workers.previews.deployments.read": {
         "title": "Read"
@@ -9548,7 +9548,7 @@
         "title": "Read"
       },
       "accounts.workers.workers.versions.latest.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.workers.workers.versions.profile": {
         "title": "Profile"
@@ -9617,7 +9617,7 @@
         "title": "Status"
       },
       "accounts.workflows.instances.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.workflows.instances.step": {
         "title": "Step"
@@ -9689,7 +9689,7 @@
         "title": "Read"
       },
       "accounts.zerotrust.connectivity_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.zerotrust.region": {
         "title": "Region"
@@ -9734,7 +9734,7 @@
         "title": "Read"
       },
       "accounts.zerotrust.subnets.cloudflare_source.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.zerotrust.subnets.initial_resolved_ip": {
         "title": "Initial resolved ip"
@@ -12443,7 +12443,7 @@
         "title": "Read"
       },
       "zones.api_gateway.discovery.operations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.api_gateway.discovery.read": {
         "title": "Read"
@@ -12587,7 +12587,7 @@
         "title": "Read"
       },
       "zones.argo.smart_routing.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.argo.tiered_caching": {
         "title": "Tiered caching"
@@ -12596,7 +12596,7 @@
         "title": "Read"
       },
       "zones.argo.tiered_caching.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.available_plans": {
         "title": "Available plans"
@@ -12638,7 +12638,7 @@
         "title": "Read"
       },
       "zones.cache.cache_reserve.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.cache.cache_reserve_clear": {
         "title": "Cache reserve clear"
@@ -12683,7 +12683,7 @@
         "title": "Read"
       },
       "zones.cache.regional_tiered_cache.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.cache.tiered_cache_smart_topology_enable": {
         "title": "Tiered cache smart topology enable"
@@ -12707,7 +12707,7 @@
         "title": "Read"
       },
       "zones.cache.variants.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.certificate_authorities": {
         "title": "Certificate authorities"
@@ -12782,7 +12782,7 @@
         "title": "Read"
       },
       "zones.ct.alerting.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.custom_certificates": {
         "title": "Custom certificates"
@@ -12917,7 +12917,7 @@
         "title": "Read"
       },
       "zones.devices.policy.certificates.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.dns_analytics": {
         "title": "Dns analytics"
@@ -12977,7 +12977,7 @@
         "title": "Read"
       },
       "zones.dns_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.dnssec": {
         "title": "Dnssec"
@@ -12989,7 +12989,7 @@
         "title": "Read"
       },
       "zones.dnssec.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.dnssec.zsk": {
         "title": "Zsk"
@@ -13010,7 +13010,7 @@
         "title": "Read"
       },
       "zones.email.auth.dmarc_reports.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.email.auth.spf": {
         "title": "Spf"
@@ -13286,10 +13286,10 @@
         "title": "Read"
       },
       "zones.firewall.waf.packages.rules.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.firewall.waf.packages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.fraud_detection": {
         "title": "Fraud detection"
@@ -13586,7 +13586,7 @@
         "title": "Read"
       },
       "zones.managed_headers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.media": {
         "title": "Media"
@@ -13802,7 +13802,7 @@
         "title": "Read"
       },
       "zones.pay_per_use.configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.pay_per_use.operators": {
         "title": "Operators"
@@ -14030,7 +14030,7 @@
         "title": "Classification"
       },
       "zones.security_center.insights.classification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.security_center.insights.dismiss": {
         "title": "Dismiss"
@@ -14105,7 +14105,7 @@
         "title": "Read"
       },
       "zones.settings.aegis.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.auto_origin_tls_kex": {
         "title": "Auto origin tls kex"
@@ -14114,7 +14114,7 @@
         "title": "Read"
       },
       "zones.settings.auto_origin_tls_kex.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.automatic_platform_optimization": {
         "title": "Automatic platform optimization"
@@ -14123,7 +14123,7 @@
         "title": "Read"
       },
       "zones.settings.automatic_platform_optimization.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.binary_ast": {
         "title": "Binary ast"
@@ -14132,7 +14132,7 @@
         "title": "Read"
       },
       "zones.settings.binary_ast.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.csam_scanner_third_party": {
         "title": "Csam scanner third party"
@@ -14141,7 +14141,7 @@
         "title": "Read"
       },
       "zones.settings.csam_scanner_third_party.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.fonts": {
         "title": "Fonts"
@@ -14150,7 +14150,7 @@
         "title": "Read"
       },
       "zones.settings.fonts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.google_tag_gateway": {
         "title": "Google tag gateway"
@@ -14171,7 +14171,7 @@
         "title": "Read"
       },
       "zones.settings.h2_prioritization.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.image_resizing": {
         "title": "Image resizing"
@@ -14180,7 +14180,7 @@
         "title": "Read"
       },
       "zones.settings.image_resizing.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.nel": {
         "title": "Nel"
@@ -14189,7 +14189,7 @@
         "title": "Read"
       },
       "zones.settings.nel.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.ohttp_gateway": {
         "title": "Ohttp gateway"
@@ -14210,7 +14210,7 @@
         "title": "Read"
       },
       "zones.settings.origin_h2_max_streams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.origin_max_http_version": {
         "title": "Origin max http version"
@@ -14219,7 +14219,7 @@
         "title": "Read"
       },
       "zones.settings.origin_max_http_version.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.origin_tls_compliance_modes": {
         "title": "Origin tls compliance modes"
@@ -14243,7 +14243,7 @@
         "title": "Read"
       },
       "zones.settings.rum.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.speed_brain": {
         "title": "Speed brain"
@@ -14252,7 +14252,7 @@
         "title": "Read"
       },
       "zones.settings.speed_brain.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.ssl_automatic_mode": {
         "title": "Ssl automatic mode"
@@ -14261,7 +14261,7 @@
         "title": "Read"
       },
       "zones.settings.ssl_automatic_mode.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.transformations_allowed_origins": {
         "title": "Transformations allowed origins"
@@ -14270,7 +14270,7 @@
         "title": "Read"
       },
       "zones.settings.transformations_allowed_origins.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.transformations_c2pa": {
         "title": "Transformations c2pa"
@@ -14279,7 +14279,7 @@
         "title": "Read"
       },
       "zones.settings.transformations_c2pa.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.transformations_config": {
         "title": "Transformations config"
@@ -14288,7 +14288,7 @@
         "title": "Read"
       },
       "zones.settings.transformations_config.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.settings.zaraz": {
         "title": "Zaraz"
@@ -14366,7 +14366,7 @@
         "title": "Read"
       },
       "zones.smart_shield.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.snippets": {
         "title": "Snippets"
@@ -14522,7 +14522,7 @@
         "title": "Read"
       },
       "zones.ssl.certificate_packs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.ssl.recommendation": {
         "title": "Recommendation"
@@ -14549,7 +14549,7 @@
         "title": "Read"
       },
       "zones.ssl.verification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "zones.stream": {
         "title": "Stream"

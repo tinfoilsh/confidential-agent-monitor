@@ -167,7 +167,7 @@
         "title": "Read"
       },
       "mail_settings.address_whitelist.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "mail_settings.bounce_purge": {
         "title": "Bounce purge"
@@ -176,7 +176,7 @@
         "title": "Read"
       },
       "mail_settings.bounce_purge.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "mail_settings.footer": {
         "title": "Footer"
@@ -185,7 +185,7 @@
         "title": "Read"
       },
       "mail_settings.footer.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "mail_settings.forward_bounce": {
         "title": "Forward bounce"
@@ -215,7 +215,7 @@
         "title": "Read"
       },
       "mail_settings.template.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "mailbox_providers": {
         "title": "Mailbox providers"
@@ -629,7 +629,7 @@
         "title": "Read"
       },
       "tracking_settings.click.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "tracking_settings.google_analytics": {
         "title": "Google analytics"
@@ -638,16 +638,16 @@
         "title": "Read"
       },
       "tracking_settings.google_analytics.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "tracking_settings.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "tracking_settings.open.read": {
         "title": "Read"
       },
       "tracking_settings.open.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "tracking_settings.read": {
         "title": "Read"
@@ -659,7 +659,7 @@
         "title": "Read"
       },
       "tracking_settings.subscription.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "user": {
         "title": "Account"

@@ -155,7 +155,7 @@
         "title": "Direct editing"
       },
       "ocs.apps.files.direct_editing.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "ocs.apps.files.direct_editing.open.write": {
         "title": "Create and edit"

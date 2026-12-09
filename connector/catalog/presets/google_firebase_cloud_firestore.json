@@ -41,7 +41,7 @@
         "title": "Read"
       },
       "projects.databases.collection_groups.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "projects.databases.collection_groups.indexes": {
         "title": "Indexes"

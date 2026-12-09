@@ -56,7 +56,7 @@
         "title": "Read"
       },
       "actions_datastores.items.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "actions_datastores.read": {
         "title": "Read"
@@ -263,13 +263,13 @@
         "title": "Favorite"
       },
       "app_builder.apps.favorite.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "app_builder.apps.protection_level": {
         "title": "Protection level"
       },
       "app_builder.apps.protection_level.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "app_builder.apps.read": {
         "title": "Read"
@@ -290,19 +290,19 @@
         "title": "Self service"
       },
       "app_builder.apps.self_service.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "app_builder.apps.tags": {
         "title": "Tags"
       },
       "app_builder.apps.tags.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "app_builder.apps.version_name": {
         "title": "Version name"
       },
       "app_builder.apps.version_name.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "app_builder.apps.versions": {
         "title": "Versions"
@@ -599,7 +599,7 @@
         "title": "Project"
       },
       "cases.relationships.project.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "cases.relationships.servicenow_tickets": {
         "title": "Servicenow tickets"
@@ -746,7 +746,7 @@
         "title": "Delete"
       },
       "change_management.change_request.decisions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "change_management.change_request.read": {
         "title": "Read"
@@ -767,7 +767,7 @@
         "title": "Read"
       },
       "ci.github.accounts.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ci.logs": {
         "title": "Logs"
@@ -812,7 +812,7 @@
         "title": "Read"
       },
       "ci.test_optimization.settings.policies.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ci.test_optimization.settings.service": {
         "title": "Service"
@@ -824,7 +824,7 @@
         "title": "Read"
       },
       "ci.test_optimization.settings.service.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ci.tests": {
         "title": "Tests"
@@ -947,7 +947,7 @@
         "title": "Read"
       },
       "cost.account_filters.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "cost.anomalies": {
         "title": "Anomalies"
@@ -1340,7 +1340,7 @@
         "title": "Read"
       },
       "current_user.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "daily_custom_reports": {
         "title": "Daily custom reports"
@@ -1667,7 +1667,7 @@
         "title": "Read"
       },
       "dora.deployments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "dora.failure": {
         "title": "Failure"
@@ -1775,7 +1775,7 @@
         "title": "Read"
       },
       "experiments.analysis_plan.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "experiments.bandits": {
         "title": "Bandits"
@@ -1994,7 +1994,7 @@
         "title": "Read"
       },
       "feature_flags.saved_filters.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "feature_flags.variants": {
         "title": "Variants"
@@ -2120,7 +2120,7 @@
         "title": "Read"
       },
       "governance.control.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.detections": {
         "title": "Detections"
@@ -2135,7 +2135,7 @@
         "title": "Read"
       },
       "governance.detections.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.insights": {
         "title": "Insights"
@@ -2150,7 +2150,7 @@
         "title": "Read"
       },
       "governance.notification_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.read": {
         "title": "Read"
@@ -2225,7 +2225,7 @@
         "title": "Read"
       },
       "identity_providers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "idp": {
         "title": "Idp"
@@ -3233,7 +3233,7 @@
         "title": "Read"
       },
       "llm_obs.datasets.draft_state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "llm_obs.datasets.read": {
         "title": "Read"
@@ -3908,7 +3908,7 @@
         "title": "Read"
       },
       "ndm.tags.devices.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ndm.tags.interfaces": {
         "title": "Interfaces"
@@ -3917,7 +3917,7 @@
         "title": "Read"
       },
       "ndm.tags.interfaces.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "network": {
         "title": "Network"
@@ -4718,7 +4718,7 @@
         "title": "Toggle"
       },
       "reporting.schedule.toggle.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "reporting.schedule.write": {
         "title": "Create and edit"
@@ -4805,7 +4805,7 @@
         "title": "Retention filters"
       },
       "rum.applications.relationships.retention_filters.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "rum.applications.retention_filters": {
         "title": "Retention filters"
@@ -4832,7 +4832,7 @@
         "title": "Read"
       },
       "rum.applications.retention_filters.permanent.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "rum.applications.retention_filters.read": {
         "title": "Read"
@@ -5165,7 +5165,7 @@
         "title": "Assignee"
       },
       "security.findings.assignee.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.findings.automation": {
         "title": "Automation"
@@ -5303,10 +5303,10 @@
         "title": "Severity"
       },
       "security.findings.severity.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.findings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.ownership": {
         "title": "Ownership"
@@ -5426,19 +5426,19 @@
         "title": "Assignee"
       },
       "security_analytics.signals.assignee.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_analytics.signals.state": {
         "title": "State"
       },
       "security_analytics.signals.state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_analytics.signals.to_incident": {
         "title": "To incident"
       },
       "security_analytics.signals.to_incident.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_entities": {
         "title": "Security entities"
@@ -5777,7 +5777,7 @@
         "title": "Assignee"
       },
       "security_monitoring.signals.assignee.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.bulk": {
         "title": "Bulk"
@@ -5786,16 +5786,16 @@
         "title": "Assignee"
       },
       "security_monitoring.signals.bulk.assignee.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.bulk.state": {
         "title": "State"
       },
       "security_monitoring.signals.bulk.state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.bulk.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.entities": {
         "title": "Entities"
@@ -5807,7 +5807,7 @@
         "title": "Incidents"
       },
       "security_monitoring.signals.incidents.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.investigation_queries": {
         "title": "Investigation queries"
@@ -5822,7 +5822,7 @@
         "title": "State"
       },
       "security_monitoring.signals.state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.signals.suggested_actions": {
         "title": "Suggested actions"
@@ -5831,7 +5831,7 @@
         "title": "Read"
       },
       "security_monitoring.signals.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security_monitoring.terraform": {
         "title": "Terraform"
@@ -5954,7 +5954,7 @@
         "title": "Create and edit"
       },
       "siem_historical_detections.jobs.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "slo": {
         "title": "Slo"
@@ -6047,7 +6047,7 @@
         "title": "Read"
       },
       "sourcemaps.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "spans": {
         "title": "Spans"
@@ -6320,7 +6320,7 @@
         "title": "Delete"
       },
       "statuspages.degradations.updates.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "statuspages.degradations.write": {
         "title": "Create and edit"
@@ -6356,7 +6356,7 @@
         "title": "Updates"
       },
       "statuspages.maintenances.updates.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "statuspages.maintenances.write": {
         "title": "Create and edit"
@@ -6476,7 +6476,7 @@
         "title": "Jsonpatch"
       },
       "synthetics.suites.jsonpatch.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "synthetics.suites.read": {
         "title": "Read"
@@ -6623,7 +6623,7 @@
         "title": "Jsonpatch"
       },
       "synthetics.variables.jsonpatch.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "synthetics.variables.read": {
         "title": "Read"
@@ -6785,7 +6785,7 @@
         "title": "Read"
       },
       "test.flaky_test_management.tests.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "timeseries_anomaly_investigations": {
         "title": "Timeseries anomaly investigations"
@@ -6857,7 +6857,7 @@
         "title": "Usage"
       },
       "usage.admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "usage.admin.temporary_grant_requests": {
         "title": "Temporary grant requests"

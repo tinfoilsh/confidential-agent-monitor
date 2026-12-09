@@ -311,7 +311,7 @@
         "title": "Delete"
       },
       "templates.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "templates.push.write": {
         "title": "Create and edit"

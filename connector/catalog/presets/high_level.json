@@ -656,7 +656,7 @@
         "title": "Last visited at"
       },
       "invoices.estimate.stats.last_visited_at.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoices.estimate.template": {
         "title": "Template"
@@ -689,7 +689,7 @@
         "title": "Late fees configuration"
       },
       "invoices.late_fees_configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoices.read": {
         "title": "Read"
@@ -746,7 +746,7 @@
         "title": "Last visited at"
       },
       "invoices.stats.last_visited_at.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoices.template": {
         "title": "Template"
@@ -758,13 +758,13 @@
         "title": "Late fees configuration"
       },
       "invoices.template.late_fees_configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoices.template.payment_methods_configuration": {
         "title": "Payment methods configuration"
       },
       "invoices.template.payment_methods_configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invoices.template.read": {
         "title": "Read"

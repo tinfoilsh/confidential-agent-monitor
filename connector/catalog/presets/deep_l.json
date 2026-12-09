@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.analytics": {
         "title": "Analytics"
@@ -230,7 +230,7 @@
         "title": "Read"
       },
       "write": {
-        "title": "Create and edit"
+        "title": "Write"
       },
       "write.correct": {
         "title": "Correct"

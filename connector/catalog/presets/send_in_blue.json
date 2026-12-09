@@ -26,7 +26,7 @@
         "title": "Link unlink"
       },
       "companies.link_unlink.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "companies.read": {
         "title": "Read"
@@ -368,7 +368,7 @@
         "title": "Link unlink"
       },
       "crm.deals.link_unlink.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "crm.deals.read": {
         "title": "Read"
@@ -407,7 +407,7 @@
         "title": "Send"
       },
       "crm.notes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "crm.pipeline": {
         "title": "Pipeline"

@@ -74,7 +74,7 @@
         "title": "Read"
       },
       "properties.data_retention_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "properties.data_streams": {
         "title": "Data streams"
@@ -128,7 +128,7 @@
         "title": "Share"
       },
       "properties.google_ads_links.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "properties.key_events": {
         "title": "Key events"

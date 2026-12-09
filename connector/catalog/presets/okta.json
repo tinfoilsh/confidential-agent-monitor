@@ -1457,7 +1457,7 @@
         "title": "Read"
       },
       "governance.my.settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.my.tasks": {
         "title": "Tasks"
@@ -1508,7 +1508,7 @@
         "title": "Principal settings"
       },
       "governance.principal_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.request_sequences": {
         "title": "Request sequences"
@@ -1523,7 +1523,7 @@
         "title": "Read"
       },
       "governance.request_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.request_types": {
         "title": "Request types"
@@ -1601,7 +1601,7 @@
         "title": "Read"
       },
       "governance.resources.entitlement_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.resources.request_conditions": {
         "title": "Request conditions"
@@ -1640,7 +1640,7 @@
         "title": "Read"
       },
       "governance.resources.request_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.reviews": {
         "title": "Reviews"
@@ -1757,7 +1757,7 @@
         "title": "Read"
       },
       "governance.settings.certification.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.settings.integrations": {
         "title": "Integrations"
@@ -1787,7 +1787,7 @@
         "title": "Share"
       },
       "governance.tasks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "governance.teams": {
         "title": "Teams"
@@ -2627,7 +2627,7 @@
         "title": "Read"
       },
       "org.privacy.okta_support.cases.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "org.privacy.okta_support.extend": {
         "title": "Extend"

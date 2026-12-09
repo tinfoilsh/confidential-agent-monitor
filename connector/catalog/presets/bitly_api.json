@@ -245,7 +245,7 @@
         "title": "Read"
       },
       "custom_domains.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "domains": {
         "title": "Domains"
@@ -290,7 +290,7 @@
         "title": "Read"
       },
       "groups.bitlinks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "groups.cities": {
         "title": "Cities"
@@ -437,7 +437,7 @@
         "title": "Read"
       },
       "groups.preferences.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "groups.qr_codes": {
         "title": "Qr codes"
@@ -446,7 +446,7 @@
         "title": "Read"
       },
       "groups.qr_codes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "groups.read": {
         "title": "Read"
@@ -539,7 +539,7 @@
         "title": "Redirect"
       },
       "qr_codes.redirect.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "qr_codes.scans": {
         "title": "Scans"

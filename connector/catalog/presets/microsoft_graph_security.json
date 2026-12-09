@@ -263,7 +263,7 @@
         "title": "Send"
       },
       "security.attack_simulation.simulations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.attack_simulation.trainings": {
         "title": "Trainings"
@@ -302,7 +302,7 @@
         "title": "Create and edit"
       },
       "security.attack_simulation.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.audit_log": {
         "title": "Audit log"
@@ -341,7 +341,7 @@
         "title": "Read"
       },
       "security.audit_log.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.cases": {
         "title": "Cases"
@@ -371,7 +371,7 @@
         "title": "Share"
       },
       "security.cases.ediscovery_cases.case_members.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.cases.ediscovery_cases.count": {
         "title": "Count"
@@ -539,7 +539,7 @@
         "title": "Read"
       },
       "security.cases.ediscovery_cases.noncustodial_data_sources.data_source.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.cases.ediscovery_cases.noncustodial_data_sources.delete": {
         "title": "Delete"
@@ -806,7 +806,7 @@
         "title": "Read"
       },
       "security.cases.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.collaboration": {
         "title": "Collaboration"
@@ -842,7 +842,7 @@
         "title": "Read"
       },
       "security.collaboration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.data_security_and_governance": {
         "title": "Data security and governance"
@@ -872,7 +872,7 @@
         "title": "Read"
       },
       "security.data_security_and_governance.protection_scopes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.data_security_and_governance.read": {
         "title": "Read"
@@ -938,7 +938,7 @@
         "title": "Create and edit"
       },
       "security.data_security_and_governance.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.hunting_query": {
         "title": "Hunting query"
@@ -1007,7 +1007,7 @@
         "title": "Read"
       },
       "security.identities.sensor_candidate_activation_configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.identities.sensor_candidates": {
         "title": "Sensor candidates"
@@ -1094,7 +1094,7 @@
         "title": "Read"
       },
       "security.identities.settings.auto_auditing_configuration.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.identities.settings.delete": {
         "title": "Delete"
@@ -1103,7 +1103,7 @@
         "title": "Read"
       },
       "security.identities.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.incidents": {
         "title": "Incidents"
@@ -1322,7 +1322,7 @@
         "title": "Read"
       },
       "security.labels.retention_labels.descriptors.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.labels.retention_labels.disposition_review_stages": {
         "title": "Disposition review stages"
@@ -1355,7 +1355,7 @@
         "title": "Create and edit"
       },
       "security.labels.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.read": {
         "title": "Read"
@@ -1415,7 +1415,7 @@
         "title": "Read"
       },
       "security.subject_rights_requests.approvers.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.subject_rights_requests.approvers.read": {
         "title": "Read"
@@ -1448,7 +1448,7 @@
         "title": "Read"
       },
       "security.subject_rights_requests.collaborators.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.subject_rights_requests.collaborators.read": {
         "title": "Read"
@@ -1859,7 +1859,7 @@
         "title": "Read"
       },
       "security.threat_intelligence.hosts.reputation.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.threat_intelligence.hosts.ssl_certificates": {
         "title": "Ssl certificates"
@@ -2156,7 +2156,7 @@
         "title": "Create and edit"
       },
       "security.threat_intelligence.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.trigger_types": {
         "title": "Trigger types"
@@ -2186,7 +2186,7 @@
         "title": "Create and edit"
       },
       "security.trigger_types.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.triggers": {
         "title": "Triggers"
@@ -2222,10 +2222,10 @@
         "title": "Create and edit"
       },
       "security.triggers.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "security.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

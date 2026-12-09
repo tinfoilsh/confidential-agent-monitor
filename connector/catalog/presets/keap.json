@@ -197,7 +197,7 @@
         "title": "Read"
       },
       "business_profile.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "campaigns": {
         "title": "Campaigns"
@@ -512,7 +512,7 @@
         "title": "Read"
       },
       "email_addresses.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "emails": {
         "title": "Emails"
@@ -845,7 +845,7 @@
         "title": "Read"
       },
       "orders.payments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "orders.read": {
         "title": "Read"

@@ -320,7 +320,7 @@
         "title": "Update"
       },
       "collections.documents.update.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "collections.documents.uuid": {
         "title": "Uuid"
@@ -332,7 +332,7 @@
         "title": "Read"
       },
       "collections.documents.uuid.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "collections.documents.write": {
         "title": "Create and edit"
@@ -449,7 +449,7 @@
         "title": "Read"
       },
       "graph.edge.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graph.episodes": {
         "title": "Episodes"
@@ -485,7 +485,7 @@
         "title": "Read"
       },
       "graph.episodes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graph.fact_triple": {
         "title": "Fact triple"
@@ -539,7 +539,7 @@
         "title": "Read"
       },
       "graph.node.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "graph.nodes": {
         "title": "Nodes"
@@ -863,7 +863,7 @@
         "title": "Messages"
       },
       "messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "project": {
         "title": "Project"
@@ -989,7 +989,7 @@
         "title": "Read"
       },
       "sessions.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sessions.read": {
         "title": "Read"

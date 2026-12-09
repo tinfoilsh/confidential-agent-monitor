@@ -8,7 +8,7 @@
         "title": "Confirmations"
       },
       "accounts.confirmations.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "accounts.delete": {
         "title": "Delete"
@@ -1040,7 +1040,7 @@
         "title": "Read"
       },
       "spend.profiles.card_holder_profiles.spend_limits.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "spend.profiles.card_orders": {
         "title": "Card orders"
@@ -1118,7 +1118,7 @@
         "title": "Read"
       },
       "spend.profiles.cards.spend_limits.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "spend.profiles.cards.spending_permissions": {
         "title": "Spending permissions"
@@ -1127,7 +1127,7 @@
         "title": "Read"
       },
       "spend.profiles.cards.spending_permissions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "spend.profiles.cards.status": {
         "title": "Status"
@@ -1193,7 +1193,7 @@
         "title": "Read"
       },
       "spend.profiles.spend_limits.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "spend.profiles.spending_limits": {
         "title": "Spending limits"

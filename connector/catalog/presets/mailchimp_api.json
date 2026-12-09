@@ -98,7 +98,7 @@
         "title": "Read"
       },
       "automations.emails.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "automations.read": {
         "title": "Read"
@@ -374,7 +374,7 @@
         "title": "Read"
       },
       "ecommerce.stores.products.images.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ecommerce.stores.products.read": {
         "title": "Read"
@@ -608,7 +608,7 @@
         "title": "Send"
       },
       "lists.members.notes.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "lists.members.read": {
         "title": "Read"

@@ -38,7 +38,7 @@
         "title": "Read"
       },
       "drives.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.created_by_user.read": {
         "title": "Read"
@@ -161,7 +161,7 @@
         "title": "Read"
       },
       "drives.items.analytics.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.assign_sensitivity_label": {
         "title": "Assign sensitivity label"
@@ -230,7 +230,7 @@
         "title": "Read"
       },
       "drives.items.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.created_by_user.read": {
         "title": "Read"
@@ -284,7 +284,7 @@
         "title": "Read"
       },
       "drives.items.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.last_modified_by_user.read": {
         "title": "Read"
@@ -353,7 +353,7 @@
         "title": "Read"
       },
       "drives.items.retention_label.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.items.session": {
         "title": "Session"
@@ -452,7 +452,7 @@
         "title": "Read"
       },
       "drives.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.last_modified_by_user.read": {
         "title": "Read"
@@ -635,7 +635,7 @@
         "title": "Read"
       },
       "drives.list.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.created_by_user.read": {
         "title": "Read"
@@ -692,7 +692,7 @@
         "title": "Read"
       },
       "drives.list.items.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.items.created_by_user.read": {
         "title": "Read"
@@ -740,7 +740,7 @@
         "title": "Read"
       },
       "drives.list.items.document_set_versions.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.items.document_set_versions.read": {
         "title": "Read"
@@ -776,7 +776,7 @@
         "title": "Read"
       },
       "drives.list.items.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.items.last_modified_by_user": {
         "title": "Last modified by user"
@@ -788,7 +788,7 @@
         "title": "Read"
       },
       "drives.list.items.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.items.last_modified_by_user.read": {
         "title": "Read"
@@ -851,7 +851,7 @@
         "title": "Read"
       },
       "drives.list.items.versions.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.items.versions.read": {
         "title": "Read"
@@ -878,7 +878,7 @@
         "title": "Read"
       },
       "drives.list.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.list.last_modified_by_user.read": {
         "title": "Read"
@@ -956,7 +956,7 @@
         "title": "Create and edit"
       },
       "drives.list.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "drives.read": {
         "title": "Read"
@@ -1130,7 +1130,7 @@
         "title": "Read"
       },
       "sites.analytics.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.columns": {
         "title": "Columns"
@@ -1301,7 +1301,7 @@
         "title": "Read"
       },
       "sites.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.created_by_user.read": {
         "title": "Read"
@@ -1376,7 +1376,7 @@
         "title": "Read"
       },
       "sites.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.last_modified_by_user.read": {
         "title": "Read"
@@ -1565,7 +1565,7 @@
         "title": "Read"
       },
       "sites.lists.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.created_by_user.read": {
         "title": "Read"
@@ -1616,7 +1616,7 @@
         "title": "Read"
       },
       "sites.lists.items.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.items.created_by_user.read": {
         "title": "Read"
@@ -1664,7 +1664,7 @@
         "title": "Read"
       },
       "sites.lists.items.document_set_versions.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.items.document_set_versions.read": {
         "title": "Read"
@@ -1697,7 +1697,7 @@
         "title": "Read"
       },
       "sites.lists.items.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.items.last_modified_by_user": {
         "title": "Last modified by user"
@@ -1709,7 +1709,7 @@
         "title": "Read"
       },
       "sites.lists.items.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.items.last_modified_by_user.read": {
         "title": "Read"
@@ -1772,7 +1772,7 @@
         "title": "Read"
       },
       "sites.lists.items.versions.fields.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.items.versions.read": {
         "title": "Read"
@@ -1799,7 +1799,7 @@
         "title": "Read"
       },
       "sites.lists.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.lists.last_modified_by_user.read": {
         "title": "Read"
@@ -2483,7 +2483,7 @@
         "title": "Create and edit"
       },
       "sites.onenote.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.operations": {
         "title": "Operations"
@@ -2522,7 +2522,7 @@
         "title": "Read"
       },
       "sites.pages.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.created_by_user.read": {
         "title": "Read"
@@ -2651,10 +2651,10 @@
         "title": "Create and edit"
       },
       "sites.pages.graph.site_page.canvas_layout.vertical_section.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.graph.site_page.canvas_layout.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.graph.site_page.count": {
         "title": "Count"
@@ -2672,7 +2672,7 @@
         "title": "Read"
       },
       "sites.pages.graph.site_page.created_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.graph.site_page.created_by_user.read": {
         "title": "Read"
@@ -2699,7 +2699,7 @@
         "title": "Read"
       },
       "sites.pages.graph.site_page.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.graph.site_page.last_modified_by_user.read": {
         "title": "Read"
@@ -2753,7 +2753,7 @@
         "title": "Read"
       },
       "sites.pages.last_modified_by_user.mailbox_settings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.pages.last_modified_by_user.read": {
         "title": "Read"
@@ -2948,7 +2948,7 @@
         "title": "Read"
       },
       "sites.term_store.groups.sets.parent_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.term_store.groups.sets.read": {
         "title": "Read"
@@ -3443,7 +3443,7 @@
         "title": "Create and edit"
       },
       "sites.term_store.sets.parent_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.term_store.sets.read": {
         "title": "Read"
@@ -3578,7 +3578,7 @@
         "title": "Create and edit"
       },
       "sites.term_store.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.term_stores": {
         "title": "Term stores"
@@ -3728,7 +3728,7 @@
         "title": "Read"
       },
       "sites.term_stores.groups.sets.parent_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.term_stores.groups.sets.read": {
         "title": "Read"
@@ -4223,7 +4223,7 @@
         "title": "Create and edit"
       },
       "sites.term_stores.sets.parent_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "sites.term_stores.sets.read": {
         "title": "Read"

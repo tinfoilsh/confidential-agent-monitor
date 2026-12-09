@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.meeting": {
         "title": "Meeting"
@@ -128,7 +128,7 @@
         "title": "Read"
       },
       "group.meetings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "group.recordings": {
         "title": "Recordings"

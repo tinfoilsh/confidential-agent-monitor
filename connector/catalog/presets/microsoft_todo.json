@@ -197,7 +197,7 @@
         "title": "Read"
       },
       "me.todo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users": {
         "title": "Users"
@@ -395,7 +395,7 @@
         "title": "Read"
       },
       "users.todo.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

@@ -341,7 +341,7 @@
         "title": "Create and edit"
       },
       "channels.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "channels.open.write": {
         "title": "Create and edit"
@@ -641,7 +641,7 @@
         "title": "Read"
       },
       "dm.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "dm.open.write": {
         "title": "Create and edit"
@@ -983,7 +983,7 @@
         "title": "Create and edit"
       },
       "groups.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "groups.open.write": {
         "title": "Create and edit"
@@ -2150,7 +2150,7 @@
         "title": "Manage"
       },
       "push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "push.info": {
         "title": "Info"
@@ -2354,7 +2354,7 @@
         "title": "Read"
       },
       "rooms.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "rooms.open.write": {
         "title": "Create and edit"
@@ -2426,7 +2426,7 @@
         "title": "Info"
       },
       "sessions.info.admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "sessions.info.admin.read": {
         "title": "Read"

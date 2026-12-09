@@ -695,7 +695,7 @@
         "title": "Read"
       },
       "workspaces.chat.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "workspaces.comments": {
         "title": "Comments"

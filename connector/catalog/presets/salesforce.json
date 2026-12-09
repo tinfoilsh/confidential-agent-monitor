@@ -89,7 +89,7 @@
         "title": "Read"
       },
       "services.data.jobs.query.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "services.data.process": {
         "title": "Process"

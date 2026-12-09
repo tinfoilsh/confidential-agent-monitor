@@ -26,10 +26,10 @@
         "title": "Status"
       },
       "agents.status.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "agents.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "ai": {
         "title": "Ai"
@@ -65,7 +65,7 @@
         "title": "Read"
       },
       "blocks.children.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "blocks.delete": {
         "title": "Delete"
@@ -83,7 +83,7 @@
         "title": "Read"
       },
       "blocks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "comments": {
         "title": "Comments"
@@ -98,7 +98,7 @@
         "title": "Send"
       },
       "comments.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "custom_emojis": {
         "title": "Custom emojis"
@@ -179,7 +179,7 @@
         "title": "Read"
       },
       "pages.markdown.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "pages.properties": {
         "title": "Properties"

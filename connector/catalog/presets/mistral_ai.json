@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.analytics": {
         "title": "Analytics"
@@ -239,7 +239,7 @@
         "title": "Version"
       },
       "agents.version.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "agents.versions": {
         "title": "Versions"
@@ -290,7 +290,7 @@
         "title": "Read"
       },
       "audio.sessions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "audio.speech": {
         "title": "Speech"

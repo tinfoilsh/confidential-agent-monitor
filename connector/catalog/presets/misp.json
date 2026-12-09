@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.logs": {
         "title": "Logs"
@@ -722,7 +722,7 @@
         "title": "Create and edit"
       },
       "servers.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "servers.push.send": {
         "title": "Send"
@@ -848,7 +848,7 @@
         "title": "Create and edit"
       },
       "sharing_group_blueprints.execute": {
-        "title": "Run"
+        "title": "Execute"
       },
       "sharing_group_blueprints.execute.share": {
         "title": "Share"

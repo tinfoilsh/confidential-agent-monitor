@@ -665,7 +665,7 @@
         "title": "Read"
       },
       "organizations.workspaces.workspace_users.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "reports": {
         "title": "Reports"

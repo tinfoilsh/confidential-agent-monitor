@@ -20,7 +20,7 @@
         "title": "Read"
       },
       "archive_files.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "devices": {
         "title": "Devices"
@@ -29,13 +29,13 @@
         "title": "Assign group"
       },
       "devices.assign_group.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "devices.assignment": {
         "title": "Assignment"
       },
       "devices.assignment.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "devices.delete": {
         "title": "Delete"
@@ -119,7 +119,7 @@
         "title": "Delete"
       },
       "live_meetings.chat.messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "live_meetings.events": {
         "title": "Events"
@@ -200,7 +200,7 @@
         "title": "Publish"
       },
       "meetings.livestream.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "meetings.meeting_summaries": {
         "title": "Meeting summaries"
@@ -272,7 +272,7 @@
         "title": "Read"
       },
       "meetings.recordings.registrants.questions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "meetings.recordings.registrants.read": {
         "title": "Read"
@@ -314,7 +314,7 @@
         "title": "Read"
       },
       "meetings.registrants.questions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "meetings.registrants.read": {
         "title": "Read"
@@ -350,7 +350,7 @@
         "title": "Read"
       },
       "meetings.survey.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "meetings.token": {
         "title": "Token"
@@ -368,7 +368,7 @@
         "title": "Read"
       },
       "meetings.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "past_meetings": {
         "title": "Past meetings"
@@ -629,7 +629,7 @@
         "title": "Read"
       },
       "tsp.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users": {
         "title": "Users"
@@ -794,7 +794,7 @@
         "title": "Publish"
       },
       "webinars.livestream.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "webinars.panelists": {
         "title": "Panelists"
@@ -836,7 +836,7 @@
         "title": "Read"
       },
       "webinars.registrants.questions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "webinars.registrants.read": {
         "title": "Read"
@@ -872,7 +872,7 @@
         "title": "Read"
       },
       "webinars.survey.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "webinars.token": {
         "title": "Token"
@@ -887,7 +887,7 @@
         "title": "Read"
       },
       "webinars.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

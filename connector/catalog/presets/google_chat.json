@@ -149,7 +149,7 @@
         "title": "Read"
       },
       "users.spaces.space_notification_setting.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.spaces.space_read_state": {
         "title": "Space read state"
@@ -158,7 +158,7 @@
         "title": "Read"
       },
       "users.spaces.space_read_state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.spaces.threads": {
         "title": "Threads"
@@ -170,7 +170,7 @@
         "title": "Read"
       },
       "users.spaces.threads.thread_read_state.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       }
     },
     "connection": {

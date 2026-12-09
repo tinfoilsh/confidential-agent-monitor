@@ -161,7 +161,7 @@
         "title": "Company information"
       },
       "company_profile_data.company_information.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "company_profile_data.display_name": {
         "title": "Display name"
@@ -707,7 +707,7 @@
         "title": "Reorder"
       },
       "hris.custom_tables.fields.reorder.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "hris.custom_tables.fields.write": {
         "title": "Create and edit"
@@ -1262,7 +1262,7 @@
         "title": "Read"
       },
       "time_tracking.breaks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.clock_entries": {
         "title": "Clock entries"
@@ -1343,7 +1343,7 @@
         "title": "Read"
       },
       "time_tracking.employees.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.hour_entries": {
         "title": "Hour entries"
@@ -1382,7 +1382,7 @@
         "title": "Read"
       },
       "time_tracking.imports.rows.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.imports.write": {
         "title": "Create and edit"
@@ -1397,7 +1397,7 @@
         "title": "Read"
       },
       "time_tracking.kiosks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.projects": {
         "title": "Projects"
@@ -1442,7 +1442,7 @@
         "title": "Read"
       },
       "time_tracking.tasks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.time_clocks": {
         "title": "Time clocks"
@@ -1451,7 +1451,7 @@
         "title": "Read"
       },
       "time_tracking.time_clocks.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "time_tracking.timesheet_approvals": {
         "title": "Timesheet approvals"

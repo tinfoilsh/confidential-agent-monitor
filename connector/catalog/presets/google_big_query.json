@@ -23,7 +23,7 @@
         "title": "Read"
       },
       "bigquery.projects.datasets.models.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "bigquery.projects.datasets.read": {
         "title": "Read"

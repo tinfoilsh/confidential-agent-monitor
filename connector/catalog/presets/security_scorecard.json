@@ -1466,7 +1466,7 @@
         "title": "Delete"
       },
       "custom_scorecards.filters.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "custom_scorecards.read": {
         "title": "Read"
@@ -1478,7 +1478,7 @@
         "title": "Delete"
       },
       "custom_scorecards.sources.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "custom_scorecards.write": {
         "title": "Create and edit"
@@ -1700,7 +1700,7 @@
         "title": "Read"
       },
       "intake_vendor.submissions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "invitations": {
         "title": "Invitations"
@@ -2384,7 +2384,7 @@
         "title": "Read"
       },
       "max.partner.schedules.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "max.partner.tags_count": {
         "title": "Tags count"
@@ -2690,19 +2690,19 @@
         "title": "Item"
       },
       "plans.remediation.item.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "plans.remediation.items": {
         "title": "Items"
       },
       "plans.remediation.items.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "plans.remediation.read": {
         "title": "Read"
       },
       "plans.remediation.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "plans.write": {
         "title": "Create and edit"

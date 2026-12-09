@@ -2,7 +2,7 @@
   "catalog": {
     "actions": {
       "admin": {
-        "title": "Manage"
+        "title": "Admin"
       },
       "admin.analytics": {
         "title": "Analytics"
@@ -761,7 +761,7 @@
         "title": "Connections"
       },
       "apps.connections.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "apps.connections.open.read": {
         "title": "Read"
@@ -1163,7 +1163,7 @@
         "title": "Read"
       },
       "conversations.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "conversations.open.write": {
         "title": "Create and edit"
@@ -1223,7 +1223,7 @@
         "title": "Dialog"
       },
       "dialog.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "dialog.open.send": {
         "title": "Send"
@@ -1823,13 +1823,13 @@
         "title": "Views"
       },
       "views.open": {
-        "title": "Open and edit"
+        "title": "Open"
       },
       "views.open.send": {
         "title": "Send"
       },
       "views.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "views.push.send": {
         "title": "Send"

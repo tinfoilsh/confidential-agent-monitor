@@ -203,7 +203,7 @@
         "title": "Validations report"
       },
       "deploys.validations_report.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "deploys.write": {
         "title": "Create and edit"

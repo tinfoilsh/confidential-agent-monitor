@@ -260,7 +260,7 @@
         "title": "Send"
       },
       "messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "mobile_push": {
         "title": "Mobile push"
@@ -416,7 +416,7 @@
         "title": "Remotes"
       },
       "remotes.push": {
-        "title": "Push commits"
+        "title": "Push"
       },
       "remotes.push.e2ee": {
         "title": "E2ee"
@@ -452,7 +452,7 @@
         "title": "Send"
       },
       "scheduled_messages.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "server_settings": {
         "title": "Server settings"
@@ -500,7 +500,7 @@
         "title": "Delete"
       },
       "streams.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "thumbnail": {
         "title": "Thumbnail"
@@ -653,7 +653,7 @@
         "title": "Delete"
       },
       "users.me.profile_data.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.me.read": {
         "title": "Read"
@@ -677,7 +677,7 @@
         "title": "Muted topics"
       },
       "users.me.subscriptions.muted_topics.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.me.subscriptions.properties": {
         "title": "Properties"
@@ -689,7 +689,7 @@
         "title": "Read"
       },
       "users.me.subscriptions.write": {
-        "title": "Create and edit"
+        "title": "Edit"
       },
       "users.me.topics": {
         "title": "Topics"
