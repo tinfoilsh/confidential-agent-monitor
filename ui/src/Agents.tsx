@@ -685,6 +685,8 @@ function Actions(props: {
   nodes: owner.AccessNode[];
   noun?: string;
   persist?: string;
+  // Shows only rows matching this, with their groups open.
+  search?: string;
   onSet: (
     actions: Record<string, owner.Mode | null>,
   ) => Promise<boolean> | void;
@@ -720,7 +722,13 @@ function Actions(props: {
   // Keyed by action name: node objects are rebuilt on every view update,
   // and keying by them would recreate (and close) the rows.
   const byKey = createMemo(
-    () => new Map(props.nodes.map(merge).map((n) => [n.key, n])),
+    () =>
+      new Map(
+        props.nodes
+          .filter((n) => !props.search || matches(n, props.search))
+          .map(merge)
+          .map((n) => [n.key, n]),
+      ),
   );
   return (
     <For each={[...byKey().keys()]}>
@@ -729,6 +737,9 @@ function Actions(props: {
         const value = () => display(node());
         const label = () =>
           node().lead ? `${node().lead} · ${node().title}` : node().title;
+        // A group whose own title matches shows every action in it.
+        const hit = () =>
+          !props.search || label().toLowerCase().includes(props.search);
         const controls = () => (
           <>
             <span
@@ -785,6 +796,7 @@ function Actions(props: {
               own={props.own}
               nodes={node().children}
               persist={props.persist}
+              search={hit() ? undefined : props.search}
               onSet={props.onSet}
             />
           </div>
@@ -800,6 +812,7 @@ function Actions(props: {
               class="access-action-group"
               summaryClass="access-action hstack gap-12"
               persist={props.persist && `${props.persist}/${key}`}
+              open={!!props.search}
               label={label()}
               chevron={false}
               summary={controls()}
@@ -814,6 +827,11 @@ function Actions(props: {
 }
 // Short lists are scanned by eye; past this many actions a search helps.
 const ACTION_SEARCH_THRESHOLD = 20;
+// A search showing more rows than this leaves groups as they were, since opening them all would bury the matches.
+const SEARCH_REVEAL_LIMIT = 50;
+const matches = (node: owner.AccessNode, q: string): boolean =>
+  node.title.toLowerCase().includes(q) ||
+  node.children.some((child) => matches(child, q));
 export function AgentConnectionAccess(props: {
   name: string;
   holder?: owner.Holder;
@@ -868,17 +886,18 @@ export function AgentConnectionAccess(props: {
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
-  const matches = (node: owner.AccessNode, q: string): boolean =>
-    node.title.toLowerCase().includes(q) ||
-    node.children.some((child) => matches(child, q));
+  const needle = () => query().trim().toLowerCase();
   // Whole top-level groups match, so setting a group still covers every action in it.
   const shown = createMemo(
-    () => {
-      const q = query().trim().toLowerCase();
-      return entry().actions.filter((node) => matches(node, q));
-    },
+    () => entry().actions.filter((node) => matches(node, needle())),
     { lazy: true },
   );
+  const found = (nodes: owner.AccessNode[]): number =>
+    nodes.reduce(
+      (sum, node) =>
+        sum + (matches(node, needle()) ? 1 + found(node.children) : 0),
+      0,
+    );
   const rules = createMemo(() =>
     Object.entries(
       owner.holders(m.view()!, props.holder)[props.name]?.rules ?? {},
@@ -888,6 +907,20 @@ export function AgentConnectionAccess(props: {
     m.edit(
       owner.edits.setAccess(props.name, props.connection, access, props.holder),
     );
+  // A search renders its own rows, so the groups it opens leave the saved ones as they were.
+  const list = (searching?: boolean) => (
+    <Actions
+      holder={props.holder}
+      connection={props.connection}
+      own={entry().own?.actions}
+      nodes={shown()}
+      persist={searching ? undefined : key}
+      search={searching ? needle() : undefined}
+      onSet={(actions) =>
+        props.onActions ? props.onActions(actions) : setAccess({ actions })
+      }
+    />
+  );
   const title = () => (
     <>
       <Show
@@ -998,18 +1031,12 @@ export function AgentConnectionAccess(props: {
                   />
                 </Show>
                 <div class="access-actions">
-                  <Actions
-                    holder={props.holder}
-                    connection={props.connection}
-                    own={entry().own?.actions}
-                    nodes={shown()}
-                    persist={key}
-                    onSet={(actions) =>
-                      props.onActions
-                        ? props.onActions(actions)
-                        : setAccess({ actions })
-                    }
-                  />
+                  <Show
+                    when={needle() && found(shown()) <= SEARCH_REVEAL_LIMIT}
+                    fallback={list()}
+                  >
+                    {list(true)}
+                  </Show>
                   <Show when={query() && !shown().length}>
                     <p class="muted">No matching actions.</p>
                   </Show>
