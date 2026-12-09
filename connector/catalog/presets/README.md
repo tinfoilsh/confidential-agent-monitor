@@ -41,6 +41,7 @@ Protocol definitions have their own sections:
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
 - `public_scope` names the extracted parameters that identify public or private resources across protocols.
+- `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
 

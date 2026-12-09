@@ -6302,6 +6302,9 @@
       "sends": "me",
       "strangers": true
     },
+    "env": {
+      "GH_TOKEN": "GITHUB_TOKEN"
+    },
     "fields": [
       {
         "credential": true,

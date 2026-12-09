@@ -553,6 +553,11 @@ func (s held) listing(p facts.Principal) any {
 			State: status[name].State, Resolved: resolved, Hosts: c.Discovery, Slots: c.Slots}
 		if c.ListsPlaceholders {
 			l.Placeholders = maps.Clone(c.placeholders)
+			for variable, secret := range st.Preset(name).Catalog.Env {
+				if placeholder, ok := c.placeholders[secret]; ok {
+					l.Placeholders[variable] = placeholder
+				}
+			}
 		}
 		if len(c.secrets) != 0 {
 			l.Credentials = map[string]string{}
