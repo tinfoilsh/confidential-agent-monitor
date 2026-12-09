@@ -16,6 +16,21 @@
       "agents.write": {
         "title": "Create and edit"
       },
+      "claude_code": {
+        "title": "Claude Code"
+      },
+      "claude_code.policy_limits": {
+        "title": "Policy limits"
+      },
+      "claude_code.policy_limits.read": {
+        "title": "Read"
+      },
+      "claude_code.settings": {
+        "title": "Managed settings"
+      },
+      "claude_code.settings.read": {
+        "title": "Read"
+      },
       "complete": {
         "title": "Complete"
       },
@@ -1183,6 +1198,8 @@
       "beta_upload_file_v1_files_post": {"action":"files.write","body":"any","effects":["write"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/files","query":{"beta":"true"},"scope":{"query":{"at":"","from":"query","type":"object"}}},
       "beta_validate_external_key_v1_organizations_external_keys__external_key_id__validate_post": {"action":"organizations.external_keys.read","effects":["read"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/organizations/external_keys/{external_key_id}/validate","query":{"beta":"true"},"scope":{"external_key_id":{"at":"external_key_id","from":"path"},"query":{"at":"","from":"query","type":"object"}}},
       "beta_validate_plugin_marketplace_repository_v1_organizations_plugin_marketplaces_validate_repository_post": {"action":"organizations.plugin_marketplaces.repository.read","body":"json","effects":["read"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/organizations/plugin_marketplaces/validate_repository","query":{"beta":"true"},"scope":{"query":{"at":"","from":"query","type":"object"},"repository_url":{"at":"/repository_url","from":"body"},"request":{"at":"","from":"body","type":"object"}}},
+      "claude_code.policy_limits.get": {"action":"claude_code.policy_limits.read","effects":["read"],"method":"GET","origin":"https://api.anthropic.com","path":"/api/claude_code/policy_limits","scope":{}},
+      "claude_code.settings.get": {"action":"claude_code.settings.read","effects":["read"],"method":"GET","origin":"https://api.anthropic.com","path":"/api/claude_code/settings","scope":{}},
       "complete_post": {"action":"complete.generate","body":"json","effects":["generate","pay.metered","send"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/complete","scope":{"request":{"at":"","from":"body","type":"object"}}},
       "create_external_key_v1_organizations_external_keys_post": {"action":"organizations.external_keys.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/organizations/external_keys","scope":{"request":{"at":"","from":"body","type":"object"}}},
       "create_federation_issuer_v1_organizations_federation_issuers_post": {"action":"organizations.federation_issuers.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://api.anthropic.com","path":"/v1/organizations/federation_issuers","scope":{"issuer_url":{"at":"/issuer_url","from":"body"},"name":{"at":"/name","from":"body"},"request":{"at":"","from":"body","type":"object"}}},
