@@ -3,7 +3,6 @@ package config
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -171,7 +170,7 @@ func checkBase(base string) error {
 }
 
 type DecisionInput struct {
-	Facts         json.RawMessage    `json:"facts"`
+	Facts         map[string]any     `json:"facts"`
 	Authorization AuthorizationInput `json:"authorization"`
 	Connection    ConnectionInput    `json:"connection"`
 }

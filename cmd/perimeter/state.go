@@ -32,6 +32,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
 	"gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sync/semaphore"
 )
 
 const (
@@ -41,6 +42,10 @@ const (
 	leafBackdate         = time.Hour
 	connectorOpenTimeout = time.Minute
 	signInClient         = "Perimeter"
+	// Events being decided hold at most this many bytes; each costs several times its size while decoded.
+	eventBudgetBytes = 128 << 20
+	// An identity holds at most this many streams open, over all of its SSH connections.
+	maxIdentityStreams = 128
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -57,6 +62,8 @@ type state struct {
 	flushing   sync.WaitGroup
 	mu         sync.Mutex
 	writeMu    sync.Mutex
+	saving     bool // while commitUnlocked saves with mu released
+	saved      sync.Cond
 	doc        format.Document
 	storageKey []byte
 	hostID     string
@@ -70,14 +77,17 @@ type state struct {
 	admissions admission.Set[*stream]
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
+	events     *semaphore.Weighted
+	streams    map[string]int
 }
 
 type held struct{ *state }
 
 func newState(life context.Context, bucket *blob.Bucket) *state {
-	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient)}
+	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), streams: map[string]int{}}
 	s.relays = s.routes.Transport()
 	s.admissions.L = &s.mu
+	s.saved.L = &s.mu
 	s.records = approval.NewRecords(&s.mu, maxRecords, func(r *record) bool { return r.State == format.RecordPending })
 	s.table = core.New(s.reaches, s.admit, selectTarget, connectorOpenTimeout)
 	return s
@@ -107,6 +117,7 @@ func writeLocked[T any](s *state, fn func(format.Document, *settings) (T, error)
 	return fn(s.snapshot())
 }
 
+// Callers derive next after awaitSaves, so that no save in progress is lost.
 func (s held) commit(ctx context.Context, next format.Document) error {
 	next.Generation++
 	if err := format.Save(ctx, s.bucket, s.sealer, next); err != nil {
@@ -114,6 +125,31 @@ func (s held) commit(ctx context.Context, next format.Document) error {
 	}
 	s.doc = next
 	return nil
+}
+
+// Others keep reading the current document while next saves, and wait in awaitSaves to derive their own.
+func (s held) commitUnlocked(ctx context.Context, next format.Document) (err error) {
+	next.Generation++
+	s.saving = true
+	s.unlocked(func() { err = format.Save(ctx, s.bucket, s.sealer, next) })
+	s.saving = false
+	s.saved.Broadcast()
+	if err == nil {
+		s.doc = next
+	}
+	return err
+}
+
+func (s held) awaitSaves() {
+	for s.saving {
+		s.saved.Wait()
+	}
+}
+
+func (s held) unlocked(fn func()) {
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	fn()
 }
 
 func (s held) matchesStorageKey(key []byte) bool {

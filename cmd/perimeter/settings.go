@@ -120,6 +120,7 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	plan.renamed = renamed
 
 	s.mu.Lock()
+	h.awaitSaves()
 	if err = w.check(h); err == nil {
 		err = h.commitSettings(ctx, plan, w.saved)
 	}
@@ -449,6 +450,7 @@ func (s held) secretUnchanged(id format.SecretID, value *credential.Value, befor
 func (s *state) replaceValue(ctx context.Context, id format.SecretID, value *credential.Value, before, after json.RawMessage) error {
 	err := errCredentialChanged
 	s.locked(func(h held) {
+		h.awaitSaves()
 		if h.secretUnchanged(id, value, before) {
 			next := h.doc
 			next.Credentials = next.Credentials.Clone()

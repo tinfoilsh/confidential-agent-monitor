@@ -2,6 +2,8 @@ package admission
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sync"
 )
 
@@ -29,9 +31,10 @@ func (s *Set[T]) Hold(ctx context.Context, item T, end func()) {
 	})
 }
 
+// keep may release L, so the members are collected first and each is checked only while it still holds.
 func (s *Set[T]) Recheck(keep func(T) bool) {
-	for m := range s.live {
-		if !keep(m.item) {
+	for _, m := range slices.Collect(maps.Keys(s.live)) {
+		if _, held := s.live[m]; held && !keep(m.item) {
 			m.end()
 		}
 	}

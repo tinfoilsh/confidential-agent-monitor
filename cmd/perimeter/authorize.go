@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
@@ -105,6 +105,18 @@ type request struct {
 	rules map[string]config.Rule
 	used  func(rule string) int
 	paid  []string
+	// Set while the request is authorized, so each decision reads the current label and use counts.
+	live bool
+	// The event decoded once for authorizing; a recheck decodes it again.
+	observed *facts.Observation
+	invalid  error
+}
+
+func (req *request) observation() (facts.Observation, error) {
+	if req.observed != nil {
+		return *req.observed, req.invalid
+	}
+	return req.event.Decode()
 }
 
 type requestFacts struct {
@@ -120,12 +132,32 @@ type requestFacts struct {
 	Flow       connections.Flow `json:"flow"`
 	Title      string           `json:"title"`
 	Details    any              `json:"details"`
+	// Parameters that are values within Details, which an audit line holds only there.
+	Shared map[string]string `json:"-"`
+}
+
+// A request with no scope of its own is scoped by all its parameters.
+func (f *requestFacts) scope() map[string]any {
+	if f.Scope == nil {
+		return f.Parameters
+	}
+	return f.Scope
+}
+
+// The parameters and details enter the policy as decoded, without another encoding.
+func (f requestFacts) input() (map[string]any, error) {
+	parameters, details := f.Parameters, f.Details
+	f.Parameters, f.Details = nil, nil
+	in, err := facts.JSON[map[string]any](f)
+	if err == nil {
+		in["parameters"], in["details"] = parameters, details
+	}
+	return in, err
 }
 
 func (st *settings) latticesOn() bool { return st.Lattices.Confidentiality || st.Lattices.Integrity }
 
-func (st *settings) eventFacts(connection string, event facts.Event) (requestFacts, *refusal) {
-	o, err := event.Decode()
+func (st *settings) eventFacts(connection string, o facts.Observation, err error) (requestFacts, *refusal) {
 	if connection == config.PerimeterConnection && err == nil {
 		return *st.callFacts(o), nil
 	}
@@ -133,7 +165,7 @@ func (st *settings) eventFacts(connection string, event facts.Event) (requestFac
 	if c != nil && err == nil {
 		return st.observationFacts(connection, o, c.Flow)
 	}
-	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details}
+	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared}
 	if c == nil {
 		return f, errChanged
 	}
@@ -141,7 +173,7 @@ func (st *settings) eventFacts(connection string, event facts.Event) (requestFac
 }
 
 func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) connections.Flow) (requestFacts, *refusal) {
-	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details, Flow: flow(o)}
+	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
 	// An operation with no effects would skip every access setting.
 	if o.Operation != nil && o.Operation.Effects != nil && !config.ValidEffects(o.Operation.Effects) {
 		return f, refuse(format.CauseInvalid, "an operation's effects must be one or more effects of the vocabulary")
@@ -153,49 +185,49 @@ func (st *settings) observationFacts(connection string, o facts.Observation, flo
 	return f, nil
 }
 
-func (st *settings) decide(ctx context.Context, p facts.Principal, connection string, req *request) (*record, *refusal) {
+// The rules returned are those the decision applied; deciding leaves req as it was, so rechecks may run at once.
+func (st *settings) decide(ctx context.Context, p facts.Principal, connection string, req *request) (*record, map[string]config.Rule, *refusal) {
 	var f requestFacts
 	var refused *refusal
 	if req.known != nil {
 		f = *req.known
 	} else {
-		f, refused = st.eventFacts(connection, req.event)
+		o, err := req.observation()
+		f, refused = st.eventFacts(connection, o, err)
 	}
 	st.completeFacts(&f, p, connection, req.kind, req.label)
 	if refused != nil {
 		f.Operation = nil
+		return &record{facts: &f, Scope: f.Scope}, nil, refused
 	}
-	encoded, err := json.Marshal(f)
+	in, err := f.input()
 	if err != nil {
-		return nil, refuse(format.CauseInvalid, err.Error())
+		return nil, nil, refuse(format.CauseInvalid, err.Error())
 	}
-	r := &record{Facts: encoded, Scope: f.Scope}
-	if refused != nil {
-		return r, refused
-	}
+	r := &record{facts: &f, Scope: f.Scope}
 	conn, _ := st.Connection(connection)
-	req.rules = st.LiveRules(p.Name, connection)
-	maps.DeleteFunc(req.rules, func(id string, r config.Rule) bool {
+	rules := st.LiveRules(p.Name, connection)
+	maps.DeleteFunc(rules, func(id string, r config.Rule) bool {
 		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
-		return spent || !r.Covers(f.Operation, f.Scope, f.Parameters)
+		return spent || !r.Covers(f.Operation, f.scope(), f.Parameters)
 	})
 	approved := slices.Clone(req.approved)
-	for _, r := range req.rules {
+	for _, r := range rules {
 		approved = append(approved, gapIDs(r.Requirements)...)
 	}
 	input := config.DecisionInput{
-		Facts: encoded,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, req.rules),
+		Facts: in,
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules),
 			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
 	}
 	d, err := st.policy.Decide(ctx, input)
 	if err != nil {
-		return r, cmp.Or(precondition(ctx.Err()), refuse(format.CauseDenied, err.Error()))
+		return r, rules, cmp.Or(precondition(ctx.Err()), refuse(format.CauseDenied, err.Error()))
 	}
 	r.Decision = &d
-	return r, nil
+	return r, rules, nil
 }
 
 func (st *settings) completeFacts(f *requestFacts, p facts.Principal, connection, kind string, label format.Label) {
@@ -206,13 +238,10 @@ func (st *settings) completeFacts(f *requestFacts, p facts.Principal, connection
 	if f.Parameters == nil {
 		f.Parameters = map[string]any{}
 	}
-	if f.Scope == nil {
-		f.Scope = f.Parameters
-	}
 }
 
 func (st *settings) evaluate(ctx context.Context, p facts.Principal, label format.Label, connection, kind string, f *requestFacts) (*config.Decision, *refusal) {
-	r, refused := st.decide(ctx, p, connection, &request{kind: kind, known: f, label: label, approved: []string{}})
+	r, _, refused := st.decide(ctx, p, connection, &request{kind: kind, known: f, label: label, approved: []string{}})
 	if refused != nil {
 		return nil, refused
 	}
@@ -234,15 +263,30 @@ func (s held) label(name string) format.Label {
 	return config.InitialLabel
 }
 
-func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*record, *refusal) {
-	p, ok := s.identities.Lookup(a.fingerprint)
-	if !ok || p.Name != a.name {
-		return nil, errRemoved
+// The policy decides with the lock released, and again if the state it decided on changed meanwhile.
+func (s held) decideRequest(ctx context.Context, a *stream, req *request) (*record, map[string]config.Rule, *refusal) {
+	for {
+		p, ok := s.identities.Lookup(a.fingerprint)
+		if !ok || p.Name != a.name {
+			return nil, nil, errRemoved
+		}
+		if !a.valid() {
+			return nil, nil, errChanged
+		}
+		if req.live {
+			used := s.doc.Used[a.name]
+			req.label, req.used = s.label(a.name), func(rule string) int { return used[rule] }
+		}
+		st, generation := s.settings.Load(), s.doc.Generation
+		var r *record
+		var rules map[string]config.Rule
+		var refused *refusal
+		s.unlocked(func() { r, rules, refused = st.decide(ctx, p, a.connection, req) })
+		s.awaitSaves()
+		if st == s.settings.Load() && generation == s.doc.Generation {
+			return r, rules, refused
+		}
 	}
-	if !a.valid() {
-		return nil, errChanged
-	}
-	return s.settings.Load().decide(ctx, p, a.connection, req)
 }
 
 func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
@@ -251,38 +295,31 @@ func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
 		return refused
 	}
 	if refused == nil {
-		refused = precondition(s.charge(ctx, a.name, req))
-	}
-	if refused == nil {
-		refused = precondition(s.relabel(ctx, a.name, *r.Decision.Next, a))
+		refused = precondition(s.relabel(ctx, a.name, *r.Decision.Next, a, s.charge(a.name, req)))
 	}
 	s.settleRecord(r, refused)
 	return refused
 }
 
 // An allowed request uses each rule with uses that applied to it once, and a recheck of it uses none.
-func (s held) charge(ctx context.Context, name string, req *request) error {
-	req.used = nil
-	next := s.doc
-	next.Used = map[string]map[string]int{}
-	maps.Copy(next.Used, s.doc.Used)
-	next.Used[name] = map[string]int{}
-	maps.Copy(next.Used[name], s.doc.Used[name])
+func (s held) charge(name string, req *request) (used map[string]int) {
+	req.live, req.used = false, nil
 	for id, r := range req.rules {
 		if r.Uses != 0 && !slices.Contains(req.paid, id) {
-			next.Used[name][id]++
+			if used == nil {
+				used = map[string]int{}
+				maps.Copy(used, s.doc.Used[name])
+			}
+			used[id]++
 			req.paid = append(req.paid, id)
 		}
 	}
-	if maps.Equal(next.Used[name], s.doc.Used[name]) {
-		return nil
-	}
-	return s.commit(ctx, next)
+	return used
 }
 
 // The deadline runs from when the gaps last changed, so it holds while they do not.
 func (s held) decideUntilAnswered(ctx context.Context, a *stream, req *request) (*record, *refusal) {
-	req.approved, req.used = []string{}, func(rule string) int { return s.doc.Used[a.name][rule] }
+	req.approved, req.live = []string{}, true
 	var r *record
 	var asked []string
 	for {
@@ -292,15 +329,14 @@ func (s held) decideUntilAnswered(ctx context.Context, a *stream, req *request) 
 		if s.audit.Backlogged() {
 			return r, errAuditBacklog
 		}
-		req.label = s.label(a.name)
-		next, refused := s.decideRequest(ctx, a, req)
+		next, rules, refused := s.decideRequest(ctx, a, req)
 		if next == nil {
 			return r, refused
 		}
 		if r == nil {
 			r = s.addRecord(next)
 		}
-		r.Facts, r.Decision, r.Scope = next.Facts, next.Decision, next.Scope
+		r.facts, r.Decision, r.Scope, req.rules = next.facts, next.Decision, next.Scope, rules
 		if refused != nil {
 			return r, refused
 		}
@@ -340,8 +376,11 @@ func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *re
 		s.announce(r)
 	}
 	r.take()
-	answered := len(r.Reviews)
-	expired := s.records.Wait(ctx, r.Expires)
+	// Only its own answers, or a change to the state it was decided on, can change a decision.
+	answered, generation, expired := len(r.Reviews), s.doc.Generation, false
+	for !expired && len(r.Reviews) == answered && s.doc.Generation == generation && ctx.Err() == nil {
+		expired = s.records.Wait(ctx, r.Expires)
+	}
 	if err := ctx.Err(); err != nil {
 		return false, precondition(err)
 	}
@@ -387,17 +426,25 @@ func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Reque
 	}, nil
 }
 
-func (s *state) authorizeOperation(ctx, connected context.Context, a *stream, event facts.Event) error {
+// An allowed operation is remembered, for rechecks, until op ends.
+func (s *state) authorizeOperation(op, connected context.Context, a *stream, event facts.Event) error {
 	if err := connected.Err(); err != nil {
 		return precondition(err)
 	}
-	ctx, cancel := netx.Bind(ctx, connected)
+	ctx, cancel := netx.Bind(op, connected)
 	defer cancel()
+	if err := s.events.Acquire(ctx, int64(len(event))); err != nil {
+		return precondition(err)
+	}
+	defer s.events.Release(int64(len(event)))
+	o, invalid := event.Decode()
+	req := &request{kind: config.KindOperation, event: event, observed: &o, invalid: invalid}
 	var refused *refusal
 	s.locked(func(h held) {
-		req := &request{kind: config.KindOperation, event: event}
 		if refused = h.authorize(ctx, a, req); refused == nil {
+			req.observed = nil
 			a.remember(req)
+			context.AfterFunc(op, func() { s.locked(func(held) { a.forget(req) }) })
 		}
 	})
 	if refused != nil {
@@ -418,7 +465,7 @@ func (s *state) quietRead(ctx context.Context, a *stream, call facts.Observation
 	}
 	s.locked(func(h held) {
 		req := &request{kind: config.KindOperation, event: facts.Capture(call, nil), label: h.label(a.name), approved: []string{}}
-		r, refused := h.decideRequest(ctx, a, req)
+		r, _, refused := h.decideRequest(ctx, a, req)
 		if quiet = refused == nil && h.quiet(a, r.Decision); quiet {
 			a.remember(req)
 		}
@@ -428,13 +475,17 @@ func (s *state) quietRead(ctx context.Context, a *stream, call facts.Observation
 
 // A repeated event is rechecked once, with every approval it was allowed with.
 func (a *stream) remember(req *request) {
-	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return g.event == req.event }); i >= 0 {
+	if i := slices.IndexFunc(a.allowed, func(g *request) bool { return bytes.Equal(g.event, req.event) }); i >= 0 {
 		req.approved = slices.Compact(slices.Sorted(slices.Values(append(req.approved, a.allowed[i].approved...))))
 		a.allowed = slices.Delete(a.allowed, i, i+1)
 	}
 	if a.allowed = append(a.allowed, req); len(a.allowed) > maxStreamEvents {
 		a.allowed = slices.Delete(a.allowed, 0, 1)
 	}
+}
+
+func (a *stream) forget(req *request) {
+	a.allowed = slices.DeleteFunc(a.allowed, func(g *request) bool { return g == req })
 }
 
 // Requests keep the label they were allowed under; a removed identity or connection ends the stream without a revoked record.
@@ -444,7 +495,7 @@ func (s held) recheck(a *stream) bool {
 		if req == nil {
 			continue
 		}
-		r, refused := s.decideRequest(context.Background(), a, req)
+		r, _, refused := s.decideRequest(context.Background(), a, req)
 		switch {
 		case refused == nil && r.Decision.Outcome == config.OutcomeAllow:
 			continue
@@ -456,14 +507,25 @@ func (s held) recheck(a *stream) bool {
 	return true
 }
 
-func (s held) relabel(ctx context.Context, name string, l format.Label, source *stream) error {
-	if old := s.label(name); old.Trust == l.Trust && old.Audience == l.Audience {
+// Commits name's label, and its use counts when used is set.
+func (s held) relabel(ctx context.Context, name string, l format.Label, source *stream, used map[string]int) error {
+	s.awaitSaves()
+	old := s.label(name)
+	relabeled := old.Trust != l.Trust || old.Audience != l.Audience
+	if !relabeled && used == nil {
 		return nil
 	}
 	next := s.doc
-	next.Labels = maps.Clone(next.Labels)
-	next.Labels[name] = l
-	if err := s.commit(ctx, next); err != nil {
+	if relabeled {
+		next.Labels = maps.Clone(next.Labels)
+		next.Labels[name] = l
+	}
+	if used != nil {
+		next.Used = map[string]map[string]int{}
+		maps.Copy(next.Used, s.doc.Used)
+		next.Used[name] = used
+	}
+	if err := s.commitUnlocked(ctx, next); err != nil || !relabeled {
 		return err
 	}
 	s.records.Notify()

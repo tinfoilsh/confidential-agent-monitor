@@ -5,6 +5,8 @@ import (
 	"encoding/json/jsontext"
 	jsonv2 "encoding/json/v2"
 	"errors"
+	"fmt"
+	"maps"
 )
 
 type Principal struct {
@@ -30,6 +32,8 @@ type Observation struct {
 	Scope      map[string]any `json:"scope"`
 	Title      string         `json:"title"`
 	Details    any            `json:"details"`
+	// Parameters that are values within Details, by JSON pointer, so that an encoding holds each once.
+	Shared map[string]string `json:"shared,omitempty"`
 }
 
 func JSON[T any](value any) (out T, err error) {
@@ -38,6 +42,35 @@ func JSON[T any](value any) (out T, err error) {
 		err = DecodeNumbers(raw, &out)
 	}
 	return
+}
+
+func WithoutShared(parameters map[string]any, shared map[string]string) map[string]any {
+	if len(shared) == 0 {
+		return parameters
+	}
+	out := maps.Clone(parameters)
+	for name := range shared {
+		delete(out, name)
+	}
+	return out
+}
+
+func RestoreShared(parameters map[string]any, details any, shared map[string]string) (map[string]any, error) {
+	if parameters == nil && len(shared) != 0 {
+		parameters = map[string]any{}
+	}
+	for name, at := range shared {
+		read, err := CompilePointer(at)
+		if err != nil {
+			return nil, err
+		}
+		value, found := read(details)
+		if _, taken := parameters[name]; taken || !found {
+			return nil, fmt.Errorf("shared parameter %s is not in the details", name)
+		}
+		parameters[name] = value
+	}
+	return parameters, nil
 }
 
 func DecodeNumbers(raw []byte, dst any) error {

@@ -5,7 +5,7 @@ import (
 	"errors"
 )
 
-type Event string
+type Event []byte
 
 type envelope struct {
 	Observation
@@ -17,16 +17,21 @@ func Capture(o Observation, invalid error) Event {
 	if invalid != nil {
 		in.Invalid = invalid.Error()
 	}
+	in.Parameters = WithoutShared(o.Parameters, o.Shared)
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return Event(`{"invalid":"invalid captured facts"}`)
 	}
-	return Event(raw)
+	return raw
 }
 
 func (e Event) Decode() (Observation, error) {
 	var in envelope
-	if err := DecodeNumbers([]byte(e), &in); err != nil {
+	err := DecodeNumbers(e, &in)
+	if err == nil {
+		in.Parameters, err = RestoreShared(in.Parameters, in.Details, in.Shared)
+	}
+	if err != nil {
 		return Observation{}, err
 	}
 	if in.Invalid != "" {

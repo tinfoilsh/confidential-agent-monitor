@@ -2,10 +2,8 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"net/http"
 	"slices"
@@ -264,10 +262,5 @@ func (s held) auditOwnerCall(c facts.Observation, err error) {
 	st := s.settings.Load()
 	f := st.callFacts(c)
 	st.completeFacts(f, facts.Principal{Name: config.OwnerName}, config.PerimeterConnection, config.KindOperation, format.Label{})
-	raw, encodeErr := json.Marshal(f)
-	if encodeErr != nil {
-		log.Printf("audit %s: %v", f.Title, encodeErr)
-		return
-	}
-	s.settleRecord(s.addRecord(&record{Facts: raw, Scope: f.Scope}), precondition(err))
+	s.settleRecord(s.addRecord(&record{facts: f, Scope: f.Scope}), precondition(err))
 }

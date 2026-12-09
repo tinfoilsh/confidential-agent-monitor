@@ -38,6 +38,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
 	gossh "golang.org/x/crypto/ssh"
+	"golang.org/x/sync/semaphore"
 )
 
 const (
@@ -55,6 +56,7 @@ const (
 	maxMQTTPacket      = 1 << 20
 	maxMQTTPending     = 16
 	fingerprintBytes   = 8
+	parseBudgetBytes   = 32 << 20 // body bytes a worker parses and decides at once
 )
 
 var (
@@ -213,10 +215,13 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 	}
 	p.Discovery = setup.Hosts
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
+		// Streams share upstream connections, which carry the connection's credentials whichever agent asks.
+		transport, parsing := netx.Transport(h.Dial), semaphore.NewWeighted(parseBudgetBytes)
 		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
-			transport := netx.Transport(h.Dial)
-			defer transport.CloseIdleConnections()
-			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes}.Serve(ctx, conn, name, target, gate)
+			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes, Parsing: parsing}.Serve(ctx, conn, name, target, gate)
+		}, Close: func() error {
+			transport.CloseIdleConnections()
+			return nil
 		}}, nil
 	}
 	return applyHTTPSetup(p, setup, set)
@@ -296,7 +301,7 @@ func parseTinfoil(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Open = func(ctx context.Context, h worker.Host) (connector.Instance, error) {
-		return t.Open(ctx, setup, h, DomainSuffix, maxBodyBytes)
+		return t.Open(ctx, setup, h, DomainSuffix, maxBodyBytes, semaphore.NewWeighted(parseBudgetBytes))
 	}
 	return applyHTTPSetup(p, setup, set)
 }

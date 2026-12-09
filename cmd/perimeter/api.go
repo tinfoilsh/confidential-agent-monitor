@@ -278,6 +278,14 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				live = &copied
 			}
 		})
+		if live != nil && live.facts != nil {
+			live.Scope = live.facts.scope()
+			raw, err := json.Marshal(live.facts)
+			if err != nil {
+				return nil, err
+			}
+			live.Facts = raw
+		}
 		switch {
 		case live == nil:
 			return nil, errRecordGone
@@ -345,7 +353,7 @@ func (s held) setLabel(r *http.Request, l format.Label) (any, error) {
 	if l.Audience != config.InitialLabel.Audience {
 		l.Because["audience"] = cmp.Or(old.Because["audience"], "the owner")
 	}
-	if err := s.relabel(r.Context(), identity, l, nil); err != nil {
+	if err := s.relabel(r.Context(), identity, l, nil, nil); err != nil {
 		return nil, err
 	}
 	return s.view(r)

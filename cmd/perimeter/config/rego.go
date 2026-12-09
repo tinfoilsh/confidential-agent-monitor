@@ -76,10 +76,13 @@ func regoModule(filename, source string) (*ast.Module, []string, error) {
 
 func (p *Program) Decide(ctx context.Context, input DecisionInput) (Decision, error) {
 	var d Decision
+	decided := input.Facts
+	input.Facts = nil
 	in, err := facts.JSON[map[string]any](input)
 	if err != nil {
 		return d, err
 	}
+	in["facts"] = decided
 	results, err := p.query.Eval(ctx, rego.EvalParsedInput(ast.LazyObject(in)))
 	if err != nil {
 		return d, fmt.Errorf("policy: %w", err)

@@ -89,7 +89,11 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 			if err != nil {
 				return
 			}
-			if err := gate(ctx, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil)); err != nil {
+			// Each message is its own operation, which ends once it is decided.
+			op, done := context.WithCancel(ctx)
+			err = gate(op, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil))
+			done()
+			if err != nil {
 				client.Close(websocket.StatusPolicyViolation, "delivery refused")
 				return
 			}
@@ -110,8 +114,11 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 		if err != nil {
 			return
 		}
-		request := websocketMessage(handshake, kind, body, h.MaxBody)
-		if err := gate(ctx, facts.Capture(request.Describe(h.Setup))); err != nil {
+		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
+		op, done := context.WithCancel(ctx)
+		err = gate(op, facts.Capture(request.Describe(h.Setup)))
+		done()
+		if err != nil {
 			client.Close(websocket.StatusPolicyViolation, "request refused")
 			return
 		}
@@ -147,10 +154,15 @@ func websocketHeaders(header http.Header) http.Header {
 	return header
 }
 
-func websocketMessage(handshake *Request, kind websocket.MessageType, body []byte, limit int64) *Request {
+// A text message too large to parse is opaque, as an HTTP body is.
+func websocketMessage(handshake *Request, kind websocket.MessageType, body []byte, limit, parseLimit int64) *Request {
 	layer := *handshake.HTTP
-	layer.BodyKind = BodyJSON
+	layer.Body, layer.BodyKind = nil, bodyOpaque
 	request := &Request{HTTP: &layer}
+	if kind == websocket.MessageText && int64(len(body)) > parseLimit && int64(len(body)) <= limit {
+		return request
+	}
+	layer.BodyKind = BodyJSON
 	var err error
 	layer.Body, err = decodeJSON(body)
 	if _, object := layer.Body.(map[string]any); kind != websocket.MessageText || int64(len(body)) > limit || err != nil || !object {

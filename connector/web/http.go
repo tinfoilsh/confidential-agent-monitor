@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
-	"encoding/json"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -70,8 +68,16 @@ type Handler struct {
 	Prepare     PrepareRequest
 	MaxBody     int64
 	ParseLimit  int64
+	// Parsing, when set, bounds the body bytes being parsed and decided at once.
+	Parsing Budget
 }
 
+type Budget interface {
+	Acquire(ctx context.Context, n int64) error
+	Release(n int64)
+}
+
+// A PrepareRequest that rewrites the body leaves the body facts describing the rewritten body.
 type PrepareRequest func(*http.Request, *HTTPFacts) (http.RoundTripper, error)
 
 func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target connector.Target, gate connector.Gate) {
@@ -80,6 +86,11 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		c = tls.Server(conn, h.TLS(ctx, target.Host))
 	}
 	netx.ServeConn(ctx, c, &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		decided, err := h.budget(r)
+		if err != nil {
+			http.Error(w, "the connector is busy", http.StatusServiceUnavailable)
+			return
+		}
 		request := h.parseRequest(r, target.Host, target.Port)
 		upstreamTransport := h.Transport
 		if h.Prepare != nil && request.Invalid == "" {
@@ -89,8 +100,9 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 				request.Invalid = strings.ToValidUTF8(err.Error(), "�")
 			} else {
 				r = prepared
+				parsed := request.HTTP.Body
 				request = newRequest(r)
-				if err := request.capture(&h, r); err != nil {
+				if err := request.capture(&h, r, parsed); err != nil {
 					request.Invalid = strings.ToValidUTF8(err.Error(), "�")
 				}
 				if responseTransport != nil {
@@ -98,7 +110,9 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 				}
 			}
 		}
-		if err := gate(r.Context(), facts.Capture(request.Describe(h.Setup))); err != nil {
+		err = gate(r.Context(), facts.Capture(request.Describe(h.Setup)))
+		decided()
+		if err != nil {
 			log.Printf("refused %s %s%s: %v", r.Method, r.Host, r.URL.Path, err)
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
@@ -114,6 +128,21 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		}
 		proxy(upstream).ServeHTTP(w, r)
 	})})
+}
+
+// A body counts against the budget at its declared length, or the body limit, until its request is decided.
+func (h Handler) budget(r *http.Request) (decided func(), err error) {
+	if h.Parsing == nil {
+		return func() {}, nil
+	}
+	n := h.MaxBody
+	if r.ContentLength >= 0 {
+		n = min(r.ContentLength, n)
+	}
+	if err := h.Parsing.Acquire(r.Context(), n); err != nil {
+		return nil, err
+	}
+	return func() { h.Parsing.Release(n) }, nil
 }
 
 type placing struct {
@@ -168,10 +197,11 @@ func (request *Request) parse(h *Handler, r *http.Request, channel string, chann
 	}
 	r.URL.Scheme, r.URL.Host = scheme, strings.TrimPrefix(origin(scheme, host, port), scheme+"://")
 	r.Host = r.URL.Host
-	return request.capture(h, r)
+	return request.capture(h, r, nil)
 }
 
-func (request *Request) capture(h *Handler, r *http.Request) error {
+// A JSON body already parsed is described from that tree, which must be what parsing the body gives.
+func (request *Request) capture(h *Handler, r *http.Request, parsed any) error {
 	if r.URL.Opaque != "" || r.URL.User != nil || r.URL.Fragment != "" || r.Host != r.URL.Host {
 		return errors.New("invalid upstream request target")
 	}
@@ -214,7 +244,7 @@ func (request *Request) capture(h *Handler, r *http.Request) error {
 	r.Host = r.URL.Host
 	layer := &HTTPFacts{WebSocket: upgrade, Method: r.Method, Origin: origin, Host: host, Path: r.URL.Path, Query: query, Headers: r.Header.Clone()}
 	request.HTTP = layer
-	if err := inspect(r, layer, h.MaxBody, h.ParseLimit); err != nil {
+	if err := inspect(r, layer, h.MaxBody, h.ParseLimit, parsed); err != nil {
 		return err
 	}
 	if upgrade && layer.BodyKind != bodyNone {
@@ -327,8 +357,8 @@ func encodeQuery(q url.Values) string {
 	return strings.ReplaceAll(q.Encode(), "+", "%20")
 }
 
-func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64) error {
-	body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
+func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, parsed any) error {
+	body, err := readBody(r, limit+1)
 	if err != nil {
 		return err
 	}
@@ -350,6 +380,8 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64) error {
 		return nil
 	}
 	switch {
+	case (slices.Contains(jsonMediaTypes, mediaType) || strings.HasSuffix(mediaType, "+json")) && parsed != nil:
+		layer.Body, layer.BodyKind = parsed, BodyJSON
 	case slices.Contains(jsonMediaTypes, mediaType) || strings.HasSuffix(mediaType, "+json"):
 		if layer.Body, err = decodeJSON(body); err == nil {
 			layer.BodyKind = BodyJSON
@@ -371,14 +403,24 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64) error {
 	return nil
 }
 
+func readBody(r *http.Request, limit int64) ([]byte, error) {
+	if r.ContentLength < 0 {
+		return io.ReadAll(io.LimitReader(r.Body, limit))
+	}
+	body := make([]byte, min(r.ContentLength, limit))
+	_, err := io.ReadFull(r.Body, body)
+	return body, err
+}
+
 var errAmbiguousJSON = errors.New("ambiguous JSON")
 
+// Decoding rejects invalid text and repeated names; names that differ only in case are ambiguous too.
 func decodeJSON(body []byte) (any, error) {
-	if !jsontext.Value(body).IsValid() || !unique(json.NewDecoder(bytes.NewReader(body))) {
+	var v any
+	if facts.DecodeNumbers(body, &v) != nil || !unique(v) {
 		return nil, errAmbiguousJSON
 	}
-	var v any
-	return v, facts.DecodeNumbers(body, &v)
+	return v, nil
 }
 
 func fold(r rune) rune {
@@ -389,28 +431,19 @@ func fold(r rune) rune {
 	return least
 }
 
-func unique(dec *json.Decoder) bool {
-	t, err := dec.Token()
-	if err != nil {
-		return false
-	}
-	if t != json.Delim('{') && t != json.Delim('[') {
-		return true
-	}
-	seen := map[string]bool{}
-	for dec.More() {
-		if t == json.Delim('{') {
-			key, err := dec.Token()
-			name := strings.Map(fold, fmt.Sprint(key))
-			if err != nil || seen[name] {
+func unique(v any) bool {
+	switch v := v.(type) {
+	case map[string]any:
+		seen := make(map[string]bool, len(v))
+		for key, value := range v {
+			name := strings.Map(fold, key)
+			if seen[name] || !unique(value) {
 				return false
 			}
 			seen[name] = true
 		}
-		if !unique(dec) {
-			return false
-		}
+	case []any:
+		return !slices.ContainsFunc(v, func(value any) bool { return !unique(value) })
 	}
-	_, err = dec.Token()
-	return err == nil
+	return true
 }
