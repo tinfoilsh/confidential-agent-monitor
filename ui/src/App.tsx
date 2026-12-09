@@ -313,7 +313,15 @@ function Shell() {
                 </header>
                 <div id="page-content">
                   <Show when={page()} keyed>
-                    {(path) => <Page path={path} />}
+                    {(path) => (
+                      <Errored
+                        fallback={(error) => (
+                          <p role="alert">{String(error())}</p>
+                        )}
+                      >
+                        <Page path={path} />
+                      </Errored>
+                    )}
                   </Show>
                   <div id="notices">
                     <Show when={m.message() && !pairing()}>
