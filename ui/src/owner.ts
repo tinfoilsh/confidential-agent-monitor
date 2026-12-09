@@ -163,6 +163,7 @@ export type View = {
   catalog_id?: string;
   host_key: string;
   host_id: string;
+  push_key?: string;
   ca: string;
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
@@ -282,6 +283,11 @@ export type OwnerApi = {
     minutes?: number,
     signal?: AbortSignal,
   ): Promise<View>;
+  push(
+    subscription: PushSubscriptionJSON & { url?: string },
+    remove?: boolean,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   enroll(
     identities: {
       [name: string]: { key: string; routes: boolean; restore: boolean };
@@ -649,6 +655,8 @@ export function ownerApi(
         { decision, gaps, minutes, revision },
         signal,
       ),
+    push: (subscription, remove, signal) =>
+      post(remove ? "/push/remove" : "/push", subscription, signal),
     enroll: (identities, signal) =>
       snapshot("POST", "/enroll", identities, signal),
     signIn: (connection, name, redirect, credential, signal) =>

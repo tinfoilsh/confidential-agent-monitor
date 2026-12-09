@@ -34,6 +34,7 @@ const (
 	IdentityExplain    = "explain"
 	BunkersRelay       = "bunkers.relay"
 	RoutesPublish      = "routes.publish"
+	PushWrite          = "push.write"
 )
 
 // Enrolling a device grants these on the perimeter connection.

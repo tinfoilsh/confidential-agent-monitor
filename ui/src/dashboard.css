@@ -479,6 +479,15 @@ summary + * {
   background: var(--nav-hover);
   color: var(--nav-text);
 }
+button.nav-item {
+  justify-content: flex-start;
+  min-height: 0;
+  border: 0;
+  background: none;
+}
+button.nav-item:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
 .nav-item.on {
   background: var(--nav-line);
   color: var(--nav-text);

@@ -144,6 +144,9 @@ func (s held) findRecord(id string) *record {
 
 func (s held) announce(r *record) {
 	events.Info("record", "record", summarize(r), "generation", s.doc.Generation)
+	if r.State == format.RecordPending {
+		s.push(r.summaryFacts())
+	}
 }
 
 func (s held) settleRecord(r *record, refused *refusal) {
