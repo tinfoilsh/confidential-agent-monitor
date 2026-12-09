@@ -262,7 +262,7 @@ function MyConnections(props: { expanded?: string }) {
                             class="connection-status"
                             data-state="match-only"
                           >
-                            Match-only
+                            Unrestricted API
                           </span>
                         </Show>
                         <Show when={status()}>
@@ -1652,27 +1652,26 @@ function Connection(props: { name: string }) {
     </div>
   );
 }
-// Match-only mode lets requests the connection does not recognize through instead of failing closed,
-// so the owner confirms turning it on.
+// Unrestricted API (match_only) lets requests the connection does not recognize through instead of
+// failing closed, so the owner confirms turning it on.
 function MatchOnlySetting(props: { name: string }) {
   const m = useMonitor();
   return (
     <section class="connection-section" aria-label="Request matching">
-      <SectionHeading title="Request matching" />
+      <SectionHeading title="API access" />
       <div class="settings-group">
         <label class="settings-card setting-toggle">
           <span>
-            <span class="setting-title">Match-only mode</span>
+            <span class="setting-title">Unrestricted API</span>
             <small>
-              Only match this connection's hosts and substitute its credentials.
-              Requests it does not recognize are treated like Custom API
-              requests.
+              Do not limit access to the API paths the Perimeter knows. Bunkers
+              can send any request to this API with your credential.
             </small>
           </span>
           <input
             type="checkbox"
             role="switch"
-            aria-label={`Match-only mode for ${props.name}`}
+            aria-label={`Unrestricted API for ${props.name}`}
             checked={owner.matchOnly(m.view()!, props.name)}
             disabled={m.busy()}
             onChange={async (e) => {
@@ -1681,11 +1680,11 @@ function MatchOnlySetting(props: { name: string }) {
               if (
                 on &&
                 !(await askConfirm({
-                  title: `Use match-only mode for ${props.name}?`,
+                  title: `Allow any request to ${props.name}?`,
                   description:
-                    "The Perimeter will still proxy and substitute credentials, but it will no longer fail closed. " +
-                    "Unrecognized requests, including endpoints not in the definition, are treated like Custom API requests.",
-                  confirmLabel: "Use match-only mode",
+                    "Bunkers will be able to send requests the Perimeter does not recognize, including endpoints it has no definition for, with your credential. " +
+                    "Access and effect settings still apply, but such requests are judged like Custom API requests, without knowing what they do.",
+                  confirmLabel: "Allow any request",
                   destructive: true,
                 }))
               ) {
@@ -1699,9 +1698,9 @@ function MatchOnlySetting(props: { name: string }) {
         </label>
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
-            Match-only mode is on. Requests this connection does not recognize
-            are treated like Custom API requests, so access and effect settings
-            still apply.
+            Unrestricted API is on. Requests the Perimeter does not recognize
+            still reach this API with your credential and are judged like Custom
+            API requests.
           </p>
         </Show>
       </div>
