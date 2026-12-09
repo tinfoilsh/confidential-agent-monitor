@@ -17,7 +17,8 @@ type Target struct {
 	Port uint32
 }
 
-type Gate = func(context.Context, facts.Event) error
+// An allowed event's operation lasts until end is called or ctx ends; end is never nil and has already run when err is set.
+type Gate = func(ctx context.Context, event facts.Event) (end func(), err error)
 
 type Serve = func(ctx context.Context, conn net.Conn, name string, target Target, gate Gate)
 

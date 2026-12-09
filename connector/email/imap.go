@@ -163,8 +163,8 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 				mailbox = strings.Trim(args, `"`)
 			}
 			dst := io.Writer(up)
-			op, done := context.WithCancel(ctx)
-			if err := gate(op, facts.Capture((&IMAPFacts{Command: command, Args: args, Mailbox: mailbox}).Describe(), nil)); err != nil {
+			done, err := gate(ctx, facts.Capture((&IMAPFacts{Command: command, Args: args, Mailbox: mailbox}).Describe(), nil))
+			if err != nil {
 				fmt.Fprintf(s, "%s NO %v\r\n", tag, err)
 				dst = io.Discard
 			}

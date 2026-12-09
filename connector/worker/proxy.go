@@ -314,7 +314,7 @@ func (p *Process) gate(w http.ResponseWriter, r *http.Request) {
 		s, err = p.stream(r)
 	}
 	if err == nil {
-		err = s.gate(r.Context(), raw)
+		_, err = s.gate(r.Context(), raw)
 	}
 	if err != nil {
 		reply(w, nil, err)

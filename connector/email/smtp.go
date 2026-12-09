@@ -69,11 +69,11 @@ func (s *smtpSession) Data(r io.Reader) error {
 	if err != nil {
 		return err
 	}
-	op, done := context.WithCancel(s.ctx)
-	defer done()
-	if err := s.gate(op, facts.Capture((&SMTPRequest{SMTP: &SMTPFacts{From: s.from, To: s.to}, Mail: mailHeaders(message)}).Describe(), nil)); err != nil {
+	done, err := s.gate(s.ctx, facts.Capture((&SMTPRequest{SMTP: &SMTPFacts{From: s.from, To: s.to}, Mail: mailHeaders(message)}).Describe(), nil))
+	if err != nil {
 		return &smtp.SMTPError{Code: smtpRefused, EnhancedCode: smtp.EnhancedCode{5, 7, 1}, Message: err.Error()}
 	}
+	defer done()
 	return s.submit(message)
 }
 

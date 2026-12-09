@@ -189,9 +189,7 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 		}
 		if sql != "" {
 			finish()
-			op, cancel := context.WithCancel(ctx)
-			finish = cancel
-			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
+			finish, err = gate(ctx, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
 		}
 		if err != nil {
 			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})

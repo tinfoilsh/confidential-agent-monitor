@@ -121,22 +121,17 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			// A subscription stays tracked until its channels are unsubscribed, and any other command until the next one arrives.
 			finish()
 			command := commandName(args)
-			subscribing := slices.Contains(subscribeCommands, command)
-			op, cancel := context.WithCancel(ctx)
-			finish = cancel
-			if subscribing {
-				finish = func() {}
-			}
-			err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
+			end, err := gate(ctx, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
 			if err != nil {
-				cancel()
 				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
 					return
 				}
 				continue
 			}
-			if kind, unsubscribing := unsubscribeCommands[command]; subscribing {
-				subscribed.add(command, args[1:], cancel)
+			finish = end
+			if kind, unsubscribing := unsubscribeCommands[command]; slices.Contains(subscribeCommands, command) {
+				finish = func() {}
+				subscribed.add(command, args[1:], end)
 			} else if unsubscribing {
 				subscribed.remove(kind, args[1:])
 			} else if command == "RESET" {
@@ -164,10 +159,10 @@ type channelKey struct{ kind, name string }
 
 type subscription struct {
 	channels int
-	end      context.CancelFunc
+	end      func()
 }
 
-func (s subscriptions) add(kind string, channels []string, end context.CancelFunc) {
+func (s subscriptions) add(kind string, channels []string, end func()) {
 	sub := &subscription{end: end}
 	for _, name := range channels {
 		if key := (channelKey{kind, name}); s[key] != sub {

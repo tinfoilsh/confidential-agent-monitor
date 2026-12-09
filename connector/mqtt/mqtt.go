@@ -110,7 +110,7 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		refuse(5)
 		return
 	}
-	if err := gate(ctx, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
+	if _, err := gate(ctx, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
 		refuse(5)
 		return
 	}
@@ -186,7 +186,8 @@ type proxy struct {
 }
 
 func (p *proxy) publish(op context.Context, command string, v *packets.PublishPacket) error {
-	return p.gate(op, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+	_, err := p.gate(op, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+	return err
 }
 
 func (p *proxy) request(op context.Context, packet packets.ControlPacket) error {
@@ -220,7 +221,7 @@ func (p *proxy) request(op context.Context, packet packets.ControlPacket) error 
 		return p.publish(op, "publish", publish)
 	case *packets.SubscribePacket:
 		for i, topic := range v.Topics {
-			if err := p.gate(op, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
+			if _, err := p.gate(op, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
 				return err
 			}
 		}

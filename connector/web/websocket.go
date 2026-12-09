@@ -90,8 +90,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 				return
 			}
 			// Each message is its own operation, which ends once it is decided.
-			op, done := context.WithCancel(ctx)
-			err = gate(op, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil))
+			done, err := gate(ctx, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil))
 			done()
 			if err != nil {
 				client.Close(websocket.StatusPolicyViolation, "delivery refused")
@@ -119,8 +118,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 			return
 		}
 		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
-		op, done := context.WithCancel(ctx)
-		err = gate(op, facts.Capture(request.Describe(h.Setup)))
+		done, err := gate(ctx, facts.Capture(request.Describe(h.Setup)))
 		done()
 		decided()
 		if err != nil {

@@ -203,7 +203,10 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 			op, done := context.WithCancel(s.ctx)
 			defer done()
-			relayChannel(up, nc, func(r *ssh.Request) error { return s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil)) })
+			relayChannel(up, nc, func(r *ssh.Request) error {
+				_, err := s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil))
+				return err
+			})
 		})
 	}
 }

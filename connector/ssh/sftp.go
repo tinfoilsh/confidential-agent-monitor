@@ -113,9 +113,9 @@ func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimi
 			}
 			go ssh.DiscardRequests(requests)
 			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts) error {
-				op, done := context.WithCancel(s.ctx)
-				defer done()
-				return s.gate(op, facts.Capture(r.Describe(), nil))
+				done, err := s.gate(s.ctx, facts.Capture(r.Describe(), nil))
+				done()
+				return err
 			}, handles: map[string]*sftpHandle{}}
 			p.serve(ch, cmp.Or(t.Root, "/"))
 			return

@@ -73,7 +73,10 @@ func (r *TCPFacts) Describe() facts.Observation {
 
 func (c *TCP) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), drain time.Duration) connector.Serve {
 	return func(ctx context.Context, conn net.Conn, _ string, target connector.Target, gate connector.Gate) {
-		if c.Claim(target) < 0 || gate(ctx, facts.Capture((&TCPFacts{Host: target.Host, Port: target.Port}).Describe(), nil)) != nil {
+		if c.Claim(target) < 0 {
+			return
+		}
+		if _, err := gate(ctx, facts.Capture((&TCPFacts{Host: target.Host, Port: target.Port}).Describe(), nil)); err != nil {
 			return
 		}
 		upstream, err := dial(ctx, "tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port))))
