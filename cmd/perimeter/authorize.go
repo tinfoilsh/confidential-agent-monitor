@@ -103,6 +103,10 @@ type request struct {
 	known    *requestFacts
 	label    format.Label
 	approved []string
+	// The rules the last decision applied. One with uses applies while used reports fewer, or once the request has paid for it.
+	rules map[string]config.Rule
+	used  func(rule string) int
+	paid  []string
 }
 
 type requestFacts struct {
@@ -172,11 +176,14 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		return r, refused
 	}
 	conn, _ := st.Connection(connection)
-	rules := st.LiveRules(p.Name, connection)
-	maps.DeleteFunc(rules, func(_ string, r config.Rule) bool { return !r.Covers(f.Operation, f.Scope) })
+	req.rules = st.LiveRules(p.Name, connection)
+	maps.DeleteFunc(req.rules, func(id string, r config.Rule) bool {
+		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
+		return spent || !r.Covers(f.Operation, f.Scope)
+	})
 	input := config.DecisionInput{
 		Facts: encoded,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: slices.Collect(maps.Values(rules)),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind), Rules: slices.Collect(maps.Values(req.rules)),
 			Approved: req.approved, Scope: f.Scope},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
@@ -243,15 +250,38 @@ func (s held) authorize(ctx context.Context, a *stream, req *request) *refusal {
 	}
 	refused = cmp.Or(refused, precondition(s.setPending(s.life, r, false)))
 	if refused == nil {
+		refused = precondition(s.charge(ctx, a.name, req))
+	}
+	if refused == nil {
 		refused = precondition(s.relabel(ctx, a.name, *r.Decision.Next, a))
 	}
 	s.settleRecord(r, refused)
 	return refused
 }
 
+// An allowed request uses each rule with uses that applied to it once, and a recheck of it uses none.
+func (s held) charge(ctx context.Context, name string, req *request) error {
+	req.used = nil
+	next := s.doc
+	next.Used = map[string]map[string]int{}
+	maps.Copy(next.Used, s.doc.Used)
+	next.Used[name] = map[string]int{}
+	maps.Copy(next.Used[name], s.doc.Used[name])
+	for id, r := range req.rules {
+		if r.Uses != 0 && !slices.Contains(req.paid, id) {
+			next.Used[name][id]++
+			req.paid = append(req.paid, id)
+		}
+	}
+	if maps.Equal(next.Used[name], s.doc.Used[name]) {
+		return nil
+	}
+	return s.commit(ctx, next)
+}
+
 // The deadline runs from when the gaps last changed, so it holds while they do not.
 func (s held) decideUntilAnswered(ctx context.Context, a *stream, req *request) (*record, *refusal) {
-	req.approved = []string{}
+	req.approved, req.used = []string{}, func(rule string) int { return s.doc.Used[a.name][rule] }
 	var r *record
 	var asked []string
 	for {

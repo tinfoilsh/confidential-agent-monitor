@@ -58,6 +58,8 @@ type Document struct {
 	Enrolled    map[string]bool            `json:"enrolled,omitempty"`
 	Pending     map[string]json.RawMessage `json:"pending,omitempty"`
 	Push        []PushSubscription         `json:"push,omitempty"`
+	// How many requests each identity's rules with uses have applied to.
+	Used map[string]map[string]int `json:"used,omitempty"`
 }
 
 func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {

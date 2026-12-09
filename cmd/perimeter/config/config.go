@@ -55,7 +55,9 @@ type Rule struct {
 	Definition   string         `json:"definition,omitempty"`
 	Scope        map[string]any `json:"scope,omitzero"`
 	Requirements []Requirement  `json:"requirements"`
-	Expires      time.Time      `json:"expires,omitzero"`
+	// How many requests the rule applies to; zero is any number.
+	Uses    int       `json:"uses,omitempty"`
+	Expires time.Time `json:"expires,omitzero"`
 }
 
 func (r Rule) Expired() bool { return !r.Expires.IsZero() && !time.Now().Before(r.Expires) }
