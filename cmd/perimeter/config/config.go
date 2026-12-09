@@ -389,7 +389,8 @@ func (c *Config) Edit(source string, changes []tomledit.Change, presets PresetLo
 	for _, name := range slices.Sorted(maps.Keys(next.Identities)) {
 		rules := next.Identities[name].Rules
 		for _, id := range slices.Sorted(maps.Keys(rules)) {
-			if setup(rules[id].Connection, false) {
+			// A rule the edit adds was written for the setup it leaves.
+			if _, was := c.Identities[name].Rules[id]; was && setup(rules[id].Connection, false) {
 				stale = append(stale, tomledit.Change{Path: []string{"identities", name, "rules", id}, Delete: true})
 			}
 		}
@@ -604,10 +605,7 @@ func (p Proposal) ParseChanges(c *Config, identity string) ([]tomledit.Change, e
 	for _, r := range p.Rules {
 		// The proposer chooses what a rule covers and how many requests it applies to; the rest is the Perimeter's.
 		rule := Rule{Version: FactsVersion, Connection: r.Connection, Action: r.Action, Operation: r.Operation, Parameters: r.Parameters, Requirements: []Requirement{}, Allow: true, Uses: r.Uses}
-		switch reason := c.staleness(rule); {
-		case reason != "":
-			return nil, errors.New(reason)
-		case r.Action == "" || r.Uses < 0:
+		if r.Action == "" || r.Uses < 0 {
 			return nil, errors.New("a rule needs an action, and its uses cannot be negative")
 		}
 		changes = append(changes, tomledit.Change{Path: []string{"identities", identity, "rules", rand.Text()}, Value: rule})

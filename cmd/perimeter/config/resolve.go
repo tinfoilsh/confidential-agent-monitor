@@ -267,7 +267,7 @@ func (c *Config) ruleOperation(r Rule) *facts.Operation {
 	return preset.Catalog.Resolve(r.Operation, r.Action, nil)
 }
 
-func (c *Config) staleness(r Rule) string {
+func (c *Config) Staleness(r Rule) string {
 	conn, exists := c.Connection(r.Connection)
 	switch {
 	case r.Version != FactsVersion:
@@ -284,7 +284,7 @@ func (c *Config) staleness(r Rule) string {
 func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	live := map[string]Rule{}
 	for id, r := range c.Identities[identity].Rules {
-		if r.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.staleness(r) == "" && !r.Expired() {
+		if r.Connection == connection && (r.Enabled == nil || *r.Enabled) && c.Staleness(r) == "" && !r.Expired() {
 			live[id] = r
 		}
 	}
@@ -311,7 +311,7 @@ func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
 		for rule, r := range id.Rules {
-			if reason := c.staleness(r); reason != "" {
+			if reason := c.Staleness(r); reason != "" {
 				if stale[name] == nil {
 					stale[name] = map[string]string{}
 				}

@@ -547,6 +547,12 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 	if err == nil && candidate == source {
 		err = errors.New("proposal does not change policy")
 	}
+	for _, change := range changes {
+		// Judged with the proposal applied, so a rule may come with the connection it covers.
+		if r, ok := change.Value.(config.Rule); ok && err == nil && cfg.Staleness(r) != "" {
+			err = errors.New(cfg.Staleness(r))
+		}
+	}
 	if err != nil {
 		return "", nil, nil, err
 	}
