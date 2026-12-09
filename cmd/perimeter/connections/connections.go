@@ -104,6 +104,7 @@ type Setup struct {
 	Network           string
 	Claim             func(connector.Target) int
 	Hosts             []string
+	Servers           []connector.Target
 	Discovery         []string
 	Slots             any
 	SecretNames       []string
@@ -400,13 +401,13 @@ func parseSSH(spec config.ConnectionSpec, p *Setup) error {
 		if err != nil {
 			return err
 		}
-		hosts, handler = c.Hosts(), c.Handler
+		hosts, p.Servers, handler = c.Hosts(), c.Servers(), c.Handler
 	} else {
 		c, err := ssh.ParseSFTP(spec.Config)
 		if err != nil {
 			return err
 		}
-		hosts = c.Hosts()
+		hosts, p.Servers = c.Hosts(), c.Servers()
 		handler = func(dial netx.DialContext, host gossh.Signer, key func(context.Context) (string, error)) connector.Serve {
 			return c.Handler(dial, host, key, sftpLimits)
 		}

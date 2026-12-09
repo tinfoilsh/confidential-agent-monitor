@@ -184,10 +184,18 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns   format.Label `json:"returns"`
-	SendsTo   string       `json:"sends_to"`
-	Private   []string     `json:"private"`
-	Resources []string     `json:"resource"`
+	Returns   format.Label  `json:"returns"`
+	SendsTo   string        `json:"sends_to"`
+	Private   []string      `json:"private"`
+	Resources []string      `json:"resource"`
+	Reserved  []Reservation `json:"reserved"`
+}
+
+// An exclusive SSH connection whose server a TCP request's destination is, or may be when its address could not be looked up.
+type Reservation struct {
+	Connection string `json:"connection"`
+	Protocol   string `json:"protocol"`
+	Unresolved bool   `json:"unresolved"`
 }
 
 type Outcome string

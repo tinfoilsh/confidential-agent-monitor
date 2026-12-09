@@ -1520,6 +1520,9 @@ function Connection(props: { name: string }) {
             </For>
           </div>
         </section>
+        <Show when={owner.SSH_KINDS.includes(owner.kindOf(connection())!)}>
+          <ExclusiveSetting name={props.name} />
+        </Show>
         <MatchOnlySetting name={props.name} />
         <ConnectionForm
           name={props.name}
@@ -1704,6 +1707,56 @@ function MatchOnlySetting(props: { name: string }) {
             still apply.
           </p>
         </Show>
+      </div>
+    </section>
+  );
+}
+// Turning it off asks first, since an agent that can run commands on a server could then add its own key and log in through another connection.
+function ExclusiveSetting(props: { name: string }) {
+  const m = useMonitor();
+  return (
+    <section class="connection-section" aria-label="Server access">
+      <SectionHeading title="Server access" />
+      <div class="settings-group">
+        <label class="settings-card setting-toggle">
+          <span>
+            <span class="setting-title">
+              Only reach these servers through this connection
+            </span>
+            <small>
+              Other connections, such as General network access, cannot open the
+              SSH port of this connection's servers or jump hosts, so bunkers
+              use {props.name}.perimeter.
+            </small>
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label={`Only reach the servers of ${props.name} through it`}
+            checked={owner.exclusive(m.view()!, props.name)}
+            disabled={m.busy()}
+            onChange={async (e) => {
+              const toggle = e.currentTarget,
+                on = toggle.checked;
+              if (
+                !on &&
+                !(await askConfirm({
+                  title: `Let other connections reach the servers of ${props.name}?`,
+                  description:
+                    "An agent that can run commands on one of these servers could add its own SSH key there and log in through " +
+                    "General network access, where this connection's settings do not apply.",
+                  confirmLabel: "Let other connections reach them",
+                  destructive: true,
+                }))
+              ) {
+                toggle.checked = true;
+                return;
+              }
+              if (!(await m.edit(owner.edits.setExclusive(props.name, on))))
+                toggle.checked = owner.exclusive(m.view()!, props.name);
+            }}
+          />
+        </label>
       </div>
     </section>
   );

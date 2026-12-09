@@ -70,6 +70,7 @@ type state struct {
 	admissions admission.Set[*stream]
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
+	addresses  addressBook
 }
 
 type held struct{ *state }

@@ -49,6 +49,15 @@ func (t *SSH) Hosts() []string {
 	return []string{t.Host}
 }
 
+// Servers are Host and every jump host on the way to it, each at its SSH port.
+func (t *SSH) Servers() []connector.Target {
+	servers := []connector.Target{{Network: "tcp", Host: t.Host, Port: uint32(cmp.Or(t.Port, sshPort))}}
+	if jump := t.via(); jump != nil {
+		servers = append(servers, jump.Servers()...)
+	}
+	return servers
+}
+
 func (t *SSH) via() *SSH {
 	if t.Jump == nil || t.Jump.Host == "" {
 		return nil
