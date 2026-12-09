@@ -222,9 +222,10 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 // A proposed rule lasts its minutes from the approval.
 func (r *record) started() []tomledit.Change {
 	changes := slices.Clone(r.Changes)
+	expires := time.Now().Add(time.Duration(r.Minutes) * time.Minute)
 	for i, change := range changes {
 		if rule, ok := change.Value.(config.Rule); ok {
-			rule.Expires = time.Now().Add(time.Duration(r.Minutes) * time.Minute)
+			rule.Expires = expires
 			changes[i].Value = rule
 		}
 	}
@@ -594,6 +595,10 @@ func (s *state) proposePolicy(ctx context.Context, fingerprint string, input con
 		groups, err := config.ProposalChanges(p, changes, others)
 		if err != nil {
 			return nil, err
+		}
+		// Rules share one clock, so everything proposed with them is approved as one.
+		if input.Rules != nil {
+			groups = map[string][]tomledit.Change{strings.Join(slices.Sorted(maps.Keys(groups)), ", "): changes}
 		}
 		var proposals []*record
 		for _, target := range slices.Sorted(maps.Keys(groups)) {

@@ -98,16 +98,29 @@ const isRule = (change: owner.Change) =>
   change.path[0] === "identities" &&
   change.path[2] === "rules" &&
   !change.delete;
-// Every changed setting, split into the connection's own setup and who may use it.
-function changeGroups(view: owner.View, record: owner.RequestRecord) {
-  const name = record.facts.connection;
-  const preset = view.presets[proposalPreset(record, view)];
+// The connection a change belongs to, as the Perimeter groups a proposal's changes.
+const target = (change: owner.Change) =>
+  isRule(change)
+    ? (change.value as owner.Rule).connection
+    : change.path[change.path[0] === "connections" ? 1 : 3];
+// A summary carries no changes, only its connections' names, comma-separated.
+const proposalConnections = (proposal: owner.RequestRecord) =>
+  proposal.changes
+    ? [...new Set(proposal.changes.map(target))]
+    : proposal.facts.connection.split(", ");
+// Every changed setting of a connection, split into its own setup and who may use it.
+function changeGroups(
+  view: owner.View,
+  record: owner.RequestRecord,
+  name: string,
+) {
+  const preset = view.presets[proposalPreset(record, view, name)];
   const setup: Item[] = [],
     other: Item[] = [],
     access = new Map<string, Item[]>();
   const grant = (who: string, item: Item) =>
     access.set(who, [...(access.get(who) ?? []), item]);
-  const changes = record.changes ?? [];
+  const changes = (record.changes ?? []).filter((c) => target(c) === name);
   for (const leaf of changes.filter((c) => !isRule(c)).flatMap(leaves)) {
     const [root, a, b, c, ...rest] = leaf.path;
     if (root === "connections" && a === name) {
@@ -135,7 +148,7 @@ function changeGroups(view: owner.View, record: owner.RequestRecord) {
   const rules = changes
     .filter(isRule)
     .map((c) => [c.path[1], c.value as owner.Rule] as const);
-  return { setup, access: [...access], rules, other };
+  return { name, setup, access: [...access], rules, other };
 }
 const itemText = (view: owner.View, item: Item, value: owner.Json) =>
   item.kind === "level"
@@ -160,24 +173,24 @@ const itemText = (view: owner.View, item: Item, value: owner.Json) =>
 export const proposalPreset = (
   proposal: owner.RequestRecord,
   view: owner.View,
+  name = proposalConnections(proposal)[0],
 ) => {
   for (const change of proposal.changes ?? []) {
     if (
-      change.path.join("/") ===
-        `connections/${proposal.facts.connection}/preset` &&
+      change.path.join("/") === `connections/${name}/preset` &&
       typeof change.value === "string"
     )
       return change.value;
     if (
       change.path.length === 2 &&
       change.path[0] === "connections" &&
-      change.path[1] === proposal.facts.connection
+      change.path[1] === name
     ) {
       const connection = change.value as { preset?: owner.Json } | undefined;
       if (typeof connection?.preset === "string") return connection.preset;
     }
   }
-  return view.config.connections?.[proposal.facts.connection]?.preset ?? "";
+  return view.config.connections?.[name]?.preset ?? "";
 };
 function ProposalSummary(props: {
   proposal: owner.RequestRecord;
@@ -201,7 +214,9 @@ function ProposalBadge(props: { proposal: owner.RequestRecord }) {
   const m = useMonitor();
   return (
     <Show
-      when={m.view()!.config.connections?.[props.proposal.facts.connection]}
+      when={proposalConnections(props.proposal).every(
+        (name) => m.view()!.config.connections?.[name],
+      )}
       fallback={<span class="badge proposal-kind status-new">New</span>}
     >
       <span class="badge proposal-kind status-pending">Update</span>
@@ -297,11 +312,11 @@ function ChangeValue(props: { item: Item; before?: owner.Json }) {
 // What a proposal changes, in the owner's terms, then the exact source diff.
 export function ProposalChanges(props: { record: owner.RequestRecord }) {
   const m = useMonitor();
-  const groups = createMemo(() => changeGroups(m.view()!, props.record));
-  const preset = () => proposalPreset(props.record, m.view()!);
-  const added = () => groups().setup.some((item) => item.kind === "preset");
-  const removed = () =>
-    groups().setup.some((item) => item.leaf.path.length === 2);
+  const groups = createMemo(() =>
+    proposalConnections(props.record).map((name) =>
+      changeGroups(m.view()!, props.record, name),
+    ),
+  );
   const Facts = (facts: { items: Item[] }) => (
     <ul class="proposal-facts">
       <For each={facts.items}>
@@ -324,90 +339,111 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
   );
   return (
     <>
-      <Show when={groups().setup.length}>
-        <section class="proposal-group">
-          <header class="proposal-connection hstack gap-12">
-            <ConnectorIcon preset={preset()} />
-            <span class="proposal-summary">
-              <strong>{props.record.facts.connection}</strong>
-              <small>{m.view()!.presets[preset()]?.title}</small>
-            </span>
-            <span
-              class={[
-                "badge",
-                { "status-new": added(), "status-denied": removed() },
-              ]}
-            >
-              {added()
-                ? "New connection"
-                : removed()
-                  ? "Removes this connection"
-                  : "Changes settings"}
-            </span>
-          </header>
-          <Facts
-            items={groups().setup.filter(
-              (item) => item.kind !== "preset" && item.leaf.path.length > 2,
-            )}
-          />
-        </section>
-      </Show>
-      <Show when={groups().access.length}>
-        <section class="proposal-group">
-          <h4>Access to {props.record.facts.connection}</h4>
-          <For each={groups().access}>
-            {([who, items]) => (
-              <div class="proposal-access">
-                <Icon
-                  name={
-                    m.view()!.config.identities?.[who]
-                      ? owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
-                          .icon
-                      : "tag"
-                  }
-                />
-                <strong title={who}>{who}</strong>
-                <Facts items={items} />
-                <For each={items.filter((item) => item.kind === "level")}>
-                  {(item) => (
-                    <small>{LEVEL_NOTES[item.leaf.value as owner.Level]}</small>
-                  )}
-                </For>
-              </div>
-            )}
-          </For>
-        </section>
-      </Show>
-      <Show when={groups().rules.length}>
-        <section class="proposal-group">
-          <h4>
-            Allowed for{" "}
-            {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)} once
-            approved
-          </h4>
-          <For each={groups().rules}>
-            {([who, rule]) => (
-              <div class="proposal-access">
-                <Icon
-                  name={
-                    owner.IDENTITY_TYPES[owner.identityType(m.view()!, who)]
-                      .icon
-                  }
-                />
-                <RuleText rule={rule}>
-                  <small class="muted">{who}</small>
-                </RuleText>
-              </div>
-            )}
-          </For>
-        </section>
-      </Show>
-      <Show when={groups().other.length}>
-        <section class="proposal-group">
-          <h4>Other settings</h4>
-          <Facts items={groups().other} />
-        </section>
-      </Show>
+      <For each={groups()}>
+        {(group) => {
+          const preset = () =>
+            proposalPreset(props.record, m.view()!, group.name);
+          const added = () =>
+            group.setup.some((item) => item.kind === "preset");
+          const removed = () =>
+            group.setup.some((item) => item.leaf.path.length === 2);
+          return (
+            <>
+              <Show when={group.setup.length}>
+                <section class="proposal-group">
+                  <header class="proposal-connection hstack gap-12">
+                    <ConnectorIcon preset={preset()} />
+                    <span class="proposal-summary">
+                      <strong>{group.name}</strong>
+                      <small>{m.view()!.presets[preset()]?.title}</small>
+                    </span>
+                    <span
+                      class={[
+                        "badge",
+                        { "status-new": added(), "status-denied": removed() },
+                      ]}
+                    >
+                      {added()
+                        ? "New connection"
+                        : removed()
+                          ? "Removes this connection"
+                          : "Changes settings"}
+                    </span>
+                  </header>
+                  <Facts
+                    items={group.setup.filter(
+                      (item) =>
+                        item.kind !== "preset" && item.leaf.path.length > 2,
+                    )}
+                  />
+                </section>
+              </Show>
+              <Show when={group.access.length}>
+                <section class="proposal-group">
+                  <h4>Access to {group.name}</h4>
+                  <For each={group.access}>
+                    {([who, items]) => (
+                      <div class="proposal-access">
+                        <Icon
+                          name={
+                            m.view()!.config.identities?.[who]
+                              ? owner.IDENTITY_TYPES[
+                                  owner.identityType(m.view()!, who)
+                                ].icon
+                              : "tag"
+                          }
+                        />
+                        <strong title={who}>{who}</strong>
+                        <Facts items={items} />
+                        <For
+                          each={items.filter((item) => item.kind === "level")}
+                        >
+                          {(item) => (
+                            <small>
+                              {LEVEL_NOTES[item.leaf.value as owner.Level]}
+                            </small>
+                          )}
+                        </For>
+                      </div>
+                    )}
+                  </For>
+                </section>
+              </Show>
+              <Show when={group.rules.length}>
+                <section class="proposal-group">
+                  <h4>
+                    Allowed on {group.name} for{" "}
+                    {owner.duration((props.record.minutes ?? 0) * owner.MINUTE)}{" "}
+                    once approved
+                  </h4>
+                  <For each={group.rules}>
+                    {([who, rule]) => (
+                      <div class="proposal-access">
+                        <Icon
+                          name={
+                            owner.IDENTITY_TYPES[
+                              owner.identityType(m.view()!, who)
+                            ].icon
+                          }
+                        />
+                        <RuleText rule={rule}>
+                          <small class="muted">{who}</small>
+                        </RuleText>
+                      </div>
+                    )}
+                  </For>
+                </section>
+              </Show>
+              <Show when={group.other.length}>
+                <section class="proposal-group">
+                  <h4>Other settings</h4>
+                  <Facts items={group.other} />
+                </section>
+              </Show>
+            </>
+          );
+        }}
+      </For>
       <Show when={props.record.facts.details?.policy}>
         {(policy) => (
           <details class="proposal-diff">
@@ -495,6 +531,15 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
       location.hash = "#activity";
     else void refresh(full);
   };
+  const warnings = (proposal: owner.RequestRecord) => [
+    ...new Set(
+      proposalConnections(proposal).flatMap(
+        (name) =>
+          m.view()!.presets[proposalPreset(proposal, m.view()!, name)]
+            ?.warning ?? [],
+      ),
+    ),
+  ];
   // Without the full record, the card answers from the summary.
   const card = (
     loaded: () => owner.RequestRecord | undefined,
@@ -514,19 +559,13 @@ function ConnectionProposalDetail(props: { proposal: owner.RequestRecord }) {
         <Show when={error}>
           <p role="alert">{String(error!())}</p>
         </Show>
-        <Show
-          when={
-            m.view()!.presets[
-              proposalPreset(loaded() ?? props.proposal, m.view()!)
-            ]?.warning
-          }
-        >
+        <For each={warnings(loaded() ?? props.proposal)}>
           {(warning) => (
             <p class="connection-warning" role="note">
-              {warning()}
+              {warning}
             </p>
           )}
-        </Show>
+        </For>
         <Show
           when={loaded()}
           fallback={!error && <p class="muted">Loading changes…</p>}
