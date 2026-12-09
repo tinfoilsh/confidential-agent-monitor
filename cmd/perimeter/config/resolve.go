@@ -147,13 +147,39 @@ func unmatched(lineage, effects []string) bool {
 	return slices.Contains(effects, EffectUnknown) || slices.Equal(lineage, []string{facts.CustomAction})
 }
 
-// Custom API's only action is the custom one, so it caps nothing there.
+// Only top-level and overridden nodes can be strictest: any other node resolves as its nearest such ancestor, over fewer effects.
 func (t tiers) capUnmatched(nodes []ActionNode) tiers {
-	reviewed := slices.DeleteFunc(slices.Clone(nodes), func(n ActionNode) bool { return n.Key == facts.CustomAction })
-	if settings, _ := t.indexed(reviewed); len(settings) != 0 {
-		t.unmatched = new(slices.MinFunc(settings, compareSettings))
+	anchors := slices.Clone(nodes)
+	for _, b := range slices.Concat(t.blocks...) {
+		for a := range b.access.Actions {
+			anchors = append(anchors, find(nodes, a)...)
+		}
 	}
+	var worst *Setting
+	for _, n := range anchors {
+		if n.Key == facts.CustomAction {
+			continue
+		}
+		if s := t.setting(n); worst == nil || compareSettings(s, *worst) < 0 {
+			worst = &s
+		}
+	}
+	t.unmatched = worst
 	return t
+}
+
+func find(nodes []ActionNode, key string) []ActionNode {
+	for i, a := range slices.Backward(catalog.Lineage(key)) {
+		j := slices.IndexFunc(nodes, func(n ActionNode) bool { return n.Key == a })
+		switch {
+		case j < 0:
+			return nil
+		case i == 0:
+			return nodes[j : j+1]
+		}
+		nodes = nodes[j].Children
+	}
+	return nil
 }
 
 func strictest(settings map[string]Setting) Setting {
@@ -216,14 +242,13 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 }
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
-	nodes := c.actionTree(connection)
-	r, t := c.resolve(identity, groups, connection, nodes)
-	r.Tree = t.tree(nodes)
+	r, t := c.resolve(identity, groups, connection)
+	r.Tree = t.tree(c.trees[connection])
 	return r
 }
 
-func (c *Config) resolve(identity string, groups []string, connection string, nodes []ActionNode) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection).capUnmatched(nodes)
+func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
+	t := c.tiersFor(identity, groups, connection).capUnmatched(c.trees[connection])
 	r := Resolved{Reaches: t.reaches, Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -259,7 +284,7 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
 	}
 	if unmatched(lineage, effects) {
-		t = t.capUnmatched(c.actionTree(connection))
+		t = t.capUnmatched(c.trees[connection])
 	}
 	return t.modes(lineage, effects)
 }
