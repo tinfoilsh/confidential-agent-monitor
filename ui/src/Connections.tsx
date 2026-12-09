@@ -10,6 +10,7 @@ import {
   flush,
   onSettled,
 } from "solid-js";
+import { observeElementRect } from "@tanstack/virtual-core";
 import type { JSX } from "@solidjs/web";
 import * as owner from "./owner.js";
 import {
@@ -30,6 +31,7 @@ import {
   RenameItem,
   RowMenu,
   Search,
+  createVirtualRows,
   href,
   TabBar,
 } from "./components";
@@ -170,22 +172,25 @@ function MyConnections(props: { expanded?: string }) {
   onSettled(() => {
     if (props.expanded) setQuery("");
   });
-  const searchable = createMemo(() =>
-    owner
-      .serviceNames(m.view()!)
-      .sort()
-      .map((name) => ({
-        name,
-        search:
-          `${name} ${owner.presetOf(m.view()!, name).title}`.toLowerCase(),
-      })),
+  const searchable = createMemo(() => owner.connectionSearch(m.view()!));
+  const serverCount = createMemo(
+    () => searchable().filter((entry) => entry.ssh).length,
   );
-  const names = createMemo(() => {
+  const shown = createMemo(() => {
     const search = query().toLowerCase();
-    return searchable()
-      .filter((entry) => entry.search.includes(search))
-      .map((entry) => entry.name);
+    const matches = searchable().filter((entry) =>
+      entry.search.includes(search),
+    );
+    return {
+      servers: matches.filter((entry) => entry.ssh).map((entry) => entry.name),
+      others: matches.filter((entry) => !entry.ssh).map((entry) => entry.name),
+    };
   });
+  // Searching opens SSH servers to the matches, as does a link to one of them.
+  const searching = createMemo(() => !!query());
+  const linked = createMemo(
+    () => !!props.expanded && !!owner.sshRoute(m.view()!, props.expanded),
+  );
   const [chosen, setChosen] = createSignal<string>();
   const catalogMatches = createMemo(() => {
     const search = query().trim().toLowerCase();
@@ -201,7 +206,10 @@ function MyConnections(props: { expanded?: string }) {
       <div class="resource-list collection-list">
         <div class="resource-heading">
           <h2>
-            Connections <span class="count">{names().length}</span>
+            Connections{" "}
+            <span class="count">
+              {shown().others.length + (shown().servers.length ? 1 : 0)}
+            </span>
           </h2>
           <Search
             label="Search connections"
@@ -210,8 +218,8 @@ function MyConnections(props: { expanded?: string }) {
             onInput={setQuery}
           />
         </div>
-        <For
-          each={names()}
+        <Show
+          when={shown().servers.length || shown().others.length}
           fallback={
             <Empty
               title={query() ? "None match" : "No connections yet"}
@@ -230,66 +238,20 @@ function MyConnections(props: { expanded?: string }) {
             </Empty>
           }
         >
-          {(name) => {
-            const status = createMemo(() =>
-              owner.connectionStatus(owner.review(m.view()!, name)),
-            );
-            return (
-              <div class="menu-row">
-                <Disclosure
-                  class="resource-disclosure connection-item"
-                  open={props.expanded === name}
-                  summary={
-                    <>
-                      <ConnectorIcon connection={name} />
-                      <strong class="collection-name" title={name}>
-                        {name}
-                      </strong>
-                      <Show
-                        when={
-                          owner
-                            .presetOf(m.view()!, name)
-                            .title.toLowerCase() !== name.toLowerCase()
-                        }
-                      >
-                        <span class="collection-description">
-                          {owner.presetOf(m.view()!, name).title}
-                        </span>
-                      </Show>
-                      <span class="resource-meta">
-                        <Show when={owner.matchOnly(m.view()!, name)}>
-                          <span
-                            class="connection-status"
-                            data-state="match-only"
-                          >
-                            Match-only
-                          </span>
-                        </Show>
-                        <Show when={status()}>
-                          {(status) => (
-                            <span
-                              class="connection-status"
-                              data-state={status().state}
-                            >
-                              {status().text}
-                            </span>
-                          )}
-                        </Show>
-                      </span>
-                    </>
-                  }
-                >
-                  {() => (
-                    <div class="connection-inline">
-                      <Connection name={name} />
-                    </div>
-                  )}
-                </Disclosure>
-                <ServiceMenu name={name} />
-              </div>
-            );
-          }}
-        </For>
+          <Show when={shown().servers.length}>
+            <SSHServers
+              names={shown().servers}
+              total={serverCount()}
+              open={searching() || linked()}
+              expanded={linked() ? props.expanded : undefined}
+            />
+          </Show>
+          <For each={shown().others}>
+            {(name) => (
+              <ConnectionRow name={name} open={props.expanded === name} />
+            )}
+          </For>
+        </Show>
       </div>
       <Show when={catalogMatches().shown.length}>
         <div class="resource-list collection-list">
@@ -322,6 +284,180 @@ function MyConnections(props: { expanded?: string }) {
         <GlobalPermissions />
       </Show>
     </>
+  );
+}
+function ConnectionRow(props: {
+  name: string;
+  open?: boolean;
+  persist?: string;
+  index?: number;
+  ref?: (row: HTMLDivElement) => void;
+}) {
+  const m = useMonitor();
+  const status = createMemo(() =>
+    owner.connectionStatus(owner.review(m.view()!, props.name)),
+  );
+  const description = createMemo(() => {
+    const route = owner.sshRoute(m.view()!, props.name);
+    if (route)
+      return [owner.sshAddress(route.server), owner.sshVia(route)]
+        .filter(Boolean)
+        .join(" · ");
+    const title = owner.presetOf(m.view()!, props.name).title;
+    return title.toLowerCase() !== props.name.toLowerCase() ? title : "";
+  });
+  return (
+    <div class="menu-row" ref={props.ref} data-index={props.index}>
+      <Disclosure
+        class="resource-disclosure connection-item"
+        open={props.open}
+        persist={props.persist}
+        summary={
+          <>
+            <ConnectorIcon connection={props.name} />
+            <strong class="collection-name" title={props.name}>
+              {props.name}
+            </strong>
+            <Show when={description()}>
+              <span class="collection-description" title={description()}>
+                {description()}
+              </span>
+            </Show>
+            <span class="resource-meta">
+              <Show when={owner.matchOnly(m.view()!, props.name)}>
+                <span class="connection-status" data-state="match-only">
+                  Match-only
+                </span>
+              </Show>
+              <Show when={status()}>
+                {(status) => (
+                  <span class="connection-status" data-state={status().state}>
+                    {status().text}
+                  </span>
+                )}
+              </Show>
+            </span>
+          </>
+        }
+      >
+        {() => (
+          <div class="connection-inline">
+            <Connection name={props.name} />
+          </div>
+        )}
+      </Disclosure>
+      <ServiceMenu name={props.name} />
+    </div>
+  );
+}
+const serverRow = (name: string) => href("connections", owner.SSH_GROUP, name);
+// SSH and SFTP connections are listed together, however many there are.
+function SSHServers(props: {
+  names: string[];
+  total: number;
+  open: boolean;
+  expanded?: string;
+}) {
+  const m = useMonitor();
+  const attention = createMemo(() =>
+    owner.needAttention(m.view()!, props.names),
+  );
+  return (
+    <div class="menu-row">
+      <Disclosure
+        class="resource-disclosure connection-item"
+        open={props.open}
+        summary={
+          <>
+            <ConnectorIcon preset={owner.SSH_PRESET} />
+            <strong class="collection-name">{owner.SSH_GROUP}</strong>
+            <span class="collection-description">
+              {props.names.length < props.total
+                ? `${props.names.length} of ${props.total} servers`
+                : `${props.total} ${props.total === 1 ? "server" : "servers"}`}
+            </span>
+            <span class="resource-meta">
+              <Show when={attention()}>
+                {(count) => (
+                  <span class="connection-status" data-state="error">
+                    {count()} {count() === 1 ? "needs" : "need"} attention
+                  </span>
+                )}
+              </Show>
+            </span>
+          </>
+        }
+      >
+        {(open) => (
+          <Show when={open()}>
+            <ServerRows names={props.names} expanded={props.expanded} />
+          </Show>
+        )}
+      </Disclosure>
+    </div>
+  );
+}
+// Drawn against the page's own scroll, so an open server reads like any other connection.
+function ServerRows(props: { names: string[]; expanded?: string }) {
+  const m = useMonitor();
+  let list!: HTMLDivElement;
+  const workspace = () => document.getElementById("workspace")!;
+  const [offsets, setOffsets] = createSignal({ margin: 0, sticky: 0 });
+  // A row scrolled to stops below the sticky page header and list heading.
+  const measure = () => {
+    const scroller = workspace(),
+      heading = list
+        .closest(".resource-list")
+        ?.querySelector<HTMLElement>(":scope > .resource-heading");
+    setOffsets({
+      margin:
+        list.getBoundingClientRect().top +
+        list.clientTop -
+        scroller.getBoundingClientRect().top -
+        scroller.clientTop +
+        scroller.scrollTop,
+      sticky:
+        (document.getElementById("page-header")?.offsetHeight ?? 0) +
+        (heading?.offsetHeight ?? 0),
+    });
+  };
+  const { virtualizer, items, padding } = createVirtualRows(() => ({
+    count: props.names.length,
+    getScrollElement: workspace,
+    getItemKey: (index) => props.names[index],
+    scrollMargin: offsets().margin,
+    scrollPaddingStart: offsets().sticky,
+    observeElementRect: (instance, resized) =>
+      observeElementRect(instance, (rect) => {
+        measure();
+        resized(rect);
+      }),
+  }));
+  onSettled(() => {
+    const name = props.expanded;
+    if (!name) return;
+    m.disclosure(serverRow(name))[1](true);
+    // A frame later the measured offsets have reached the virtualizer.
+    const frame = requestAnimationFrame(() => {
+      const index = props.names.indexOf(name);
+      if (index >= 0) virtualizer.scrollToIndex(index, { align: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  return (
+    <div class="server-rows" ref={list} style={padding()}>
+      <For each={items()} keyed={(item) => item.key}>
+        {(item) => (
+          <ConnectionRow
+            ref={virtualizer.measureElement}
+            index={item().index}
+            name={String(item().key)}
+            open={props.expanded === item().key}
+            persist={serverRow(String(item().key))}
+          />
+        )}
+      </For>
+    </div>
   );
 }
 // Account-wide rules that apply to every bunker and connection.
@@ -1500,6 +1636,7 @@ function Connection(props: { name: string }) {
             </section>
           )}
         </Show>
+        <SSHRoute name={props.name} />
         <section class="connection-section">
           <SectionHeading title="Bunker access" />
           <div class="connection-access">
@@ -1650,6 +1787,91 @@ function Connection(props: { name: string }) {
         />
       </Show>
     </div>
+  );
+}
+const SHARED_SHOWN = 8;
+function SSHRoute(props: { name: string }) {
+  const m = useMonitor();
+  const route = createMemo(() => owner.sshRoute(m.view()!, props.name));
+  const sharing = createMemo(() =>
+    owner.serversSharingKey(m.view()!, props.name),
+  );
+  const [all, setAll] = createSignal(false);
+  return (
+    <Show when={route()}>
+      {(route) => (
+        <>
+          <section class="connection-section" aria-label="Route">
+            <SectionHeading
+              title="Route"
+              description={
+                route().jumps.length
+                  ? "The Perimeter logs in to each host in turn, with this server's key."
+                  : "The Perimeter connects directly."
+              }
+            />
+            <dl class="agent-setup-details ssh-route">
+              <For each={[...route().jumps, route().server]}>
+                {(host, i) => (
+                  <>
+                    <dt>
+                      {i() === route().jumps.length
+                        ? "Server"
+                        : route().jumps.length > 1
+                          ? `Jump host ${i() + 1}`
+                          : "Jump host"}
+                    </dt>
+                    <dd>
+                      <code>{owner.sshAddress(host)}</code>
+                      <Show
+                        when={host.host_key}
+                        fallback={
+                          <span
+                            class="connection-status"
+                            data-state="error"
+                            title="The Perimeter refuses to connect without a host key to check."
+                          >
+                            Host key not pinned
+                          </span>
+                        }
+                      >
+                        <span class="connection-status" title={host.host_key}>
+                          Host key pinned
+                        </span>
+                      </Show>
+                    </dd>
+                  </>
+                )}
+              </For>
+            </dl>
+          </section>
+          <Show when={sharing().length}>
+            <section class="connection-section" aria-label="Shared key">
+              <SectionHeading
+                title="Shared key"
+                description="These servers log in with the same key. A key generated or entered here replaces it for this server only."
+              />
+              <p class="ssh-sharing">
+                <For
+                  each={all() ? sharing() : sharing().slice(0, SHARED_SHOWN)}
+                >
+                  {(name) => <a href={href("connection", name)}>{name}</a>}
+                </For>
+                <Show when={!all() && sharing().length > SHARED_SHOWN}>
+                  <button
+                    type="button"
+                    class="link"
+                    onClick={() => setAll(true)}
+                  >
+                    {sharing().length - SHARED_SHOWN} more
+                  </button>
+                </Show>
+              </p>
+            </section>
+          </Show>
+        </>
+      )}
+    </Show>
   );
 }
 // Match-only mode lets requests the connection does not recognize through instead of failing closed,

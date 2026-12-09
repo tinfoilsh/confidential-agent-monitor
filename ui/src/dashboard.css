@@ -1286,6 +1286,13 @@ details[open] > summary > .collection-chevron {
   border-top: 1px solid var(--line);
   background: var(--card);
 }
+.server-rows {
+  border-top: 1px solid var(--line);
+}
+/* Indented past the group's icon, so servers read as its contents. */
+.server-rows > .menu-row > .connection-item > summary {
+  padding-left: calc(var(--card-inset) + 28px);
+}
 .connection-status {
   display: inline-flex;
   align-items: center;
@@ -2401,6 +2408,22 @@ button.access-toggle:hover:not(:disabled) {
 .agent-setup-details dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.ssh-route {
+  align-items: center;
+  margin: 0;
+}
+.ssh-route dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ssh-sharing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
 }
 
 :is(.secret-input, .form-actions) {
