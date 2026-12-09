@@ -1699,8 +1699,8 @@ function MatchOnlySetting(props: { name: string }) {
         <Show when={owner.matchOnly(m.view()!, props.name)}>
           <p class="connection-warning" role="note">
             Unrestricted API is on. Requests the Perimeter does not recognize
-            still reach this API with your credential and get the strictest
-            setting of any request it recognizes.
+            still reach this API with your credential and are judged like Custom
+            API requests.
           </p>
         </Show>
       </div>
