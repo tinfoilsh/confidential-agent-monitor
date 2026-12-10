@@ -31,6 +31,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/tomledit"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
+	"gocloud.dev/gcerrors"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -289,6 +290,13 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 		for fingerprint := range previous.NameByFingerprint {
 			if _, kept := plan.next.NameByFingerprint[fingerprint]; !kept {
 				s.identities.Unregister(fingerprint)
+			}
+			before, _ := previous.Principal(fingerprint)
+			after, _ := plan.next.Principal(fingerprint)
+			if endorsement := before.Attributes[unlockAttribute]; endorsement != nil && !bytes.Equal(endorsement, after.Attributes[unlockAttribute]) {
+				if err := s.bucket.Delete(ctx, unlockSlotPrefix+fingerprint); err != nil && gcerrors.Code(err) != gcerrors.NotFound {
+					log.Printf("unlock key of %s: %v", before.Name, err)
+				}
 			}
 		}
 		// A certificate binds when it registers, so after any change to what it could bind to, every one registers again.

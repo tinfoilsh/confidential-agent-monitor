@@ -74,7 +74,7 @@ var (
 	development        bool
 	acceptsPassphrase  bool
 	workers            *worker.Local
-	identityAttributes = map[string]func(json.RawMessage) error{sandbox.BootAttribute: sandbox.ValidateBoot}
+	identityAttributes = map[string]func(json.RawMessage) error{sandbox.BootAttribute: sandbox.ValidateBoot, unlockAttribute: func(raw json.RawMessage) error { return json.Unmarshal(raw, new([]byte)) }}
 	events             = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 
@@ -195,7 +195,7 @@ func main() {
 	}
 	acceptsPassphrase = o == nil
 	if unlockKey != nil {
-		if _, err := s.unlock(ctx, unlockKey, 0); err != nil {
+		if _, err := s.unlock(ctx, unlockKey, 0, nil); err != nil {
 			log.Fatal(err)
 		}
 	}
