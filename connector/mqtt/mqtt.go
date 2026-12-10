@@ -77,13 +77,13 @@ func (m *MQTT) dial(ctx context.Context, dial func(context.Context, string, stri
 
 func (m *MQTT) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error), maxPacket, maxPending int) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		m.serve(ctx, cancel, s, gate, dial, password, maxPacket, maxPending)
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		m.serve(stream, s, gate, dial, password, maxPacket, maxPending)
 	}
 }
 
-func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connector.Gate, dial func(context.Context, string, string) (net.Conn, error), secret func(context.Context) (string, error), maxPacket, maxPending int) {
+func (m *MQTT) serve(ctx *connector.Stream, s net.Conn, gate connector.Gate, dial func(context.Context, string, string) (net.Conn, error), secret func(context.Context) (string, error), maxPacket, maxPending int) {
 	reader := bufio.NewReader(s)
 	packet, err := readPacket(reader, maxPacket)
 	if err != nil {
@@ -132,8 +132,7 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		refuse(3)
 		return
 	}
-	stop := context.AfterFunc(ctx, func() { up.Close() })
-	defer func() { stop(); up.Close() }()
+	ctx.Add(up)
 	if err := connect.Write(up); err != nil {
 		return
 	}
@@ -151,9 +150,8 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 	}
 	p := proxy{ctx: ctx, s: s, gate: gate, up: up, maxPacket: maxPacket, maxPending: maxPending, pending: map[uint16]*packets.PublishPacket{}}
 	pumped := make(chan struct{})
-	// The agent's connection closes before the context ends, so no delivery reaches it once its approval ends.
-	go func() { defer close(pumped); p.replies(replies); s.Close(); cancel() }()
-	defer func() { s.Close(); cancel(); <-pumped }()
+	go func() { defer close(pumped); p.replies(replies); ctx.Close() }()
+	defer func() { ctx.Close(); <-pumped }()
 	for {
 		packet, err := readPacket(reader, maxPacket)
 		if err != nil {

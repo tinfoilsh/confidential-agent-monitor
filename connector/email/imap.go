@@ -99,15 +99,15 @@ func ParseIMAP(config json.RawMessage) (*IMAP, error) {
 
 func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error), greeting string) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		ctx = stream
 		up, err := r.dial(ctx, dial, "imaps", imapPort, imapPort)
 		if err != nil {
 			log.Printf("imap: %v", err)
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { up.Close() })
-		defer func() { stop(); up.Close() }()
+		stream.Add(up)
 		replies := bufio.NewReader(up)
 		if _, err := replies.ReadString('\n'); err != nil {
 			return
@@ -134,8 +134,8 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 		}
 		fmt.Fprintf(s, "* PREAUTH %s\r\n", greeting)
 		pumped := make(chan struct{})
-		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
-		defer func() { cancel(); s.Close(); <-pumped }()
+		go func() { defer close(pumped); io.Copy(s, replies); stream.Close() }()
+		defer func() { stream.Close(); <-pumped }()
 		commands := bufio.NewReader(s)
 		forward := func(tag, line string, command *IMAPFacts) (bool, error) {
 			op, done := context.WithCancel(ctx)

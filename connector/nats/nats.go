@@ -100,18 +100,16 @@ type Limits struct {
 
 func (n *NATS) Preauthenticated(dial func(ctx context.Context, network, address string) (net.Conn, error), secret func(ctx context.Context, name string) (string, error), limits Limits, name string) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		c := &client{ctx: ctx, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}
-		// Both connections close before approvals end: deliveries run on the client's goroutines, and closing the client would flush commands it still buffers.
-		c.close = func() {
-			s.Close()
-			if c.upstream != nil {
-				c.upstream.Close()
+		// Deliveries run on the client's goroutines, and closing the client would flush commands it still buffers, so both connections close with the stream.
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		n.serve(&client{ctx: stream, close: stream.Close, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}, func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := dial(ctx, network, address)
+			if err == nil {
+				stream.Add(conn)
 			}
-			cancel()
-		}
-		defer c.close()
-		n.serve(c, dial, secret, name)
+			return conn, err
+		}, secret, name)
 	}
 }
 
@@ -151,11 +149,7 @@ func (n *NATS) serve(c *client, dial func(context.Context, string, string) (net.
 		return
 	}
 	opts := []nats.Option{
-		nats.SetCustomDialer(dialer{c.ctx, func(ctx context.Context, network, address string) (net.Conn, error) {
-			conn, err := dial(ctx, network, address)
-			c.upstream = conn
-			return conn, err
-		}}), nats.NoReconnect(), nats.Timeout(c.limits.Timeout),
+		nats.SetCustomDialer(dialer{c.ctx, dial}), nats.NoReconnect(), nats.Timeout(c.limits.Timeout),
 		nats.SkipHostLookup(),
 		nats.Name(name), nats.ClosedHandler(func(*nats.Conn) { c.close() }),
 		nats.ErrorHandler(func(*nats.Conn, *nats.Subscription, error) { c.close() }),

@@ -40,9 +40,9 @@ func websocketUpgrade(r *http.Request) (bool, error) {
 }
 
 func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.ResponseWriter, r *http.Request, handshake *Request, gate connector.Gate, transport http.RoundTripper) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	end := func() { cancel(); conn.Close() }
+	stream := connector.NewStream(ctx, conn)
+	defer stream.Close()
+	ctx, end := context.Context(stream), stream.Close
 	var protocols []string
 	for _, protocol := range strings.Split(strings.Join(r.Header.Values("Sec-WebSocket-Protocol"), ","), ",") {
 		if protocol = strings.TrimSpace(protocol); protocol != "" {

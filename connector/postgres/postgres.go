@@ -60,8 +60,9 @@ func (r *Postgres) Hosts() []string { return []string{r.url.Hostname()} }
 
 func (r *Postgres) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error), serverTLS func(ctx context.Context, host string) *tls.Config, timeout time.Duration) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, target connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		ctx = stream
 		backend, startup, err := startup(s, serverTLS(ctx, target.Host))
 		if err != nil {
 			log.Printf("postgres startup: %v", err)
@@ -74,8 +75,7 @@ func (r *Postgres) Handler(dial func(ctx context.Context, network, address strin
 			backend.Flush()
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { up.Conn.Close() })
-		defer func() { stop(); up.Conn.Close() }()
+		stream.Add(up.Conn)
 		backend.Send(&pgproto3.AuthenticationOk{})
 		for name, value := range up.ParameterStatuses {
 			backend.Send(&pgproto3.ParameterStatus{Name: name, Value: value})
@@ -85,7 +85,7 @@ func (r *Postgres) Handler(dial func(ctx context.Context, network, address strin
 		if err := backend.Flush(); err != nil {
 			return
 		}
-		relayQueries(ctx, func() { cancel(); s.Close() }, gate, backend, up)
+		relayQueries(ctx, stream.Close, gate, backend, up)
 	}
 }
 

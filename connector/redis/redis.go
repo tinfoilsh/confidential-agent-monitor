@@ -81,8 +81,9 @@ func (r *Redis) Hosts() []string { return []string{r.url.Hostname()} }
 
 func (r *Redis) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error)) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		ctx = stream
 		u := r.url
 		address := u.Host
 		if u.Port() == "" {
@@ -94,8 +95,7 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			return
 		}
 		up := tls.Client(raw, &tls.Config{ServerName: u.Hostname()})
-		stop := context.AfterFunc(ctx, func() { up.Close() })
-		defer func() { stop(); up.Close() }()
+		stream.Add(up)
 		if err := up.HandshakeContext(ctx); err != nil {
 			log.Printf("redis: %v", err)
 			return
@@ -121,7 +121,7 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		pumped := make(chan struct{})
 		go func() {
 			defer close(pumped)
-			defer func() { cancel(); s.Close() }()
+			defer stream.Close()
 			out := bufio.NewWriter(s)
 			for {
 				next, err := replies.Peek(1)
@@ -148,7 +148,7 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 				}
 			}
 		}()
-		defer func() { cancel(); s.Close(); <-pumped }()
+		defer func() { stream.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
 		transaction := false
 		for {
