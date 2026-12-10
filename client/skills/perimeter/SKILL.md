@@ -75,7 +75,9 @@ endpoint or propose a connection that covers it, such as `custom_api`.
 
 1. `perimeter catalog` lists connection types; `--json` adds setup fields and
    `warning` text. Prefer a named type over a generic one.
-2. `perimeter policy show` shows your identity name and current access.
+2. `perimeter policy show` shows your identity name and current access;
+   `--global` shows the `global` group and every connection, once the owner
+   grants `policy.read.global`.
    `perimeter policy explain CONNECTION [ACTION]` shows each effect's mode and
    the policy path that set it; with an action it adds whether a request would
    be allowed, refused or need approval, and why.

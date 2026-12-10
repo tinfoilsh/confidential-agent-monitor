@@ -857,7 +857,7 @@ def policy_command(client, args):
     if args.policy_action == "explain":
         return explain_command(client, args)
     if args.policy_action == "show":
-        result = json.loads(client.request("GET", "/policy"))
+        result = json.loads(client.request("GET", "/admin/policy/global" if args.global_ else "/policy"))
         if args.json:
             print(json.dumps(result, indent=2))
         else:
@@ -955,6 +955,7 @@ def parser():
     policy_commands = policy.add_subparsers(dest="policy_action", required=True)
     show_policy = policy_commands.add_parser("show", help="show the policy view available to this identity as TOML")
     show_policy.add_argument("--json", action="store_true", help="show the response as JSON")
+    show_policy.add_argument("--global", dest="global_", action="store_true", help="show the global group and every connection instead; needs policy.read.global")
     status_policy = policy_commands.add_parser("status", help="show the current state of one submitted proposal")
     status_policy.add_argument("id", help="proposal ID returned by policy propose")
     explain = policy_commands.add_parser("explain", help="show why this identity gets each effect's mode on a connection")

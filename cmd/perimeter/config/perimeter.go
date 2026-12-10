@@ -18,6 +18,7 @@ const (
 const (
 	OverviewRead       = "overview.read"
 	PolicyRead         = "policy.read"
+	PolicyReadGlobal   = "policy.read.global"
 	PolicyPreview      = "policy.preview"
 	PolicyWrite        = "policy.write"
 	CredentialsWrite   = "credentials.write"
