@@ -96,7 +96,7 @@ func (g *Gate) Report(t testing.TB) {
 	}
 }
 
-// Watch checks each Write to conn before it happens, and records what check finds once the Write succeeds: a Write that fails reaches no one, and its approval may have ended because the connection did.
+// Watch checks each Write to conn before it happens, and records what check finds once any of it is written: bytes that never left reach no one, and their approval may have ended because the connection did.
 func (g *Gate) Watch(conn net.Conn, check func([]byte) error) net.Conn {
 	return &watched{conn, check, g}
 }
@@ -110,7 +110,7 @@ type watched struct {
 func (w *watched) Write(p []byte) (int, error) {
 	problem := w.check(p)
 	n, err := w.Conn.Write(p)
-	if err == nil && problem != nil {
+	if n > 0 && problem != nil {
 		w.gate.Fail(problem)
 	}
 	return n, err
@@ -136,8 +136,16 @@ func Run(f *testing.F, address string, args ...string) {
 	if err := server.Start(); err != nil {
 		f.Fatal(err)
 	}
-	f.Cleanup(func() { server.Process.Kill(); server.Wait() })
+	var exitErr error
+	exited := make(chan struct{})
+	go func() { exitErr = server.Wait(); close(exited) }()
+	f.Cleanup(func() { server.Process.Kill(); <-exited })
 	for deadline := time.Now().Add(startTimeout); ; time.Sleep(10 * time.Millisecond) {
+		select {
+		case <-exited:
+			f.Fatalf("%s exited: %v", args[0], exitErr)
+		default:
+		}
 		conn, err := net.Dial("tcp", address)
 		if err == nil {
 			conn.Close()

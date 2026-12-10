@@ -139,6 +139,8 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 			h.serveWebSocket(ctx, conn, w, r, request, gate, upstream)
 			return
 		}
+		// The upstream can answer before the body is forwarded, and net/http closes an unread body once the answer starts.
+		http.NewResponseController(w).EnableFullDuplex()
 		proxy(upstream).ServeHTTP(w, r)
 	})})
 }

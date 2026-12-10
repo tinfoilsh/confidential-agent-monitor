@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -21,6 +20,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector/connectortest"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
+	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
 )
 
 const (
@@ -72,8 +72,10 @@ func FuzzExchanges(f *testing.F) {
 		approved := func(held bool, match func(facts.Observation) bool) bool {
 			return slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool { return (a.Held || !held) && match(a.Observation) })
 		}
-		var sockets sync.WaitGroup
-		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var handlers sync.WaitGroup
+		upstream := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handlers.Add(1)
+			defer handlers.Done()
 			if !approved(true, func(o facts.Observation) bool {
 				return layer(o)["method"] == r.Method && layer(o)["path"] == r.URL.Path
 			}) {
@@ -89,8 +91,6 @@ func FuzzExchanges(f *testing.F) {
 				}
 				return
 			}
-			sockets.Add(1)
-			defer sockets.Done()
 			conn, err := websocket.Accept(w, r, nil)
 			if err != nil {
 				return
@@ -112,14 +112,18 @@ func FuzzExchanges(f *testing.F) {
 					return
 				}
 			}
-		}))
-		defer func() { upstream.Close(); sockets.Wait(); gate.Report(t) }()
+		})
+		serving, stop := context.WithCancel(t.Context())
+		defer func() { stop(); handlers.Wait(); gate.Report(t) }()
 		setup, err := web.New(nil, nil, []string{host}, noSlots{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		handler := web.Handler{Setup: setup, MaxBody: bodyLimit, ParseLimit: bodyLimit, Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return new(net.Dialer).DialContext(ctx, "tcp", upstream.Listener.Addr().String())
+		// Pipes rather than loopback TCP, whose TIME_WAIT sockets pile up until connecting stalls the fuzzer.
+		handler := web.Handler{Setup: setup, MaxBody: bodyLimit, ParseLimit: bodyLimit, Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+			conn, server := net.Pipe()
+			go netx.ServeConn(serving, server, &http.Server{Handler: upstream})
+			return conn, nil
 		}}}
 		toAgent := func(p []byte) error {
 			switch _, rest, found := bytes.Cut(p, []byte(marker)); {
