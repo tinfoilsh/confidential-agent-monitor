@@ -56,8 +56,8 @@ const (
 	maxMQTTPacket      = 1 << 20
 	maxMQTTPending     = 16
 	fingerprintBytes   = 8
-	parseBudgetBytes   = 32 << 20 // body bytes a worker parses and decides at once
-	holdBudgetBytes    = maxBodyBytes // bytes of filtered bodies a worker holds until sent
+	parseBudgetBytes   = 32 << 20                                 // body bytes a worker parses and decides at once
+	holdBudgetBytes    = maxBodyBytes + web.HTTP2WriteBufferBytes // bytes of filtered bodies a worker holds until sent
 )
 
 var (

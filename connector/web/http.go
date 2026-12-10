@@ -40,6 +40,9 @@ const (
 	HostChars = "abcdefghijklmnopqrstuvwxyz0123456789.-:"
 
 	SignInAction = "session.sign-in"
+
+	// Go's HTTP/2 client writes a request body through a buffer of at most this size.
+	HTTP2WriteBufferBytes = 512 << 10
 )
 
 var (
@@ -117,7 +120,11 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		}
 		err = gate(r.Context(), facts.Capture(request.Describe(h.Setup)))
 		decided()
-		r.Body = sending{r.Body, sent}
+		body := &sending{ReadCloser: r.Body, sent: sent, rewind: r.GetBody}
+		r.Body = body
+		if r.GetBody != nil {
+			r.GetBody = body.getBody
+		}
 		if err != nil {
 			log.Printf("refused %s %s%s: %v", r.Method, r.Host, r.URL.Path, err)
 			http.Error(w, err.Error(), http.StatusForbidden)
@@ -136,10 +143,10 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 	})})
 }
 
-// A body to filter is held until sent, and is held first so a request waiting for room holds no parse budget.
+// A body's held bytes are kept until sent, and are held first so a request waiting for room holds no parse budget.
 func (h Handler) hold(r *http.Request) (decided, sent func(), err error) {
 	sent = func() {}
-	if n := r.ContentLength; n > h.ParseLimit && h.filterPaths(r) != nil {
+	if n := h.held(r); n > 0 {
 		if err := h.Holding.Acquire(r.Context(), n); err != nil {
 			return nil, nil, err
 		}
@@ -151,6 +158,25 @@ func (h Handler) hold(r *http.Request) (decided, sent func(), err error) {
 		return nil, nil, err
 	}
 	return decided, sent, nil
+}
+
+// held is what a body costs until sent: the bytes read ahead to describe it, and the HTTP/2 transport's write buffer.
+func (h Handler) held(r *http.Request) int64 {
+	n := r.ContentLength
+	if h.Holding == nil || n == 0 || r.Body == nil || r.Body == http.NoBody {
+		return 0
+	}
+	write := int64(HTTP2WriteBufferBytes)
+	if n > 0 && n < write {
+		write = n + 1
+	}
+	if n > h.ParseLimit && h.filterPaths(r) != nil {
+		return n + write
+	}
+	if n < 0 || n > h.ParseLimit {
+		n = h.ParseLimit + 1
+	}
+	return n + write
 }
 
 // A body counts against the parse budget at its declared length, or the parse limit, until its request is decided.
@@ -184,20 +210,39 @@ func jsonMediaType(mediaType string) bool {
 
 type sending struct {
 	io.ReadCloser
-	sent func()
+	sent   func()
+	mu     sync.Mutex
+	rewind func() (io.ReadCloser, error)
 }
 
-func (s sending) Read(p []byte) (int, error) {
+func (s *sending) Read(p []byte) (int, error) {
 	n, err := s.ReadCloser.Read(p)
 	if err == io.EOF {
-		s.sent()
+		s.done()
 	}
 	return n, err
 }
 
-func (s sending) Close() error {
-	s.sent()
+func (s *sending) Close() error {
+	s.done()
 	return s.ReadCloser.Close()
+}
+
+// done returns the body's credit and lets go of its bytes, so the transport can no longer retry the request.
+func (s *sending) done() {
+	s.sent()
+	s.mu.Lock()
+	s.rewind = nil
+	s.mu.Unlock()
+}
+
+func (s *sending) getBody() (io.ReadCloser, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rewind == nil {
+		return nil, errBodySent
+	}
+	return s.rewind()
 }
 
 type placing struct {
@@ -475,7 +520,10 @@ func readBody(r *http.Request, limit int64) ([]byte, error) {
 	return body, err
 }
 
-var errAmbiguousJSON = errors.New("ambiguous JSON")
+var (
+	errAmbiguousJSON = errors.New("ambiguous JSON")
+	errBodySent      = errors.New("the request body was already sent")
+)
 
 // Decoding rejects invalid text and repeated names; names that differ only in case are ambiguous too.
 func decodeJSON(body []byte) (any, error) {
