@@ -100,8 +100,9 @@ function Requests() {
       ? filtered().filter((r) => Date.parse(r.time) <= anchor())
       : filtered(),
   );
+  // Keyed by the oldest record, so a newer one joining a stack keeps its row open.
   const stacks = createMemo(() => {
-    const stacks = new Map<string, string[]>();
+    const stacks: string[][] = [];
     let head: owner.RequestRecord | undefined;
     for (const r of held()) {
       if (
@@ -111,10 +112,10 @@ function Requests() {
         head.facts.connection === r.facts.connection &&
         head.facts.principal.name === r.facts.principal.name
       )
-        stacks.get(head.id)!.push(r.id);
-      else stacks.set((head = r).id, [r.id]);
+        stacks.at(-1)!.push(r.id);
+      else stacks.push([(head = r).id]);
     }
-    return stacks;
+    return new Map(stacks.map((stack) => [stack.at(-1)!, stack]));
   });
   const rows = createMemo(() => [...stacks().keys()]);
   const pages = () => Math.max(1, Math.ceil(rows().length / PAGE)),
@@ -190,7 +191,9 @@ function Requests() {
             </Empty>
           }
         >
-          {(id) => <RequestRow id={id} stack={stacks().get(id)!} />}
+          {(id) => (
+            <RequestRow id={stacks().get(id)![0]} stack={stacks().get(id)!} />
+          )}
         </For>
         <Show when={pages() > 1 || m.older() !== null}>
           <div class="pagination">

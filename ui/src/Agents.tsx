@@ -1095,9 +1095,9 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
   const m = useMonitor();
   const rows = createMemo(() => [
     ...(owner.sandboxNames(m.view()!).length > 1 ? [owner.BUNKERS] : []),
-    ...Object.keys(m.view()!.config.connections ?? {}).filter(
-      (connection) => connection !== owner.BUNKERS,
-    ),
+    ...Object.keys(m.view()!.config.connections ?? {})
+      .filter((connection) => connection !== owner.BUNKERS)
+      .sort(owner.byConnector(m.view()!)),
   ]);
   let list!: HTMLDivElement;
   const [version, setVersion] = createSignal(0);
@@ -1111,11 +1111,15 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
     observeElementRect,
     observeElementOffset,
     useAnimationFrameWithResizeObserver: true,
-    onChange: () => setVersion((v) => v + 1),
+    onChange: (instance) => {
+      instance._willUpdate();
+      setVersion((v) => v + 1);
+    },
   });
   const virtualizer = new Virtualizer(untrack(options));
   createEffect(options, (next) => {
     virtualizer.setOptions(next);
+    virtualizer._willUpdate();
     setVersion((v) => v + 1);
   });
   onSettled(() => {
