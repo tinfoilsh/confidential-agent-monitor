@@ -206,14 +206,13 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 			op, done := context.WithCancel(s.ctx)
 			defer done()
-			relayChannel(up, nc, func(r *ssh.Request) error {
+			relayChannel(up, nc, func(r *ssh.Request) (func(), error) {
 				event := facts.Capture(eventForSSH(r).Describe(t.Host), nil)
 				if slices.Contains(programRequests, r.Type) {
-					return s.gate(op, event)
+					return func() {}, s.gate(op, event)
 				}
 				request, end := context.WithCancel(op)
-				defer end()
-				return s.gate(request, event)
+				return end, s.gate(request, event)
 			})
 		})
 	}
@@ -249,7 +248,8 @@ func serveSessions(s *stream, host ssh.Signer, serve func(ssh.NewChannel)) {
 	}
 }
 
-func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) error) {
+// check decides a request, and returns what ends its decision once the request is answered.
+func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) (func(), error)) {
 	upCh, upReqs, err := up.OpenChannel(channelSession, nc.ExtraData())
 	if err != nil {
 		nc.Reject(ssh.ConnectionFailed, err.Error())
@@ -288,9 +288,14 @@ func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) er
 	answering.Unlock()
 }
 
-func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) error, busy *sync.Mutex) {
+func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) (func(), error), busy *sync.Mutex) {
 	for r := range reqs {
-		allowed := !slices.Contains(refusedRequests, r.Type) && (check == nil || check(r) == nil)
+		allowed, done := !slices.Contains(refusedRequests, r.Type), func() {}
+		if allowed && check != nil {
+			var err error
+			done, err = check(r)
+			allowed = err == nil
+		}
 		busy.Lock()
 		ok := false
 		if allowed {
@@ -300,6 +305,7 @@ func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.
 			r.Reply(ok, nil)
 		}
 		busy.Unlock()
+		done()
 	}
 }
 
