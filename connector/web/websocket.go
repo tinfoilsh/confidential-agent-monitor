@@ -40,7 +40,7 @@ func websocketUpgrade(r *http.Request) (bool, error) {
 }
 
 func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.ResponseWriter, r *http.Request, handshake *Request, gate connector.Gate, transport http.RoundTripper) {
-	stream := connector.NewStream(ctx, conn)
+	stream := connector.NewStream(ctx)
 	defer stream.Close()
 	ctx, end := context.Context(stream), stream.Close
 	var protocols []string
@@ -66,7 +66,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 		http.Error(w, "the upstream WebSocket handshake failed", status)
 		return
 	}
-	defer upstream.CloseNow()
+	stream.Add(closeNow{upstream})
 	var options websocket.AcceptOptions
 	if protocol := upstream.Subprotocol(); protocol != "" {
 		options.Subprotocols = []string{protocol}
@@ -75,7 +75,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 	if err != nil {
 		return
 	}
-	defer end()
+	stream.Add(conn)
 	defer client.CloseNow()
 	client.SetReadLimit(h.ParseLimit)
 	upstream.SetReadLimit(unlimitedRead)
@@ -131,6 +131,10 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 		}
 	}
 }
+
+type closeNow struct{ *websocket.Conn }
+
+func (c closeNow) Close() error { return c.CloseNow() }
 
 type WebSocketReceive struct {
 	Origin string `json:"origin"`
