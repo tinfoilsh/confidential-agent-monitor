@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -76,8 +77,30 @@ func FuzzRetainedState(f *testing.F) {
 	f.Add([]byte{command("MULTI"), command("ECHO", "e"), command("ECHO", "e")})
 	f.Add([]byte{command("MONITOR"), command("ECHO", "e")})
 	f.Add([]byte{command("HELLO", "3"), command("CLIENT", "TRACKING", "on"), command("ECHO", "e")})
+	f.Add([]byte{command("MONITOR"), command("MULTI"), command("ECHO", "e"), command("EXEC")})
+	f.Add([]byte{command("MULTI"), command("CLIENT", "TRACKING", "on"), command("MONITOR")})
 	f.Fuzz(func(t *testing.T, trace []byte) {
-		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return slices.Contains(o.Parameters["argv"].([]any), "refused") }}
+		// The policy refuses a last ECHO; once the client has the connector's answer to it, the connector has handled every reply before it.
+		var refusals atomic.Int32
+		gated, answered := make(chan struct{}), make(chan struct{}, len(trace)+1)
+		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool {
+			argv := o.Parameters["argv"].([]any)
+			if !slices.Contains(argv, "refused") {
+				return false
+			}
+			refusals.Add(1)
+			if argv[0] == "ECHO" {
+				close(gated)
+			}
+			return true
+		}}
+		wait := func(c <-chan struct{}) {
+			select {
+			case <-c:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the connector stopped answering")
+			}
+		}
 		r, err := redis.Parse(json.RawMessage(`{"url": "rediss://` + address + `"}`))
 		if err != nil {
 			t.Fatal(err)
@@ -93,7 +116,13 @@ func FuzzRetainedState(f *testing.F) {
 		client, server := net.Pipe()
 		defer client.Close()
 		go serve(t.Context(), server, "", connector.Target{}, gate.Gate)
-		go io.Copy(io.Discard, client)
+		go func() {
+			for lines := bufio.NewScanner(client); lines.Scan(); {
+				if lines.Text() == "-ERR refused by the test policy" {
+					answered <- struct{}{}
+				}
+			}
+		}()
 		// Fuzzing workers share the server, so each run names its own channels.
 		run := rand.Text()
 		channel := func(name string) string {
@@ -102,9 +131,7 @@ func FuzzRetainedState(f *testing.F) {
 			}
 			return name
 		}
-		forwarded := 0
-		for _, b := range trace {
-			argv := commands[int(b)%len(commands)]
+		send := func(argv ...string) {
 			out := redcon.AppendArray(nil, len(argv))
 			for _, arg := range argv {
 				out = redcon.AppendBulkString(out, channel(arg))
@@ -112,25 +139,25 @@ func FuzzRetainedState(f *testing.F) {
 			if _, err := client.Write(out); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.Contains(argv, "refused") {
-				forwarded += len(out)
-			}
 		}
+		for _, b := range trace {
+			send(commands[int(b)%len(commands)]...)
+		}
+		send("ECHO", "refused")
 		upstream := <-dialed
 		defer call(t, "CLIENT", "KILL", "ADDR", upstream)
+		wait(gated)
+		for range refusals.Load() {
+			wait(answered)
+		}
 
 		var fields map[string]string
-		for deadline := time.Now().Add(10 * time.Second); fields["tot-net-in"] != strconv.Itoa(forwarded); time.Sleep(time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("the server read %s of %d bytes", fields["tot-net-in"], forwarded)
-			}
-			for line := range strings.Lines(call(t, "CLIENT", "LIST")) {
-				if strings.Contains(line, " addr="+upstream+" ") {
-					fields = map[string]string{}
-					for field := range strings.FieldsSeq(line) {
-						key, value, _ := strings.Cut(field, "=")
-						fields[key] = value
-					}
+		for line := range strings.Lines(call(t, "CLIENT", "LIST")) {
+			if strings.Contains(line, " addr="+upstream+" ") {
+				fields = map[string]string{}
+				for field := range strings.FieldsSeq(line) {
+					key, value, _ := strings.Cut(field, "=")
+					fields[key] = value
 				}
 			}
 		}
@@ -182,14 +209,9 @@ func FuzzRetainedState(f *testing.F) {
 			argv := a.Parameters["argv"].([]any)
 			switch command := a.Parameters["command"].(string); {
 			case !a.Held:
-			case command == "MONITOR":
-				if !strings.Contains(fields["flags"], "O") {
-					t.Error("an approval for MONITOR is held but the connection does not monitor the server")
-				}
-			case command == "CLIENT|TRACKING" && slices.Contains(argv, any("on")):
-				if !strings.Contains(fields["flags"], "t") {
-					t.Error("an approval for CLIENT TRACKING on is held but the connection does not track keys")
-				}
+			// Otherwise a MONITOR or CLIENT TRACKING on is one of the commands a transaction has queued.
+			case command == "MONITOR" && strings.Contains(fields["flags"], "O"):
+			case command == "CLIENT|TRACKING" && slices.Contains(argv, any("on")) && strings.Contains(fields["flags"], "t"):
 			case slices.Contains([]string{"SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE"}, command):
 				if !slices.ContainsFunc(argv[1:], func(arg any) bool { return reached[command+" "+arg.(string)] }) {
 					t.Errorf("an approval for %v is held but none of its channels is still subscribed", argv)
@@ -198,7 +220,8 @@ func FuzzRetainedState(f *testing.F) {
 				oneOffs++
 			}
 		}
-		if queued, _ := strconv.Atoi(fields["multi"]); oneOffs > queued+1 {
+		// A transaction whose watched key changed queues nothing more, which the connector cannot see.
+		if queued, _ := strconv.Atoi(fields["multi"]); oneOffs > max(queued, 0) && !strings.Contains(fields["flags"], "d") {
 			t.Errorf("%d approvals for finished commands are held with %d commands queued", oneOffs, queued)
 		}
 	})

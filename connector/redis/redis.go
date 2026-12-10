@@ -3,15 +3,20 @@ package redis
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/url"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/tidwall/redcon"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
@@ -20,6 +25,8 @@ import (
 
 const (
 	redisPort = "6379"
+	// replyText is how much of a reply's text the connector keeps to tell what the reply answers.
+	replyText = 64
 )
 
 var containerCommands = []string{
@@ -31,6 +38,13 @@ var subscribeCommands = []string{"SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE"}
 
 // The subscribe command whose channels each unsubscribe command ends.
 var unsubscribeCommands = map[string]string{"UNSUBSCRIBE": "SUBSCRIBE", "PUNSUBSCRIBE": "PSUBSCRIBE", "SUNSUBSCRIBE": "SSUBSCRIBE"}
+
+// The connector matches replies to commands in order, which these commands break.
+var unsupportedCommands = []string{"CLIENT|REPLY", "SYNC", "PSYNC"}
+
+var messageKinds = []string{"message", "pmessage", "smessage"}
+
+var monitorLine = regexp.MustCompile(`^[0-9]+\.[0-9]+ \[`)
 
 type Redis struct {
 	RawURL string `json:"url"`
@@ -103,12 +117,40 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 				return
 			}
 		}
+		state := &session{subscribed: subscriptions{}}
 		pumped := make(chan struct{})
-		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
+		go func() {
+			defer close(pumped)
+			defer func() { cancel(); s.Close() }()
+			out := bufio.NewWriter(s)
+			for {
+				next, err := replies.Peek(1)
+				if err != nil {
+					return
+				}
+				w, refusal := io.Writer(out), state.refusal(next[0])
+				if refusal != "" {
+					w = io.Discard
+				}
+				kind, text, err := relay(w, replies)
+				if err == nil && refusal != "" {
+					_, err = out.Write(redcon.AppendError(nil, refusal))
+				}
+				if err == nil {
+					err = out.Flush()
+				}
+				if err != nil {
+					return
+				}
+				if !state.answer(kind, text) {
+					log.Printf("redis: the server sent a %q reply that answers no command", kind)
+					return
+				}
+			}
+		}()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
-		var held []func()
-		subscribed, transaction := subscriptions{}, false
+		transaction := false
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -118,53 +160,236 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			// A command stays tracked until the next one arrives, a transaction's commands until the one after EXEC or DISCARD, and a subscription, MONITOR or client tracking until it is ended.
-			if !transaction {
-				for _, end := range held {
-					end()
-				}
-				held = nil
-			}
 			command := commandName(args)
-			op, cancel := context.WithCancel(ctx)
-			err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
-			if err != nil {
-				cancel()
-				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
-					return
-				}
-				continue
-			}
-			switch kind, unsubscribing := unsubscribeCommands[command]; {
-			case slices.Contains(subscribeCommands, command):
-				subscribed.add(command, args[1:], cancel)
-			case command == "MONITOR", command == "CLIENT|TRACKING" && len(args) > 2 && strings.EqualFold(args[2], "on"):
-				subscribed.add(command, []string{""}, cancel)
-			case command == "RESET":
-				held = append(held, cancel)
-				for key := range subscribed {
-					subscribed.drop(key)
-				}
-				transaction = false
+			r := &request{command: command}
+			op, release := context.WithCancel(ctx)
+			switch {
+			case slices.Contains(unsupportedCommands, command):
+				err = fmt.Errorf("%s is not supported", command)
+			// EXEC answers a transaction's commands in one reply the connector does not look inside.
+			case transaction && (r.subscribing() || command == "CLIENT|TRACKING"):
+				err = fmt.Errorf("%s is not supported in a transaction", command)
+			// The server writes what it monitors into the middle of the connection's own EXEC reply.
+			case (command == "MONITOR" || command == "MULTI") && state.monitoring():
+				err = fmt.Errorf("%s is not supported while the connection monitors the server", command)
 			default:
-				held = append(held, cancel)
-				// A queued unsubscribe may never run, and the server refuses CLIENT TRACKING off while subscribed in RESP2.
-				if unsubscribing && !transaction {
-					subscribed.remove(kind, args[1:])
-				}
-				transaction = command == "MULTI" || transaction && command != "EXEC" && command != "DISCARD"
+				err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
 			}
 			out := cmd.Raw
-			if pass != "" {
-				if args, ok := reauthorize(cmd.Args, user, pass); ok {
-					out = encode(args)
+			if err != nil {
+				release()
+				// The server refuses a command it does not know, aborting any transaction like a refusal of its own would, and the connector answers in its place.
+				r, out = &request{refusal: "ERR " + err.Error()}, encode([][]byte{[]byte(rand.Text())})
+			} else {
+				// EXEC ends a transaction even when the server refuses it, DISCARD and RESET only when they run.
+				transaction = command == "MULTI" || transaction && command != "EXEC" && !(len(args) == 1 && (command == "DISCARD" || command == "RESET"))
+				if r.subscribing() || command == "CLIENT|TRACKING" {
+					r.args = args
+				}
+				if pass != "" {
+					if args, ok := reauthorize(cmd.Args, user, pass); ok {
+						out = encode(args)
+					}
 				}
 			}
+			r.release = release
+			state.send(r)
 			if _, err := up.Write(out); err != nil {
 				return
 			}
 		}
 	}
+}
+
+// session matches the server's replies to the commands sent, in order, and holds each command's approval for as long as the server acts on it.
+type session struct {
+	mu         sync.Mutex
+	sent       []*request
+	subscribed subscriptions
+	// queued holds the approvals of commands a transaction runs at EXEC. Once the server has refused a command in the transaction, EXEC runs none, and later commands are not queued.
+	queued            []func()
+	doomed            bool
+	monitor, tracking func()
+}
+
+type request struct {
+	command   string
+	args      []string
+	release   func()
+	refusal   string
+	confirmed int
+}
+
+func (r *request) subscribing() bool {
+	_, unsubscribing := unsubscribeCommands[r.command]
+	return unsubscribing || slices.Contains(subscribeCommands, r.command)
+}
+
+// confirmations is how many replies the server sends a subscribe or unsubscribe command: one per channel, or per channel subscribed when it names none.
+func (r *request) confirmations(subscribed subscriptions) int {
+	kind, ok := unsubscribeCommands[r.command]
+	if len(r.args) > 1 || !ok {
+		return len(r.args) - 1
+	}
+	n := 0
+	for key := range subscribed {
+		if key.kind == kind {
+			n++
+		}
+	}
+	return max(1, n)
+}
+
+func (s *session) send(r *request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, r)
+}
+
+func (s *session) monitoring() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.monitor != nil || slices.ContainsFunc(s.sent, func(r *request) bool { return r.command == "MONITOR" })
+}
+
+// refusal is the connector's answer in place of a reply of this type, when the reply is the server refusing a command the connector sent instead of a refused one.
+func (s *session) refusal(kind byte) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if kind != '-' || len(s.sent) == 0 {
+		return ""
+	}
+	return s.sent[0].refusal
+}
+
+// answer applies one reply to the oldest command waiting for it, and reports false when the reply answers none.
+func (s *session) answer(kind byte, text string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var head *request
+	if len(s.sent) > 0 {
+		head = s.sent[0]
+	}
+	confirms := head != nil && head.subscribing() && (kind == '*' || kind == '>') && strings.EqualFold(text, head.command)
+	switch {
+	case kind == '>' && !confirms, kind == '*' && len(s.subscribed) > 0 && slices.Contains(messageKinds, text), kind == '+' && s.monitor != nil && monitorLine.MatchString(text):
+		return true
+	case head == nil, head.subscribing() && !confirms && kind != '-':
+		return false
+	case confirms:
+		if head.confirmed++; head.confirmed < head.confirmations(s.subscribed) {
+			return true
+		}
+	}
+	s.sent = s.sent[1:]
+	switch command := head.command; {
+	case confirms:
+		if kind, unsubscribing := unsubscribeCommands[command]; unsubscribing {
+			s.subscribed.remove(kind, head.args[1:])
+			head.release()
+		} else {
+			s.subscribed.add(command, head.args[1:], head.release)
+		}
+	case kind == '+' && text == "QUEUED":
+		if s.doomed {
+			head.release()
+		} else {
+			s.queued = append(s.queued, head.release)
+		}
+	case command == "EXEC", kind == '+' && (command == "DISCARD" || command == "RESET"):
+		ends := append(s.queued, head.release)
+		s.queued = nil
+		if command == "RESET" {
+			for key := range s.subscribed {
+				s.subscribed.drop(key)
+			}
+			ends = append(ends, s.monitor, s.tracking)
+			s.monitor, s.tracking = nil, nil
+		}
+		for _, end := range ends {
+			if end != nil {
+				end()
+			}
+		}
+	case kind == '-':
+		// A nested MULTI or a WATCH inside one fails without aborting the transaction.
+		s.doomed = s.doomed || command != "MULTI" && command != "WATCH"
+		head.release()
+	case command == "MULTI":
+		s.doomed = false
+		head.release()
+	case command == "MONITOR":
+		s.monitor = head.release
+	case command == "CLIENT|TRACKING":
+		if s.tracking != nil {
+			s.tracking()
+		}
+		s.tracking = nil
+		if strings.EqualFold(head.args[2], "on") {
+			s.tracking = head.release
+		} else {
+			head.release()
+		}
+	default:
+		head.release()
+	}
+	return true
+}
+
+// relay copies one reply from r to w and returns its type with the start of its text, or of its first element's when that is a string.
+func relay(w io.Writer, r *bufio.Reader) (kind byte, text string, err error) {
+	for i, values := 0, 1; i < values; i++ {
+		var line []byte
+		for more := true; more; {
+			chunk, err := r.ReadSlice('\n')
+			if more = err == bufio.ErrBufferFull; err != nil && !more {
+				return 0, "", err
+			}
+			line = append(line, chunk[:min(len(chunk), replyText-len(line))]...)
+			if _, err := w.Write(chunk); err != nil {
+				return 0, "", err
+			}
+		}
+		t, s := line[0], strings.TrimSuffix(string(line[1:]), "\r\n")
+		switch t {
+		case '$', '=', '!', '*', '>', '~', '%', '|':
+			n, err := strconv.Atoi(s)
+			if err != nil {
+				return 0, "", err
+			}
+			s = ""
+			switch {
+			case n < 0:
+			case t == '*' || t == '>' || t == '~':
+				values += n
+			case t == '%':
+				values += 2 * n
+			case t == '|':
+				// An attribute map comes before the value it describes.
+				values += 2*n + 1
+			case n > replyText:
+				if _, err := io.CopyN(w, r, int64(n)+2); err != nil {
+					return 0, "", err
+				}
+			default:
+				body := make([]byte, n+2)
+				if _, err := io.ReadFull(r, body); err != nil {
+					return 0, "", err
+				}
+				if _, err := w.Write(body); err != nil {
+					return 0, "", err
+				}
+				s = string(body[:n])
+			}
+		}
+		switch {
+		case i == 0:
+			kind, text = t, s
+		case i == 1 && (t == '$' || t == '+'):
+			text = s
+		}
+	}
+	return kind, text, nil
 }
 
 // subscriptions holds each subscribe command's operation until all of its channels are unsubscribed.
