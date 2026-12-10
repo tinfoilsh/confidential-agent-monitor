@@ -175,7 +175,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 func (s *state) handlerForKey(o *owner, api http.Handler, panel func(http.Handler) http.Handler) sshtransport.HandlerForKey {
 	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
 		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
-			return s.ownerTunnel(api, ""), nil
+			return s.ownerTunnel(api), nil
 		}
 		if _, certified := key.(*ssh.Certificate); o != nil && !certified && conn.User() == ownerSSHUser && s.admitsPanel(ssh.FingerprintSHA256(key)) {
 			return s.memberTunnel(ssh.FingerprintSHA256(key), panel), nil
@@ -251,12 +251,11 @@ func (s *state) registerCertificate(p facts.Principal, expires time.Time) (err e
 	return err
 }
 
-// An empty member serves the owner.
-func (s *state) ownerTunnel(api http.Handler, member string) sshtransport.Handler {
+func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		go ssh.DiscardRequests(reqs)
 		for nc := range chans {
-			go s.serveOwnerChannel(nc, api, member)
+			go s.serveOwnerChannel(nc, api, true)
 		}
 	}
 }
@@ -268,7 +267,15 @@ func (s *state) memberTunnel(fingerprint string, panel func(http.Handler) http.H
 		defer end()
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		defer stop()
-		s.ownerTunnel(panel(s.memberAPI(ctx, end, fingerprint)), fingerprint)(conn, chans, reqs)
+		api := panel(s.memberAPI(ctx, end, fingerprint))
+		go ssh.DiscardRequests(reqs)
+		for nc := range chans {
+			if !s.admitsPanel(fingerprint) {
+				nc.Reject(ssh.Prohibited, errNotMember.Error())
+				continue
+			}
+			go s.serveOwnerChannel(nc, api, false)
+		}
 	}
 }
 
@@ -370,7 +377,7 @@ type ownerChannelRequest struct {
 
 type sshGeneration struct{ Generation uint64 }
 
-func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, member string) {
+func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, isOwner bool) {
 	if nc.ChannelType() != sshChannel {
 		nc.Reject(ssh.Prohibited, "owner connections only serve the owner UI and API")
 		return
@@ -378,10 +385,6 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, member st
 	var options ownerChannelRequest
 	if err := ssh.Unmarshal(nc.ExtraData(), &options); err != nil || !validOptions(options) {
 		nc.Reject(ssh.Prohibited, "invalid owner channel options")
-		return
-	}
-	if member != "" && !s.admitsPanel(member) {
-		nc.Reject(ssh.Prohibited, errNotMember.Error())
 		return
 	}
 	if s.generationBehind(options.Generation) {
@@ -409,7 +412,7 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, member st
 		}
 		return nil
 	}
-	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge, member), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
+	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge, isOwner), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	netx.ServeConn(ctx, conn, server)
 }
 
@@ -425,7 +428,7 @@ func validOptions(o ownerChannelRequest) bool {
 	return err == nil && host == "127.0.0.1" && port != "" && !strings.ContainsAny(port, "/?#@ ")
 }
 
-func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error, member string) http.Handler {
+func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error, isOwner bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -456,7 +459,7 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 			return
 		}
 		ctx := r.Context()
-		if member == "" {
+		if isOwner {
 			ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token})
 		}
 		r = r.Clone(ctx)

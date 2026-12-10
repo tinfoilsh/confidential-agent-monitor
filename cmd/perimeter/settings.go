@@ -113,7 +113,7 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	if err != nil {
 		return err
 	}
-	if c, _ := callerFrom(ctx); c.Name != config.OwnerName && !maps.Equal(unlockKeys(current.Config), unlockKeys(cfg)) {
+	if c, _ := callerFrom(ctx); c.Name != config.OwnerName && !maps.Equal(adminKeys(current.Config), adminKeys(cfg)) {
 		return errUnlockOwner
 	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
@@ -274,8 +274,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 	var revoked []string
 	next.UnlockSlots = maps.Clone(current.UnlockSlots)
 	maps.DeleteFunc(next.UnlockSlots, func(fingerprint, name string) bool {
-		p, _ := plan.next.Config.Principal(fingerprint)
-		if mayUnlock(p.Attributes) {
+		if isAdmin(plan.next.Config, fingerprint) {
 			return false
 		}
 		revoked = append(revoked, name)

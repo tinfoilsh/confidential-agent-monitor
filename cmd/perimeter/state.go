@@ -4,17 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
-	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/subtle"
-	"encoding/hex"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"net/http"
 	"os"
 	"sync"
@@ -37,7 +32,6 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/identity"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
 	"gocloud.dev/blob"
-	"gocloud.dev/gcerrors"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sync/semaphore"
 	"golang.org/x/time/rate"
@@ -60,13 +54,6 @@ const (
 	sshChannelWindow = 2 << 20
 	// A stream waiting for room holds its goroutine and x/crypto/ssh's channel state.
 	waitingStreamBytes = 8 << 10
-	unlockAttribute    = "unlock"
-	unlockSlotPrefix   = "unlock/"
-	unlockSlotNameInfo = "tinfoil perimeter unlock slot name v1"
-	unlockSlotKeyInfo  = "tinfoil perimeter unlock slot key v1"
-	// Unlocks with an admin's key, from every session together, refill at this interval up to a burst.
-	unlockAttemptInterval = time.Second
-	unlockAttemptBurst    = 10
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -75,14 +62,6 @@ var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 
 var auditLimits = sealedlog.Limits{FlushInterval: time.Minute, WriteTimeout: 30 * time.Second, SegmentBytes: 8 << 20, MaxBacklog: 64 << 20, PageRecords: 200}
 
 var errOwner error = httpError{errors.New("invalid owner secret"), http.StatusUnauthorized}
-
-var errNotAdmin = httpError{errors.New("the Perimeter's owner has not made this key an admin"), http.StatusForbidden}
-
-var errTooManyUnlocks = httpError{errors.New("too many unlock attempts; try again shortly"), http.StatusTooManyRequests}
-
-var errUnlockEnrolled = httpError{errors.New("this key already has an unlock key; the owner must make it an admin again to replace it"), http.StatusConflict}
-
-var errUnlockOwner = httpError{errors.New("only the Perimeter's owner changes which keys may unlock it"), http.StatusForbidden}
 
 // When both locks are needed, writeMu is taken before mu.
 type state struct {
@@ -167,7 +146,8 @@ func (s held) matchesStorageKey(key []byte) bool {
 	return subtle.ConstantTimeCompare(key, s.storageKey) == 1
 }
 
-func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits func(format.Document, *config.Config) bool) (bool, error) {
+// A nil slot is the owner's key; an admin's slot unlocks only a state that still records it.
+func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, slot *unlockSlot) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !acceptsPassphrase && len(key) != sealedlog.KeyBytes {
@@ -230,7 +210,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits f
 	if err != nil {
 		return false, err
 	}
-	if admits != nil && !admits(doc, cfg) {
+	if slot != nil && !slot.admitted(doc, cfg) {
 		return false, errNotAdmin
 	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, authority, signer)
@@ -261,146 +241,6 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits f
 	}
 	s.table.Start()
 	return initialized, nil
-}
-
-func mayUnlock(attributes map[string]json.RawMessage) bool {
-	var admin bool
-	return json.Unmarshal(attributes[unlockAttribute], &admin) == nil && admin
-}
-
-func unlockKeys(cfg *config.Config) map[string]bool {
-	keys := map[string]bool{}
-	for _, id := range cfg.Identities {
-		if mayUnlock(id.Attributes) {
-			keys[id.Key] = true
-		}
-	}
-	return keys
-}
-
-// A slot's name and key both derive from the admin's unlock key, so the bucket learns neither who holds a slot nor what opens it.
-func unlockSlot(unlockKey []byte) (string, sealedlog.Sealer, error) {
-	name, err := hkdf.Key(sha256.New, unlockKey, nil, unlockSlotNameInfo, sha256.Size)
-	if err != nil {
-		return "", sealedlog.Sealer{}, err
-	}
-	key, err := hkdf.Key(sha256.New, unlockKey, nil, unlockSlotKeyInfo, sealedlog.KeyBytes)
-	if err != nil {
-		return "", sealedlog.Sealer{}, err
-	}
-	defer clear(key)
-	wrapper, err := sealedlog.NewSealer(key)
-	return unlockSlotPrefix + hex.EncodeToString(name), wrapper, err
-}
-
-// Anyone may try an unlock key. It works only if it opens a slot sealed to the session's key, the disk key inside opens the state, and that state still records the slot and lets the session's key unlock.
-func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput) error {
-	defer clear(in.StorageKey)
-	if len(in.StorageKey) != sealedlog.KeyBytes {
-		return errOwner
-	}
-	name, wrapper, err := unlockSlot(in.StorageKey)
-	if err != nil {
-		return err
-	}
-	if _, unlocked := s.generation(); unlocked {
-		return s.enrollUnlock(ctx, fingerprint, name, wrapper)
-	}
-	if !s.unlocks.Allow() {
-		return errTooManyUnlocks
-	}
-	sealed, err := s.bucket.ReadAll(ctx, name)
-	if err != nil {
-		if gcerrors.Code(err) != gcerrors.NotFound {
-			log.Printf("unlock slot: %v", err)
-		}
-		return errOwner
-	}
-	stateKey, err := wrapper.Open(fingerprint, sealed)
-	if err != nil {
-		return errOwner
-	}
-	defer clear(stateKey)
-	if _, err = s.unlock(ctx, stateKey, in.Generation, func(doc format.Document, cfg *config.Config) bool {
-		p, _ := cfg.Principal(fingerprint)
-		return doc.UnlockSlots[fingerprint] == name && mayUnlock(p.Attributes)
-	}); err == nil {
-		s.locked(func(h held) {
-			p, _ := h.settings.Load().Config.Principal(fingerprint)
-			h.auditOwnerCall(facts.Observation{Title: "Unlock with an admin's key", Details: map[string]any{"identity": p.Name}}, nil)
-		})
-	}
-	return err
-}
-
-// The sealed state keeps each slot's name, since only the admin's unlock key derives it, so revoking the admin deletes the slot. A key's first slot stays until then, so a stolen SSH key cannot swap in its own unlock key.
-func (s *state) enrollUnlock(ctx context.Context, fingerprint, name string, wrapper sealedlog.Sealer) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	var err error
-	s.locked(func(h held) {
-		st := h.settings.Load()
-		if st == nil {
-			err = errLocked
-			return
-		}
-		p, _ := st.Config.Principal(fingerprint)
-		if !mayUnlock(p.Attributes) {
-			err = errNotAdmin
-			return
-		}
-		previous := h.doc.UnlockSlots[fingerprint]
-		if previous != "" && previous != name {
-			err = errUnlockEnrolled
-			return
-		}
-		if err = h.bucket.WriteAll(ctx, name, wrapper.Seal(fingerprint, h.storageKey), nil); err != nil || previous == name {
-			return
-		}
-		next := h.doc
-		next.UnlockSlots = maps.Clone(next.UnlockSlots)
-		if next.UnlockSlots == nil {
-			next.UnlockSlots = map[string]string{}
-		}
-		next.UnlockSlots[fingerprint] = name
-		err = h.commit(ctx, next)
-		h.auditOwnerCall(facts.Observation{Title: "Enroll an unlock key", Details: map[string]any{"identity": p.Name}}, err)
-	})
-	return err
-}
-
-func (s held) deleteUnlockSlots(ctx context.Context, names ...string) {
-	for _, name := range names {
-		if err := s.bucket.Delete(ctx, name); err != nil && gcerrors.Code(err) != gcerrors.NotFound {
-			log.Printf("unlock slot: %v", err)
-		}
-	}
-}
-
-// A locked Perimeter knows no identity, so a member's session serves only /unlock until it does.
-func (s *state) memberAPI(ctx context.Context, end func(), fingerprint string) http.Handler {
-	admin := sync.OnceValue(func() http.Handler { return s.identityAdmin(ctx, end, fingerprint, "", true) })
-	unlock := jsonHandler(maxDocumentBytes, func(r *http.Request, in unlockInput) (any, error) {
-		if r.Method == http.MethodGet {
-			var enrolled bool
-			s.locked(func(h held) { _, enrolled = h.doc.UnlockSlots[fingerprint] })
-			return enrolled, nil
-		}
-		return nil, s.unlockAs(r.Context(), fingerprint, in)
-	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case !s.admitsMember(fingerprint):
-			end()
-			fail(w, errNotMember)
-		case r.URL.Path == "/unlock":
-			unlock(w, r)
-		case s.settings.Load() == nil:
-			fail(w, errLocked)
-		default:
-			admin().ServeHTTP(w, r)
-		}
-	})
 }
 
 func (s *state) close() {
