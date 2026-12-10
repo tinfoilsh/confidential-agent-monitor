@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -30,22 +29,6 @@ var commands = []string{
 }
 
 func command(name string) byte { return byte(slices.Index(commands, name)) }
-
-// hooked checks each Write before it happens, and passes what it finds to failed once the Write succeeds.
-type hooked struct {
-	net.Conn
-	check  func([]byte) error
-	failed func(error)
-}
-
-func (h *hooked) Write(p []byte) (int, error) {
-	problem := h.check(p)
-	n, err := h.Conn.Write(p)
-	if err == nil && problem != nil {
-		h.failed(problem)
-	}
-	return n, err
-}
 
 // packetsIn returns a check of each packet completed by a write, given the bytes written so far.
 func packetsIn(mu *sync.Mutex, check func(packets.ControlPacket) error) func([]byte) error {
@@ -95,16 +78,9 @@ func FuzzRetainedState(f *testing.F) {
 			return o.Parameters["topic"] == run+"/refused"
 		}}
 		holds := func(command, topic string) bool {
-			return slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool {
-				return a.Held && a.Parameters["command"] == command && a.Parameters["topic"] == topic
+			return gate.Holds(func(a connectortest.Approval) bool {
+				return a.Parameters["command"] == command && a.Parameters["topic"] == topic
 			})
-		}
-		var mu sync.Mutex
-		var problems []error
-		failed := func(err error) {
-			mu.Lock()
-			defer mu.Unlock()
-			problems = append(problems, err)
 		}
 		var upstreamMu, agentMu sync.Mutex
 		released := map[uint16]string{}
@@ -140,23 +116,18 @@ func FuzzRetainedState(f *testing.F) {
 		}
 		serve := m.Handler(func(ctx context.Context, network, address string) (net.Conn, error) {
 			conn, err := new(net.Dialer).DialContext(ctx, network, address)
-			return &hooked{conn, upstream, failed}, err
+			if err != nil {
+				return nil, err
+			}
+			return gate.Watch(conn, upstream), nil
 		}, func(context.Context) (string, error) { return "", nil }, 1<<16, 8)
 		client, conn := net.Pipe()
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			serve(t.Context(), &hooked{conn, toAgent, failed}, "", connector.Target{}, gate.Gate)
+			serve(t.Context(), gate.Watch(conn, toAgent), "", connector.Target{}, gate.Gate)
 		}()
-		defer func() {
-			client.Close()
-			<-done
-			mu.Lock()
-			defer mu.Unlock()
-			for _, err := range problems {
-				t.Error(err)
-			}
-		}()
+		defer func() { client.Close(); <-done; gate.Report(t) }()
 		var sendMu sync.Mutex
 		send := func(p packets.ControlPacket) error {
 			sendMu.Lock()
@@ -279,10 +250,10 @@ func FuzzRetainedState(f *testing.F) {
 		if !wait(last) {
 			return
 		}
-		for _, a := range gate.Approvals() {
-			if a.Held && a.Parameters["command"] != "connect" && a.Parameters["command"] != "receive" {
-				t.Errorf("an approval for %s %s is held after the broker answered", a.Parameters["command"], a.Parameters["topic"])
-			}
+		for _, a := range gate.Stray(func(a connectortest.Approval) bool {
+			return a.Parameters["command"] == "connect" || a.Parameters["command"] == "receive"
+		}) {
+			t.Errorf("an approval for %s %s is held after the broker answered", a.Parameters["command"], a.Parameters["topic"])
 		}
 	})
 }
@@ -305,42 +276,15 @@ func connect(address string) (net.Conn, error) {
 	return conn, nil
 }
 
-// Fuzzing workers reach the broker their coordinator started through this variable, since they are stopped without cleaning up.
-const serverVariable = "CONNECTORTEST_MQTT_ADDRESS"
-
 func startMosquitto(f *testing.F) string {
-	if address := os.Getenv(serverVariable); address != "" {
-		return address
-	}
-	if _, err := exec.LookPath("mosquitto"); err != nil {
-		f.Skip("mosquitto is not installed")
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		f.Fatal(err)
-	}
-	address := listener.Addr().String()
-	listener.Close()
-	_, port, _ := net.SplitHostPort(address)
-	config := filepath.Join(f.TempDir(), "mosquitto.conf")
-	if err := os.WriteFile(config, []byte("listener "+port+" 127.0.0.1\nallow_anonymous true\n"), 0o600); err != nil {
-		f.Fatal(err)
-	}
-	server := exec.Command("mosquitto", "-c", config)
-	if err := server.Start(); err != nil {
-		f.Fatal(err)
-	}
-	f.Cleanup(func() { server.Process.Kill(); server.Wait() })
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		conn, err := net.Dial("tcp", address)
-		if err == nil {
-			conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
+	return connectortest.Shared(f, "mqtt", func() string {
+		address := connectortest.FreeAddress(f)
+		_, port, _ := net.SplitHostPort(address)
+		config := filepath.Join(f.TempDir(), "mosquitto.conf")
+		if err := os.WriteFile(config, []byte("listener "+port+" 127.0.0.1\nallow_anonymous true\n"), 0o600); err != nil {
 			f.Fatal(err)
 		}
-	}
-	f.Setenv(serverVariable, address)
-	return address
+		connectortest.Run(f, address, "mosquitto", "-c", config)
+		return address
+	})
 }

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -227,52 +226,25 @@ func FuzzRetainedState(f *testing.F) {
 	})
 }
 
-// Fuzzing workers reach the server their coordinator started through this variable, since they are stopped without cleaning up.
-const serverVariable = "CONNECTORTEST_REDIS_ADDRESS"
-
 func startRedis(f *testing.F) string {
-	if address := os.Getenv(serverVariable); address != "" {
-		return address
-	}
-	if _, err := exec.LookPath("redis-server"); err != nil {
-		f.Skip("Redis is not installed")
-	}
-	dir := f.TempDir()
-	cert, key, err := connectortest.Certificate()
-	if err != nil {
-		f.Fatal(err)
-	}
-	certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-	if err := os.WriteFile(certFile, cert, 0o600); err != nil {
-		f.Fatal(err)
-	}
-	if err := os.WriteFile(keyFile, key, 0o600); err != nil {
-		f.Fatal(err)
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		f.Fatal(err)
-	}
-	address := listener.Addr().String()
-	listener.Close()
-	_, port, _ := net.SplitHostPort(address)
-	server := exec.Command("redis-server", "--port", "0", "--tls-port", port, "--bind", "127.0.0.1", "--tls-cert-file", certFile, "--tls-key-file", keyFile, "--tls-ca-cert-file", certFile, "--tls-auth-clients", "no", "--save", "", "--appendonly", "no")
-	if err := server.Start(); err != nil {
-		f.Fatal(err)
-	}
-	f.Cleanup(func() { server.Process.Kill(); server.Wait() })
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		conn, err := net.Dial("tcp", address)
-		if err == nil {
-			conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
+	return connectortest.Shared(f, "redis", func() string {
+		dir := f.TempDir()
+		cert, key, err := connectortest.Certificate()
+		if err != nil {
 			f.Fatal(err)
 		}
-	}
-	// The connector trusts the system roots.
-	f.Setenv("SSL_CERT_FILE", certFile)
-	f.Setenv(serverVariable, address)
-	return address
+		certFile, keyFile := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+		if err := os.WriteFile(certFile, cert, 0o600); err != nil {
+			f.Fatal(err)
+		}
+		if err := os.WriteFile(keyFile, key, 0o600); err != nil {
+			f.Fatal(err)
+		}
+		address := connectortest.FreeAddress(f)
+		_, port, _ := net.SplitHostPort(address)
+		connectortest.Run(f, address, "redis-server", "--port", "0", "--tls-port", port, "--bind", "127.0.0.1", "--tls-cert-file", certFile, "--tls-key-file", keyFile, "--tls-ca-cert-file", certFile, "--tls-auth-clients", "no", "--save", "", "--appendonly", "no")
+		// The connector trusts the system roots.
+		f.Setenv("SSL_CERT_FILE", certFile)
+		return address
+	})
 }

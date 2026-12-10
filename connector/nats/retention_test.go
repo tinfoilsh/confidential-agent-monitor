@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,22 +30,6 @@ var commands = []string{
 
 func command(name string) byte { return byte(slices.Index(commands, name)) }
 
-// hooked checks each Write before it happens, and passes what it finds to failed once the Write succeeds.
-type hooked struct {
-	net.Conn
-	check  func([]byte) error
-	failed func(error)
-}
-
-func (h *hooked) Write(p []byte) (int, error) {
-	problem := h.check(p)
-	n, err := h.Conn.Write(p)
-	if err == nil && problem != nil {
-		h.failed(problem)
-	}
-	return n, err
-}
-
 // FuzzRetainedState runs a trace of commands through the connector while another client publishes: whatever the connector writes to the server or delivers to the agent must be described by an approval still held.
 func FuzzRetainedState(f *testing.F) {
 	address := startNATS(f)
@@ -66,18 +48,12 @@ func FuzzRetainedState(f *testing.F) {
 			return o.Parameters["subject"] == run+".refused"
 		}}
 		holds := func(command, subject string) bool {
-			return slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool {
-				return a.Held && a.Parameters["command"] == command && a.Parameters["subject"] == subject
+			return gate.Holds(func(a connectortest.Approval) bool {
+				return a.Parameters["command"] == command && a.Parameters["subject"] == subject
 			})
 		}
 		var mu sync.Mutex
 		var sent []byte
-		var problems []error
-		failed := func(err error) {
-			mu.Lock()
-			defer mu.Unlock()
-			problems = append(problems, err)
-		}
 		upstream := func(p []byte) (problem error) {
 			mu.Lock()
 			defer mu.Unlock()
@@ -112,16 +88,19 @@ func FuzzRetainedState(f *testing.F) {
 		}
 		serve := u.Preauthenticated(func(ctx context.Context, network, address string) (net.Conn, error) {
 			conn, err := new(net.Dialer).DialContext(ctx, network, address)
-			return &hooked{conn, upstream, failed}, err
+			if err != nil {
+				return nil, err
+			}
+			return gate.Watch(conn, upstream), nil
 		}, func(context.Context, string) (string, error) { return "", nil },
 			natsconnector.Limits{Payload: 1 << 16, Line: 1 << 12, Subscriptions: 8, PendingMessages: 64, PendingBytes: 1 << 16, Timeout: 10 * time.Second}, "test")
 		client, conn := net.Pipe()
-		agent := &hooked{conn, func(p []byte) error {
+		agent := gate.Watch(conn, func(p []byte) error {
 			if args := strings.Fields(string(p)); len(args) > 1 && (args[0] == "MSG" || args[0] == "HMSG") && !holds("receive", args[1]) {
 				return fmt.Errorf("a message on %s reached the agent with no approval held for it", args[1])
 			}
 			return nil
-		}, failed}
+		})
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
@@ -136,15 +115,7 @@ func FuzzRetainedState(f *testing.F) {
 			}
 			close(pongs)
 		}()
-		defer func() {
-			client.Close()
-			<-done
-			mu.Lock()
-			defer mu.Unlock()
-			for _, err := range problems {
-				t.Error(err)
-			}
-		}()
+		defer func() { client.Close(); <-done; gate.Report(t) }()
 		send := func(s string) error {
 			_, err := client.Write([]byte(s + "\r\n"))
 			return err
@@ -181,46 +152,19 @@ func FuzzRetainedState(f *testing.F) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("the connector stopped answering")
 		}
-		for _, a := range gate.Approvals() {
-			if a.Held && a.Parameters["command"] != "connect" && a.Parameters["command"] != "receive" {
-				t.Errorf("an approval for %s %s is held after the server answered", a.Parameters["command"], a.Parameters["subject"])
-			}
+		for _, a := range gate.Stray(func(a connectortest.Approval) bool {
+			return a.Parameters["command"] == "connect" || a.Parameters["command"] == "receive"
+		}) {
+			t.Errorf("an approval for %s %s is held after the server answered", a.Parameters["command"], a.Parameters["subject"])
 		}
 	})
 }
 
-// Fuzzing workers reach the server their coordinator started through this variable, since they are stopped without cleaning up.
-const serverVariable = "CONNECTORTEST_NATS_ADDRESS"
-
 func startNATS(f *testing.F) string {
-	if address := os.Getenv(serverVariable); address != "" {
+	return connectortest.Shared(f, "nats", func() string {
+		address := connectortest.FreeAddress(f)
+		_, port, _ := net.SplitHostPort(address)
+		connectortest.Run(f, address, "nats-server", "-a", "127.0.0.1", "-p", port)
 		return address
-	}
-	if _, err := exec.LookPath("nats-server"); err != nil {
-		f.Skip("nats-server is not installed")
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		f.Fatal(err)
-	}
-	address := listener.Addr().String()
-	listener.Close()
-	_, port, _ := net.SplitHostPort(address)
-	server := exec.Command("nats-server", "-a", "127.0.0.1", "-p", port)
-	if err := server.Start(); err != nil {
-		f.Fatal(err)
-	}
-	f.Cleanup(func() { server.Process.Kill(); server.Wait() })
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		conn, err := net.Dial("tcp", address)
-		if err == nil {
-			conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			f.Fatal(err)
-		}
-	}
-	f.Setenv(serverVariable, address)
-	return address
+	})
 }

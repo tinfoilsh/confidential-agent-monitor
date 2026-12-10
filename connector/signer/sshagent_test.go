@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"errors"
 	"net"
 	"testing"
 
@@ -25,17 +26,6 @@ const (
 )
 
 const signResponse = 14
-
-// hooked runs write before each Write.
-type hooked struct {
-	net.Conn
-	write func([]byte)
-}
-
-func (h hooked) Write(p []byte) (int, error) {
-	h.write(p)
-	return h.Conn.Write(p)
-}
 
 func sshsig(namespace string) []byte {
 	return ssh.Marshal(struct {
@@ -63,28 +53,19 @@ func FuzzSSHAgentSignatures(f *testing.F) {
 			details, _ := facts.JSON[signer.Details](o.Details)
 			return details.Sign.Namespace == "refused"
 		}}
-		held := func() int {
-			n := 0
-			for _, a := range gate.Approvals() {
-				if a.Held {
-					n++
-				}
-			}
-			return n
-		}
 		client, conn := net.Pipe()
-		defer client.Close()
-		agentSide := hooked{conn, func(p []byte) {
-			if len(p) > 0 && p[0] == signResponse && held() == 0 {
-				t.Error("a signature reached the agent with no approval held for it")
+		agentSide := gate.Watch(conn, func(p []byte) error {
+			if len(p) > 0 && p[0] == signResponse && !gate.Holds(func(connectortest.Approval) bool { return true }) {
+				return errors.New("a signature reached the agent with no approval held for it")
 			}
-		}}
+			return nil
+		})
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
 			(&signer.SSHAgent{Credentials: []string{"key"}}).Handler(secret)(t.Context(), agentSide, "", connector.Target{}, gate.Gate)
 		}()
-		defer func() { client.Close(); <-done }()
+		defer func() { client.Close(); <-done; gate.Report(t) }()
 		keys := agent.NewClient(client)
 		public, err := ssh.NewPublicKey(key.Public())
 		if err != nil {
@@ -118,7 +99,7 @@ func FuzzSSHAgentSignatures(f *testing.F) {
 		if _, err := keys.List(); err != nil {
 			t.Fatal(err)
 		}
-		if n := held(); n > 0 {
+		if n := len(gate.Stray(func(connectortest.Approval) bool { return false })); n > 0 {
 			t.Errorf("%d approvals are held after every signature was delivered", n)
 		}
 	})

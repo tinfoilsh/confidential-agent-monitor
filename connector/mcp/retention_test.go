@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -30,39 +29,16 @@ const (
 
 var result = regexp.MustCompile(`result-(\d+)`)
 
-// hooked checks each Write before it happens, and passes what it finds to failed once the Write succeeds.
-type hooked struct {
-	net.Conn
-	check  func([]byte) error
-	failed func(error)
-}
-
-func (h *hooked) Write(p []byte) (int, error) {
-	problem := h.check(p)
-	n, err := h.Conn.Write(p)
-	if err == nil && problem != nil {
-		h.failed(problem)
-	}
-	return n, err
-}
-
 // FuzzToolCalls calls tools through the connector: each call must reach the MCP server, and its result the agent, while the approval for it is held.
 func FuzzToolCalls(f *testing.F) {
 	f.Add([]byte{call})
 	f.Add([]byte{callTwice, callRefused})
 	f.Fuzz(func(t *testing.T, trace []byte) {
-		var mu sync.Mutex
-		var problems []error
-		failed := func(err error) {
-			mu.Lock()
-			defer mu.Unlock()
-			problems = append(problems, err)
-		}
 		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return o.Title == "Use refused" }}
 		holds := func(n string) bool {
-			return slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool {
+			return gate.Holds(func(a connectortest.Approval) bool {
 				arguments, _ := a.Parameters["arguments"].(map[string]any)
-				return a.Held && a.Operation.Action == "use.echo" && fmt.Sprint(arguments["n"]) == n
+				return a.Operation.Action == "use.echo" && fmt.Sprint(arguments["n"]) == n
 			})
 		}
 		upstream := sdk.NewServer(&sdk.Implementation{Name: "upstream", Version: "test"}, nil)
@@ -71,12 +47,12 @@ func FuzzToolCalls(f *testing.F) {
 			var arguments struct{ N json.Number }
 			json.Unmarshal(req.Params.Arguments, &arguments)
 			if !holds(arguments.N.String()) {
-				failed(fmt.Errorf("call %s reached the MCP server with no approval held for it", arguments.N))
+				gate.Fail(fmt.Errorf("call %s reached the MCP server with no approval held for it", arguments.N))
 			}
 			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "result-" + arguments.N.String()}}}, nil
 		})
 		upstream.AddTool(&sdk.Tool{Name: "refused", InputSchema: schema}, func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
-			failed(fmt.Errorf("a refused call reached the MCP server"))
+			gate.Fail(fmt.Errorf("a refused call reached the MCP server"))
 			return &sdk.CallToolResult{}, nil
 		})
 		server := httptest.NewServer(sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return upstream }, nil))
@@ -104,17 +80,13 @@ func FuzzToolCalls(f *testing.F) {
 		defer func() {
 			cancel()
 			served.Wait()
-			mu.Lock()
-			defer mu.Unlock()
-			for _, err := range problems {
-				t.Error(err)
-			}
+			gate.Report(t)
 		}()
 		agent := &http.Client{Transport: &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
 			client, conn := net.Pipe()
 			served.Go(func() {
 				defer conn.Close()
-				session.Serve(ctx, &hooked{conn, toAgent, failed}, "", connector.Target{Host: "mcp.test", Port: 80}, gate.Gate)
+				session.Serve(ctx, gate.Watch(conn, toAgent), "", connector.Target{Host: "mcp.test", Port: 80}, gate.Gate)
 			})
 			return client, nil
 		}}}

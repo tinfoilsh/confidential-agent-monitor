@@ -6,11 +6,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -186,42 +184,31 @@ func FuzzRetainedStatements(f *testing.F) {
 	})
 }
 
-// Fuzzing workers reach the server their coordinator started through this variable, since they are stopped without cleaning up.
-const serverVariable = "CONNECTORTEST_POSTGRES_PORT"
-
 func startPostgres(f *testing.F) connector.Serve {
-	port := os.Getenv(serverVariable)
-	if port == "" {
-		port = strconv.Itoa(runPostgres(f))
-		f.Setenv(serverVariable, port)
-	}
-	r, err := postgres.Parse(json.RawMessage(fmt.Sprintf(`{"url": "postgres://postgres@127.0.0.1:%s/postgres?sslmode=disable"}`, port)))
+	address := connectortest.Shared(f, "postgres", func() string { return runPostgres(f) })
+	r, err := postgres.Parse(json.RawMessage(`{"url": "postgres://postgres@` + address + `/postgres?sslmode=disable"}`))
 	if err != nil {
 		f.Fatal(err)
 	}
 	return r.Handler(new(net.Dialer).DialContext, func(context.Context) (string, error) { return "", nil }, func(context.Context, string) *tls.Config { return nil }, time.Minute)
 }
 
-func runPostgres(f *testing.F) int {
+func runPostgres(f *testing.F) string {
 	if _, err := exec.LookPath("pg_ctl"); err != nil {
 		f.Skip("PostgreSQL is not installed")
 	}
 	dir := f.TempDir()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		f.Fatal(err)
-	}
-	port := listener.Addr().(*net.TCPAddr).Port
-	listener.Close()
+	address := connectortest.FreeAddress(f)
+	_, port, _ := net.SplitHostPort(address)
 	data := filepath.Join(dir, "data")
 	for _, args := range [][]string{
 		{"initdb", "-D", data, "-U", "postgres", "--auth=trust"},
-		{"pg_ctl", "-D", data, "-l", filepath.Join(dir, "log"), "-w", "-o", fmt.Sprintf("-k %s -p %d -c listen_addresses=127.0.0.1", dir, port), "start"},
+		{"pg_ctl", "-D", data, "-l", filepath.Join(dir, "log"), "-w", "-o", fmt.Sprintf("-k %s -p %s -c listen_addresses=127.0.0.1", dir, port), "start"},
 	} {
 		if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
 			f.Fatalf("%s: %v\n%s", args[0], err, out)
 		}
 	}
 	f.Cleanup(func() { exec.Command("pg_ctl", "-D", data, "-m", "immediate", "stop").Run() })
-	return port
+	return address
 }

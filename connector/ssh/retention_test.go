@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
-	"slices"
 	"sync"
 	"testing"
 
@@ -113,12 +112,10 @@ func FuzzSessionRequests(f *testing.F) {
 	f.Fuzz(func(t *testing.T, trace []byte) {
 		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return o.Parameters["command"] == "echo refused" }}
 		holds := func(action, command string) bool {
-			return slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool {
-				return a.Held && a.Operation.Action == action && (command == "" || a.Parameters["command"] == command)
+			return gate.Holds(func(a connectortest.Approval) bool {
+				return a.Operation.Action == action && (command == "" || a.Parameters["command"] == command)
 			})
 		}
-		var mu sync.Mutex
-		var problems []error
 		check := func(r *ssh.Request) {
 			action, command := "session", ""
 			if r.Type == "exec" {
@@ -127,19 +124,13 @@ func FuzzSessionRequests(f *testing.F) {
 				action, command = "run", p.Command
 			}
 			if !holds(action, command) {
-				mu.Lock()
-				defer mu.Unlock()
-				problems = append(problems, fmt.Errorf("%s %s reached the server with no approval held for it", r.Type, command))
+				gate.Fail(fmt.Errorf("%s %s reached the server with no approval held for it", r.Type, command))
 			}
 		}
 		var servers sync.WaitGroup
 		defer func() {
 			servers.Wait()
-			mu.Lock()
-			defer mu.Unlock()
-			for _, err := range problems {
-				t.Error(err)
-			}
+			gate.Report(t)
 		}()
 		dial := func(context.Context, string, string) (net.Conn, error) {
 			client, server := pair(t)
