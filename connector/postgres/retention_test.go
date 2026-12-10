@@ -46,6 +46,8 @@ var (
 // A Query between a Bind and its Sync can make PostgreSQL fail with an internal error, after which its state is undefined.
 const internalError = "XX000"
 
+const inventory = "select statement from pg_prepared_statements where name in ('s1', 's2')"
+
 func op(kind, arg int) byte { return byte(kind + kinds*arg) }
 
 func parseOp(name, query int) byte { return op(parse, name+len(names)*query) }
@@ -149,6 +151,34 @@ func FuzzRetainedStatements(f *testing.F) {
 		check("portal p", effects(1))
 		send(&pgproto3.Parse{Name: "abort", Query: "abort"}, &pgproto3.Bind{PreparedStatement: "abort"}, &pgproto3.Execute{}, &pgproto3.Sync{})
 		effects(1)
+		// Every approval still held must describe a statement the server still has.
+		send(&pgproto3.Parse{Name: "inventory", Query: inventory}, &pgproto3.Bind{PreparedStatement: "inventory"}, &pgproto3.Execute{}, &pgproto3.Describe{ObjectType: 'S'}, &pgproto3.Sync{})
+		live, unnamed := map[string]int{}, false
+		for ready := false; !ready; {
+			msg, err := in.Receive()
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch msg := msg.(type) {
+			case *pgproto3.DataRow:
+				live[string(msg.Values[0])]++
+			case *pgproto3.ParameterDescription:
+				unnamed = true
+			case *pgproto3.ReadyForQuery:
+				ready = true
+			}
+		}
+		for _, a := range gate.Approvals() {
+			switch sql, _ := a.Parameters["sql"].(string); {
+			case !a.Held || sql == "abort" || sql == inventory:
+			case live[sql] > 0:
+				live[sql]--
+			case unnamed:
+				unnamed = false
+			default:
+				t.Errorf("an approval for %q is held but the server has no statement with it", sql)
+			}
+		}
 		for _, name := range names {
 			send(&pgproto3.Bind{PreparedStatement: name}, &pgproto3.Execute{}, &pgproto3.Sync{})
 			check(fmt.Sprintf("statement %q", name), effects(1))

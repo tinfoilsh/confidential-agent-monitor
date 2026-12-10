@@ -78,11 +78,17 @@ func FuzzSelectedMailbox(f *testing.F) {
 				fmt.Fprintf(client, "%s\r\n", lines[1])
 				out, _ = read(tag)
 			}
+			approvals := gate.Approvals()
+			// The server has answered every earlier command, so only this one may still hold its approval.
+			for _, a := range approvals[:max(len(approvals)-1, 0)] {
+				if a.Held {
+					t.Errorf("the approval for %s is still held after the server answered it", a.Title)
+				}
+			}
 			read := marker.FindStringSubmatch(out)
 			if lines[0] != fetch || read == nil {
 				continue
 			}
-			approvals := gate.Approvals()
 			if described := approvals[len(approvals)-1].Parameters["mailbox"]; described != read[1] {
 				t.Errorf("%s read %s but was described as reading %v", tag, read[1], described)
 			}

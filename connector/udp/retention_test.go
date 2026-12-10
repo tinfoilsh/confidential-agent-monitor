@@ -5,7 +5,6 @@ import (
 	"context"
 	"io"
 	"net"
-	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -73,8 +72,18 @@ func FuzzReplies(f *testing.F) {
 		delivered := make(chan struct{}, 1)
 		client, conn := net.Pipe()
 		agent := hooked{Conn: conn, write: func(p []byte) {
-			if !slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool { return a.Held }) {
+			held := 0
+			for _, a := range gate.Approvals() {
+				if a.Held {
+					held++
+				}
+			}
+			if held == 0 {
 				t.Errorf("reply %q reached the agent with no approval held", p)
+			}
+			// Only the datagram being answered and one allowed after it can still hold approvals.
+			if held > 2 {
+				t.Errorf("reply %q reached the agent with %d approvals held", p, held)
 			}
 			if bytes.HasSuffix(p, last) {
 				delivered <- struct{}{}

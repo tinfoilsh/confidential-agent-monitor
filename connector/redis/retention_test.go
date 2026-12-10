@@ -168,11 +168,38 @@ func FuzzRetainedState(f *testing.F) {
 				t.Errorf("EXEC would run %d queued commands with %d approvals held", queued, held)
 			}
 		}
+		reached := map[string]bool{}
 		for _, p := range probes {
 			publish, to, _ := strings.Cut(p.publish, " ")
-			if call(t, publish, channel(to), "m") != "0" && !holds(p.command, p.argument) {
+			key := p.command + " " + channel(p.argument)
+			if reached[key] = call(t, publish, channel(to), "m") != "0"; reached[key] && !holds(p.command, p.argument) {
 				t.Errorf("%s reached the agent with no approval held for %s %s", p.publish, p.command, p.argument)
 			}
+		}
+		// Every approval still held must describe something the server still does or has queued for the connection.
+		oneOffs := 0
+		for _, a := range approvals {
+			argv := a.Parameters["argv"].([]any)
+			switch command := a.Parameters["command"].(string); {
+			case !a.Held:
+			case command == "MONITOR":
+				if !strings.Contains(fields["flags"], "O") {
+					t.Error("an approval for MONITOR is held but the connection does not monitor the server")
+				}
+			case command == "CLIENT|TRACKING" && slices.Contains(argv, any("on")):
+				if !strings.Contains(fields["flags"], "t") {
+					t.Error("an approval for CLIENT TRACKING on is held but the connection does not track keys")
+				}
+			case slices.Contains([]string{"SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE"}, command):
+				if !slices.ContainsFunc(argv[1:], func(arg any) bool { return reached[command+" "+arg.(string)] }) {
+					t.Errorf("an approval for %v is held but none of its channels is still subscribed", argv)
+				}
+			default:
+				oneOffs++
+			}
+		}
+		if queued, _ := strconv.Atoi(fields["multi"]); oneOffs > queued+1 {
+			t.Errorf("%d approvals for finished commands are held with %d commands queued", oneOffs, queued)
 		}
 	})
 }
