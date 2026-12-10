@@ -43,6 +43,9 @@ var (
 	}
 )
 
+// A Query between a Bind and its Sync can make PostgreSQL fail with an internal error, after which its state is undefined.
+const internalError = "XX000"
+
 func op(kind, arg int) byte { return byte(kind + kinds*arg) }
 
 func parseOp(name, query int) byte { return op(parse, name+len(names)*query) }
@@ -121,7 +124,12 @@ func FuzzRetainedStatements(f *testing.F) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if failure, failed := msg.(*pgproto3.ErrorResponse); failed && strings.Contains(failure.Message, `"end"`) {
+			failure, failed := msg.(*pgproto3.ErrorResponse)
+			if failed && failure.Code == internalError {
+				<-sent
+				t.Skip("the server lost track of its transaction")
+			}
+			if failed && strings.Contains(failure.Message, `"end"`) {
 				break
 			}
 		}

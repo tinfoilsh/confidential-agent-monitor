@@ -28,6 +28,9 @@ func FuzzArgv(f *testing.F) {
 			shells = append(shells, found)
 		}
 	}
+	if len(shells) == 0 {
+		f.Skip("no bash, dash or zsh is installed")
+	}
 	f.Add([]byte{0, 3})
 	f.Add([]byte{0, 6})
 	f.Add([]byte{0, 8})

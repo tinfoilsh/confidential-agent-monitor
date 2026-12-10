@@ -199,7 +199,7 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 		}
 	}()
-	statements, retired, since := map[string][]func(){}, []func(){}, int64(0)
+	statements, retired, since, extended := map[string][]func(){}, []func(){}, int64(0), false
 	// The server skips a message only after reporting an error, so a retirement with an error since its batch began keeps its approvals.
 	retire := func(name string, since int64) {
 		mu.Lock()
@@ -242,7 +242,9 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 		case *pgproto3.Query:
 			sql = msg.String
 		case *pgproto3.Parse:
-			sql = msg.Query
+			sql, extended = msg.Query, true
+		case *pgproto3.Bind, *pgproto3.Describe, *pgproto3.Execute, *pgproto3.Close:
+			extended = true
 		case *pgproto3.FunctionCall:
 			err = errors.New("fast-path function calls are not supported")
 		}
@@ -291,12 +293,15 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 				retire(msg.Name, since)
 			}
 		case *pgproto3.Query, *pgproto3.Sync:
-			// The server skips a Query too until the Sync that follows an error.
-			if _, simple := msg.(*pgproto3.Query); simple {
+			_, simple := msg.(*pgproto3.Query)
+			// The server skips a Query too until the Sync that follows an error in an extended message.
+			if !simple || !extended {
+				since = failures.Load()
+			}
+			extended = extended && simple
+			if simple {
 				retire("", since)
 				deallocate(sql, since)()
-			} else {
-				since = failures.Load()
 			}
 			mu.Lock()
 			answers = append(answers, append(retired, finish))

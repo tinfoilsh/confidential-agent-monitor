@@ -82,12 +82,15 @@ func FuzzReplies(f *testing.F) {
 		}}
 		dial := func(ctx context.Context, network, address string) (net.Conn, error) {
 			up, err := new(net.Dialer).DialContext(ctx, network, address)
+			if err != nil {
+				return nil, err
+			}
 			return hooked{Conn: up, close: func() {
 				if !hungUp.Load() {
 					server.WriteTo(last, up.LocalAddr())
 					<-delivered
 				}
-			}}, err
+			}}, nil
 		}
 		target := connector.Target{Host: "127.0.0.1", Port: uint32(server.LocalAddr().(*net.UDPAddr).Port)}
 		done := make(chan struct{})
