@@ -101,7 +101,7 @@ func prepare(tlsConfig func(context.Context, string) *tls.Config, transport http
 	if secret != "" {
 		value = credential.Static(secret)
 	}
-	handler := web.Handler{Setup: setup, Transport: transport, MaxBody: 8 << 20, TLS: tlsConfig,
+	handler := web.Handler{Setup: setup, Transport: transport, MaxBody: 8 << 20, ParseLimit: 8 << 20, TLS: tlsConfig,
 		Placeholder: func(name string) string {
 			if name == credentialName && value.Configured() {
 				return placeholder

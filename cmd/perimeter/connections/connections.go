@@ -44,10 +44,10 @@ import (
 const (
 	DomainSuffix      = ".perimeter"
 	placeholderPrefix = "tfm_"
-	maxBodyBytes      = 8 << 20
+	maxBodyBytes      = 128 << 20
 	// A long agent conversation is one JSON body of several megabytes. A body left unparsed matches no
 	// operation, so the request is refused as unrecognized.
-	maxParsedBodyBytes = maxBodyBytes
+	maxParsedBodyBytes = 8 << 20
 	maxSignedBodyBytes = 16 << 20
 	DialTimeout        = 30 * time.Second
 	RelayDrain         = 10 * time.Second
@@ -57,6 +57,7 @@ const (
 	maxMQTTPending     = 16
 	fingerprintBytes   = 8
 	parseBudgetBytes   = 32 << 20 // body bytes a worker parses and decides at once
+	holdBudgetBytes    = maxBodyBytes // bytes of filtered bodies a worker holds until sent
 )
 
 var (
@@ -216,9 +217,9 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 	p.Discovery = setup.Hosts
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		// Streams share upstream connections, which carry the connection's credentials whichever agent asks.
-		transport, parsing := netx.Transport(h.Dial), semaphore.NewWeighted(parseBudgetBytes)
+		transport, parsing, holding := netx.Transport(h.Dial), semaphore.NewWeighted(parseBudgetBytes), semaphore.NewWeighted(holdBudgetBytes)
 		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
-			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes, Parsing: parsing}.Serve(ctx, conn, name, target, gate)
+			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes, Parsing: parsing, Holding: holding}.Serve(ctx, conn, name, target, gate)
 		}, Close: func() error {
 			transport.CloseIdleConnections()
 			return nil
@@ -301,7 +302,7 @@ func parseTinfoil(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Open = func(ctx context.Context, h worker.Host) (connector.Instance, error) {
-		return t.Open(ctx, setup, h, DomainSuffix, maxBodyBytes, semaphore.NewWeighted(parseBudgetBytes))
+		return t.Open(ctx, setup, h, DomainSuffix, maxParsedBodyBytes, semaphore.NewWeighted(parseBudgetBytes))
 	}
 	return applyHTTPSetup(p, setup, set)
 }

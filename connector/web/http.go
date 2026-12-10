@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -70,6 +72,8 @@ type Handler struct {
 	ParseLimit  int64
 	// Parsing, when set, bounds the body bytes being parsed and decided at once.
 	Parsing Budget
+	// Holding, when set, bounds the bytes of bodies over ParseLimit held until sent; it is required to filter them.
+	Holding Budget
 }
 
 type Budget interface {
@@ -86,11 +90,12 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		c = tls.Server(conn, h.TLS(ctx, target.Host))
 	}
 	netx.ServeConn(ctx, c, &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		decided, err := h.budget(r.Context(), r.ContentLength)
+		decided, sent, err := h.hold(r)
 		if err != nil {
 			http.Error(w, "the connector is busy", http.StatusServiceUnavailable)
 			return
 		}
+		defer sent()
 		request := h.parseRequest(r, target.Host, target.Port)
 		upstreamTransport := h.Transport
 		if h.Prepare != nil && request.Invalid == "" {
@@ -112,6 +117,7 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 		}
 		err = gate(r.Context(), facts.Capture(request.Describe(h.Setup)))
 		decided()
+		r.Body = sending{r.Body, sent}
 		if err != nil {
 			log.Printf("refused %s %s%s: %v", r.Method, r.Host, r.URL.Path, err)
 			http.Error(w, err.Error(), http.StatusForbidden)
@@ -130,12 +136,29 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 	})})
 }
 
-// A body counts against the budget at its declared length, or the body limit, until its request is decided.
+// A body to filter is held until sent, and is held first so a request waiting for room holds no parse budget.
+func (h Handler) hold(r *http.Request) (decided, sent func(), err error) {
+	sent = func() {}
+	if n := r.ContentLength; n > h.ParseLimit && h.filterPaths(r) != nil {
+		if err := h.Holding.Acquire(r.Context(), n); err != nil {
+			return nil, nil, err
+		}
+		sent = sync.OnceFunc(func() { h.Holding.Release(n) })
+	}
+	decided, err = h.budget(r.Context(), r.ContentLength)
+	if err != nil {
+		sent()
+		return nil, nil, err
+	}
+	return decided, sent, nil
+}
+
+// A body counts against the parse budget at its declared length, or the parse limit, until its request is decided.
 func (h Handler) budget(ctx context.Context, size int64) (decided func(), err error) {
 	if h.Parsing == nil {
 		return func() {}, nil
 	}
-	n := h.MaxBody
+	n := h.ParseLimit
 	if size >= 0 {
 		n = min(size, n)
 	}
@@ -143,6 +166,38 @@ func (h Handler) budget(ctx context.Context, size int64) (decided func(), err er
 		return nil, err
 	}
 	return func() { h.Parsing.Release(n) }, nil
+}
+
+// A body over the parse limit is read up to MaxBody, and filtered, only when it is JSON of a declared length that
+// the preset can filter.
+func (h *Handler) filterPaths(r *http.Request) *bodyPaths {
+	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if h.Preset == nil || h.Holding == nil || r.ContentLength < 0 || r.ContentLength > h.MaxBody || !jsonMediaType(mediaType) || len(r.Header.Values("Content-Encoding")) > 0 {
+		return nil
+	}
+	return h.Preset.paths
+}
+
+func jsonMediaType(mediaType string) bool {
+	return slices.Contains(jsonMediaTypes, mediaType) || strings.HasSuffix(mediaType, "+json")
+}
+
+type sending struct {
+	io.ReadCloser
+	sent func()
+}
+
+func (s sending) Read(p []byte) (int, error) {
+	n, err := s.ReadCloser.Read(p)
+	if err == io.EOF {
+		s.sent()
+	}
+	return n, err
+}
+
+func (s sending) Close() error {
+	s.sent()
+	return s.ReadCloser.Close()
 }
 
 type placing struct {
@@ -244,7 +299,7 @@ func (request *Request) capture(h *Handler, r *http.Request, parsed any) error {
 	r.Host = r.URL.Host
 	layer := &HTTPFacts{WebSocket: upgrade, Method: r.Method, Origin: origin, Host: host, Path: r.URL.Path, Query: query, Headers: r.Header.Clone()}
 	request.HTTP = layer
-	if err := inspect(r, layer, h.MaxBody, h.ParseLimit, parsed); err != nil {
+	if err := inspect(r, layer, h.MaxBody, h.ParseLimit, h.filterPaths(r), parsed); err != nil {
 		return err
 	}
 	if upgrade && layer.BodyKind != bodyNone {
@@ -357,13 +412,17 @@ func encodeQuery(q url.Values) string {
 	return strings.ReplaceAll(q.Encode(), "+", "%20")
 }
 
-func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, parsed any) error {
+func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, paths *bodyPaths, parsed any) error {
+	if paths == nil {
+		limit = parseLimit
+	}
 	body, err := readBody(r, limit+1)
 	if err != nil {
 		return err
 	}
 	r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), r.Body))
-	if int64(len(body)) <= limit {
+	whole := int64(len(body)) <= parseLimit
+	if whole {
 		r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
 	}
 	layer.BodyKind = bodyOpaque
@@ -372,7 +431,7 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, parsed 
 	case len(body) == 0:
 		layer.BodyKind = bodyNone
 		return nil
-	case int64(len(body)) > min(limit, parseLimit) || len(r.Header.Values("Content-Encoding")) > 0 || len(types) != 1 || !utf8.Valid(body):
+	case int64(len(body)) > limit || len(r.Header.Values("Content-Encoding")) > 0 || len(types) != 1 || !utf8.Valid(body):
 		return nil
 	}
 	mediaType, params, err := mime.ParseMediaType(types[0])
@@ -380,13 +439,17 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, parsed 
 		return nil
 	}
 	switch {
-	case (slices.Contains(jsonMediaTypes, mediaType) || strings.HasSuffix(mediaType, "+json")) && parsed != nil:
+	case jsonMediaType(mediaType) && parsed != nil:
 		layer.Body, layer.BodyKind = parsed, BodyJSON
-	case slices.Contains(jsonMediaTypes, mediaType) || strings.HasSuffix(mediaType, "+json"):
+	case jsonMediaType(mediaType) && whole:
 		if layer.Body, err = decodeJSON(body); err == nil {
 			layer.BodyKind = BodyJSON
 		}
-	case mediaType == "application/x-www-form-urlencoded":
+	case jsonMediaType(mediaType):
+		if layer.Body, err = filterJSON(body, paths, parseLimit); err == nil {
+			layer.BodyKind, layer.BodyDigest = BodyJSON, fmt.Sprintf("sha256:%x", sha256.Sum256(body))
+		}
+	case mediaType == "application/x-www-form-urlencoded" && whole:
 		form, err := url.ParseQuery(string(body))
 		if err == nil {
 			seen := map[string]bool{}
