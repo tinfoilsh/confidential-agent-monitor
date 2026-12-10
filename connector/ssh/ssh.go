@@ -28,6 +28,9 @@ const (
 
 var refusedRequests = []string{"auth-agent-req@openssh.com", "x11-req"}
 
+// A channel's program stays tracked under the request that started it; other requests end once decided.
+var programRequests = []string{"shell", requestExec, "subsystem"}
+
 type SSH struct {
 	Host    string `json:"host"`
 	Port    int    `json:"port"`
@@ -204,7 +207,10 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 			op, done := context.WithCancel(s.ctx)
 			defer done()
 			relayChannel(up, nc, func(r *ssh.Request) error {
-				_, err := s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil))
+				end, err := s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil))
+				if !slices.Contains(programRequests, r.Type) {
+					end()
+				}
 				return err
 			})
 		})
