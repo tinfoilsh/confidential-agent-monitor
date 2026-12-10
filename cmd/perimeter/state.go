@@ -23,6 +23,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/migrate"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/sandbox"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/credential"
+	"github.com/tinfoilsh/confidential-agent-monitor/connector/worker"
 	"github.com/tinfoilsh/confidential-agent-monitor/core"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/admission"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/approval"
@@ -44,8 +45,14 @@ const (
 	signInClient         = "Perimeter"
 	// Events being decided hold at most this many bytes; each costs several times its size while decoded.
 	eventBudgetBytes = 128 << 20
-	// An identity holds at most this many streams open, over all of its SSH connections.
-	maxIdentityStreams = 128
+	// The heap may grow to twice its live bytes within a limit of half the memory, so admitted bytes stay under a quarter.
+	memoryBudgetDivisor = 4
+	defaultMemoryLimit  = 2 << 30
+	// An open stream holds relay buffers here, its share of a worker, and what x/crypto/ssh lets the agent send unread.
+	streamBytes      = 192<<10 + sshChannelWindow
+	sshChannelWindow = 2 << 20
+	// A stream waiting for room holds its goroutine and x/crypto/ssh's channel state.
+	waitingStreamBytes = 8 << 10
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -76,13 +83,16 @@ type state struct {
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
 	events     *semaphore.Weighted
-	streams    map[string]int
+	// Open streams wait on standing and worker events on flow, so neither wait holds what the other needs.
+	standing, waiting, flow *semaphore.Weighted
 }
 
 type held struct{ *state }
 
-func newState(life context.Context, bucket *blob.Bucket) *state {
-	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), streams: map[string]int{}}
+func newState(life context.Context, bucket *blob.Bucket, budget int64) *state {
+	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes),
+		standing: semaphore.NewWeighted(budget * 11 / 16), waiting: semaphore.NewWeighted(budget / 16),
+		flow: semaphore.NewWeighted(max(budget/4, worker.MaxMessage))}
 	s.relays = s.routes.Transport()
 	s.admissions.L = &s.mu
 	s.records = approval.NewRecords(&s.mu, maxRecords, func(r *record) bool { return r.State == format.RecordPending })

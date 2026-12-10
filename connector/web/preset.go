@@ -85,6 +85,7 @@ type Preset struct {
 	TrailingSlash  bool                 `json:"trailing_slash,omitempty"`
 	routes         map[routeKey]*routeNode
 	hosts          map[string][][]pathPart
+	paths          *bodyPaths
 }
 
 func (p *Preset) UnmarshalJSON(raw []byte) error {
@@ -480,6 +481,7 @@ type compiledOperation struct {
 	keys         []*regexp.Regexp
 	fields       map[string]func(any) (any, bool)
 	headers      []headerCondition
+	wholeBody    []string
 }
 
 type routeKey struct{ origin, method string }
@@ -511,6 +513,8 @@ func (p *Preset) compile() error {
 		}
 	}
 	p.routes = map[routeKey]*routeNode{}
+	p.paths = &bodyPaths{children: map[string]*bodyPaths{}}
+	graphQL := false
 	for id, operation := range p.Operations {
 		operation.ID = id
 		o := &operation
@@ -571,6 +575,23 @@ func (p *Preset) compile() error {
 				if err != nil {
 					return err
 				}
+				p.paths.add(at)
+			}
+		}
+		graphQL = graphQL || o.Body == bodyGraphQL
+		for name, s := range o.Scope {
+			at, body := s.At, s.From == "body"
+			if s.From == "http" {
+				rest, under := strings.CutPrefix(s.At, "/body")
+				at, body = rest, under && (rest == "" || rest[0] == '/')
+			}
+			switch {
+			case s.From == "argument":
+				graphQL = true
+			case body && at == "":
+				op.wholeBody = append(op.wholeBody, name)
+			case body:
+				p.paths.add(at)
 			}
 		}
 		key := routeKey{o.Origin, o.Method}
@@ -609,6 +630,9 @@ func (p *Preset) compile() error {
 		} else {
 			node.exact = append(node.exact, op)
 		}
+	}
+	if graphQL {
+		p.paths = nil
 	}
 	return nil
 }
@@ -718,6 +742,12 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	for name, value := range hosts[o.Origin] {
 		if _, selected := o.Scope[name]; !selected {
 			parameters[name] = value
+		}
+	}
+	// A filtered body stands for the whole one only by its digest.
+	if h.BodyDigest != "" {
+		for _, name := range matched.wholeBody {
+			parameters[name] = h.BodyDigest
 		}
 	}
 	grant := facts.Project(parameters, o.Grant)

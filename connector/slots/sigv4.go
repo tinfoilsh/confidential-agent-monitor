@@ -23,6 +23,7 @@ import (
 const (
 	sigV4Credential = "AWS4-HMAC-SHA256 Credential="
 	unsignedTrailer = "STREAMING-UNSIGNED-PAYLOAD-TRAILER"
+	unsignedPayload = "UNSIGNED-PAYLOAD"
 )
 
 type SigV4 struct {
@@ -83,7 +84,12 @@ func presigned(query url.Values) bool {
 
 func sign(r *http.Request, keys aws.Credentials, s *SigV4, now time.Time, limit int64) error {
 	hash := r.Header.Get("X-Amz-Content-Sha256")
-	if hash != unsignedTrailer {
+	switch {
+	case hash == unsignedTrailer:
+	// Only S3 accepts an unsigned payload, and it needs the length declared; the body is sent as it arrives.
+	case s.Service == "s3" && r.ContentLength > limit:
+		hash = unsignedPayload
+	default:
 		var body []byte
 		if r.Body != nil {
 			var err error

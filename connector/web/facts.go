@@ -18,6 +18,7 @@ type HTTPFacts struct {
 	Secrets    []string       `json:"secrets"`
 	BodyKind   string         `json:"body_kind"`
 	Body       any            `json:"body,omitempty"`
+	BodyDigest string         `json:"body_digest,omitempty"`
 	Form       url.Values     `json:"form,omitempty"`
 	HeaderJSON map[string]any `json:"header_json,omitempty"`
 }

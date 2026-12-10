@@ -27,6 +27,14 @@ type DialContext = func(ctx context.Context, network, address string) (net.Conn,
 // NetworkHeader names a CONNECT stream's network: tcp when absent, or udp for a stream that carries Datagrams.
 const NetworkHeader = "X-Monitor-Network"
 
+const (
+	// An HTTP/2 response is buffered at most this far ahead of its reader, and a connection this far ahead of all of its.
+	upstreamStreamWindow     = 1 << 20
+	upstreamConnectionWindow = 8 << 20
+	// Each direction of a relay holds a buffer of this size, idle or not.
+	relayBufferBytes = 8 << 10
+)
+
 func Proxy(dial DialContext, drain time.Duration) Open {
 	return func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
 		upstream, err := dial(ctx, network, net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10)))
@@ -63,6 +71,7 @@ func Transport(dial DialContext) *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = dial
+	transport.HTTP2 = &http.HTTP2Config{MaxReceiveBufferPerStream: upstreamStreamWindow, MaxReceiveBufferPerConnection: upstreamConnectionWindow}
 	return transport
 }
 
@@ -166,7 +175,7 @@ func Relay(ctx context.Context, a, b net.Conn, drain time.Duration) {
 	defer func() { closeBoth(); <-fromA; <-fromB }()
 	copyTo := func(dst, src net.Conn, done chan<- struct{}) {
 		defer close(done)
-		_, err := io.Copy(dst, src)
+		_, err := io.CopyBuffer(dst, src, make([]byte, relayBufferBytes))
 		if writer, ok := dst.(interface{ CloseWrite() error }); err == nil && ok {
 			if writer.CloseWrite() == nil {
 				return
