@@ -271,7 +271,8 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
-  unlock(generation?: number, signal?: AbortSignal): Promise<View>;
+  // An admin's unlock replies with nothing; read the overview after it.
+  unlock(generation?: number, signal?: AbortSignal): Promise<View | null>;
   onboard(
     view: View,
     choices: OnboardingChoices,
