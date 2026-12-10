@@ -120,7 +120,7 @@ func Launch(ctx context.Context, start func(ctx context.Context, config []byte, 
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxMessage {
+	if len(raw) > MaxMessage {
 		return nil, errors.New("worker configuration exceeds size limit")
 	}
 	grants.Secrets = maps.Clone(grants.Secrets)
@@ -316,8 +316,8 @@ func (p *Process) stream(r *http.Request) (*stream, error) {
 // An allowed call stays open while its operation runs, which is as long as the gate's context lasts.
 func (p *Process) gate(w http.ResponseWriter, r *http.Request) {
 	n, paid := r.ContentLength, int64(0)
-	if n < 0 || n > maxMessage {
-		n = maxMessage
+	if n < 0 || n > MaxMessage {
+		n = MaxMessage
 	}
 	if p.grants.Flow != nil {
 		if err := p.grants.Flow.Acquire(r.Context(), n); err != nil {

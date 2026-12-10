@@ -42,7 +42,7 @@ const (
 	SignInAction = "session.sign-in"
 
 	// Go's HTTP/2 client writes a request body through a buffer of at most this size.
-	http2WriteBufferBytes = 512 << 10
+	HTTP2WriteBufferBytes = 512 << 10
 )
 
 var (
@@ -166,9 +166,9 @@ func (h Handler) held(r *http.Request) int64 {
 	if h.Holding == nil || n == 0 || r.Body == nil || r.Body == http.NoBody {
 		return 0
 	}
-	write := int64(http2WriteBufferBytes)
-	if n > 0 {
-		write = min(n+1, write)
+	write := int64(HTTP2WriteBufferBytes)
+	if n > 0 && n < write {
+		write = n + 1
 	}
 	if n > h.ParseLimit && h.filterPaths(r) != nil {
 		return n + write

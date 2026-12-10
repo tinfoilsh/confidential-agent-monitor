@@ -37,7 +37,7 @@ func (dial dialFunc) transport(l Limits) *http.Transport {
 
 const (
 	// Gate facts carry the inspected body (up to 8 MiB of JSON), grown by escaping.
-	maxMessage = 64 << 20
+	MaxMessage = 64 << 20
 	maxHeader  = 16 << 10
 	// A declared length is allocated only this far before its bytes arrive.
 	maxPreallocated = 1 << 20
@@ -72,7 +72,7 @@ type streamInfo struct {
 
 // A declared length is allocated at once as far as the caller has paid for it, or maxPreallocated.
 func readBody(r io.Reader, size, paid int64) ([]byte, error) {
-	if size > maxMessage {
+	if size > MaxMessage {
 		return nil, errors.New("host message exceeds size limit")
 	}
 	if size >= 0 && size <= max(paid, maxPreallocated) {
@@ -86,11 +86,11 @@ func readBody(r io.Reader, size, paid int64) ([]byte, error) {
 		_, err := io.CopyN(&raw, r, size)
 		return raw.Bytes(), err
 	}
-	raw, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
+	raw, err := io.ReadAll(io.LimitReader(r, MaxMessage+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(raw) > maxMessage {
+	if len(raw) > MaxMessage {
 		return nil, errors.New("host message exceeds size limit")
 	}
 	return raw, nil
@@ -127,7 +127,7 @@ func call(ctx context.Context, transport http.RoundTripper, path string, input, 
 	}
 	defer resp.Body.Close()
 	if output == nil {
-		_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, maxMessage))
+		_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, MaxMessage))
 		return err
 	}
 	return readJSON(resp.Body, output)
@@ -135,7 +135,7 @@ func call(ctx context.Context, transport http.RoundTripper, path string, input, 
 
 // The response of an allowed call stays open until ctx ends, unless the caller closes it.
 func post(ctx context.Context, transport http.RoundTripper, path string, body []byte) (*http.Response, error) {
-	if len(body) > maxMessage {
+	if len(body) > MaxMessage {
 		return nil, errors.New("host message exceeds size limit")
 	}
 	r, err := http.NewRequestWithContext(ctx, "POST", "http://connector"+path, &sendOnce{body: body})

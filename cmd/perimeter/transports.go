@@ -250,7 +250,12 @@ func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
 func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		sshtransport.ServeDirect(chans, reqs, func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
-			if err := s.standing.Acquire(ctx, streamBytes); err != nil {
+			if !s.waiting.TryAcquire(waitingStreamBytes) {
+				return errTooManyWaiting
+			}
+			err := s.standing.Acquire(ctx, streamBytes)
+			s.waiting.Release(waitingStreamBytes)
+			if err != nil {
 				return err
 			}
 			defer s.standing.Release(streamBytes)
@@ -263,6 +268,8 @@ func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 		})
 	}
 }
+
+var errTooManyWaiting = errors.New("too many connections are waiting for memory")
 
 func (s *state) open(ctx context.Context, fingerprint, network, host string, port uint32, accept func() (net.Conn, error)) error {
 	if network == "tcp" && sandbox.ReservedRoute(host) {
