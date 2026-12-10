@@ -34,6 +34,7 @@ import (
 	"gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sync/semaphore"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -85,12 +86,14 @@ type state struct {
 	events     *semaphore.Weighted
 	// Open streams wait on standing and worker events on flow, so neither wait holds what the other needs.
 	standing, waiting, flow *semaphore.Weighted
+	unlocks                 *rate.Limiter
 }
 
 type held struct{ *state }
 
 func newState(life context.Context, bucket *blob.Bucket, budget int64) *state {
 	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes),
+		unlocks:  rate.NewLimiter(rate.Every(unlockAttemptInterval), unlockAttemptBurst),
 		standing: semaphore.NewWeighted(budget * 11 / 16), waiting: semaphore.NewWeighted(budget / 16),
 		flow: semaphore.NewWeighted(max(budget/4, worker.MaxMessage))}
 	s.relays = s.routes.Transport()
@@ -143,7 +146,8 @@ func (s held) matchesStorageKey(key []byte) bool {
 	return subtle.ConstantTimeCompare(key, s.storageKey) == 1
 }
 
-func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, error) {
+// A nil slot is the owner's key; an admin's slot unlocks only a state that still records it.
+func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, slot *unlockSlot) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !acceptsPassphrase && len(key) != sealedlog.KeyBytes {
@@ -205,6 +209,9 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64) (bool, e
 	cfg, err := config.Load(source, s.presetLoader(ctx, sealer), connections.Operations)
 	if err != nil {
 		return false, err
+	}
+	if slot != nil && !slot.admitted(doc, cfg) {
+		return false, errNotAdmin
 	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, authority, signer)
 	if err != nil {

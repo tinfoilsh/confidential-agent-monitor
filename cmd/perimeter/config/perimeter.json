@@ -3,6 +3,7 @@
   "catalog": {
     "actions": {
       "overview.read": { "title": "Read the overview", "effects": ["read"] },
+      "overview.read.panel": { "title": "Open the Perimeter panel over SSH", "effects": ["read"] },
       "policy.read": { "title": "Read the policy", "effects": ["read"] },
       "policy.read.global": { "title": "Read the global policy and connections", "effects": ["read"] },
       "policy.preview": { "title": "Preview a policy", "effects": ["read"] },

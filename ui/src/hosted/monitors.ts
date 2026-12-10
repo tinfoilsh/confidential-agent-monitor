@@ -2,7 +2,7 @@ import { Verifier } from "@tinfoilsh/verifier";
 import { EnclaveHTTPClient } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
-import { sshPublicKey, unb64u, type MKBinding } from "./contract";
+import { ownerSSHKey, sshPublicKey, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
@@ -241,7 +241,7 @@ export async function openMonitor({
     call(
       method,
       path,
-      path.split("?")[0] === "/unlock"
+      method === "POST" && path.split("?")[0] === "/unlock"
         ? { ...(body as object), storage_key: storageKey }
         : body,
       floor,
@@ -266,6 +266,21 @@ export async function openMonitor({
   };
   // The Monitor refuses saved state that is missing or older than the recovered generation.
   const snapshot: Snapshot = await client.read(signal);
+  // An admin sends its unlock key only to enroll it, once it finds the owner's mark on its identity and no slot.
+  const own = ownerSSHKey(seed);
+  if (
+    Object.values(snapshot.view.config.identities ?? {}).some(
+      (identity) => identity.key === own && identity.unlock,
+    )
+  )
+    await client
+      .call("GET", "/unlock", null, signal)
+      .then((enrolled) => enrolled || client.unlock(undefined, signal))
+      .catch((cause) =>
+        onCheckpoint(
+          `This Perimeter did not take your unlock key: ${cause instanceof Error ? cause.message : cause}`,
+        ),
+      );
   signal.throwIfAborted();
   checkHostKey(snapshot.view.host_key, hostKey());
   return {

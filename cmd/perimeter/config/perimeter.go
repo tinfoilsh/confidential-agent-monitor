@@ -17,6 +17,7 @@ const (
 // Actions on the perimeter connection, as perimeter.json defines them.
 const (
 	OverviewRead       = "overview.read"
+	OverviewPanel      = "overview.read.panel"
 	PolicyRead         = "policy.read"
 	PolicyReadGlobal   = "policy.read.global"
 	PolicyPreview      = "policy.preview"

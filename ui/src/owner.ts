@@ -83,6 +83,8 @@ export type Identity = {
   key?: string;
   certificate?: boolean;
   sandbox?: { source: string; instance_id: string };
+  // Only the owner sets this; it lets the key unlock the Perimeter with an unlock key of its own.
+  unlock?: boolean;
   groups?: string[];
   connections?: Record<string, Access>;
   rules?: Record<string, Rule>;
@@ -269,7 +271,8 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
-  unlock(generation?: number, signal?: AbortSignal): Promise<View>;
+  // An admin's unlock replies with nothing; read the overview after it.
+  unlock(generation?: number, signal?: AbortSignal): Promise<View | null>;
   onboard(
     view: View,
     choices: OnboardingChoices,
@@ -608,15 +611,15 @@ export function ownerApi(
   return {
     async read(signal) {
       const path = "/requests";
-      const [view, requests] = await Promise.all([
-        snapshot("GET", "/", undefined, signal),
-        get<RequestRecord[] | null>(path, signal),
-      ]).catch(async (err) => {
+      const load = () =>
+        Promise.all([
+          snapshot("GET", "/", undefined, signal),
+          get<RequestRecord[] | null>(path, signal),
+        ]);
+      const [view, requests] = await load().catch(async (err) => {
         if (err.status !== 423 || minimum === undefined) throw err;
-        return [
-          await unlock(minimum, signal),
-          await get<RequestRecord[] | null>(path, signal),
-        ] as const;
+        await unlock(minimum, signal);
+        return load();
       });
       return { view: checked(view), requests: requests ?? [] };
     },
@@ -2010,6 +2013,7 @@ export const edits = {
     type: IdentityType,
     device?: DeviceDraft,
     data: Json = true,
+    unlock?: boolean,
   ) => [
     ...sourceChanges({
       identities: {
@@ -2019,6 +2023,7 @@ export const edits = {
             device && Object.keys(device.actions).length
               ? { [PERIMETER]: { actions: device.actions } }
               : {},
+          ...(unlock && { unlock }),
         },
       },
     }),

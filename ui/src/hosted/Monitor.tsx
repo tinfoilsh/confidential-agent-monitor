@@ -387,6 +387,7 @@ export default function Monitor(props: { session: Session }) {
                     href("join", opened.resource.owner_public_key)
                   : undefined
               }
+              admins={opened.resource.owner_public_key === ownerKey(opened.row)}
               members={(name, identity) =>
                 bunkerMembers(
                   opened,

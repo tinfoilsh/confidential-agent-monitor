@@ -38,6 +38,8 @@ const (
 	readHeaderTimeout = 30 * time.Second
 	preflightMaxAge   = 600
 	ownerHost         = "owner" + connections.DomainSuffix
+	// A member's key reaches its own API through the owner panel by logging in as this user.
+	ownerSSHUser = "owner"
 
 	authBearer = "bearer"
 	authSSH    = "ssh"
@@ -81,7 +83,10 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	if o != nil {
 		mode = authSSH
 	}
-	if ui != nil {
+	panel := func(api http.Handler) http.Handler {
+		if ui == nil {
+			return api
+		}
 		app := http.NewServeMux()
 		app.Handle("/", api)
 		app.Handle("GET /app/auth.json", jsonHandler(0, func(_ *http.Request, _ struct{}) (any, error) {
@@ -91,8 +96,9 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			w.Header().Set("Cache-Control", "no-store")
 			ui.ServeHTTP(w, r)
 		})
-		api = app
+		return app
 	}
+	api = panel(api)
 
 	handler := http.NewServeMux()
 	handler.Handle("GET /healthz", api)
@@ -129,9 +135,13 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			case err == nil && open.Open == openRPC:
 				served := api
 				if !isOwner {
-					served = s.identityAdmin(ctx, end, member, "", true)
+					served = s.memberAPI(ctx, end, member)
 				}
-				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
+				rpc := s.ownerRPC(served, isOwner)
+				if !isOwner {
+					rpc = s.memberRPC(end, member, rpc)
+				}
+				c.ServeRPC(ctx, maxCallBytes, maxCalls, rpc)
 			case err == nil && open.Open == openRelay:
 				if err := s.authorizeRelay(ctx, end, isOwner, member, open.InstanceID); err != nil {
 					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
@@ -154,7 +164,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	context.AfterFunc(serving, func() {
 		sshListener.Close()
 	})
-	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.handlerForKey(o, api), func(err error) { log.Printf("ssh: %v", err) })
+	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.handlerForKey(o, api, panel), func(err error) { log.Printf("ssh: %v", err) })
 	stop(errors.New("the SSH listener closed"))
 	if ctx.Err() != nil {
 		return nil
@@ -162,10 +172,13 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	return context.Cause(serving)
 }
 
-func (s *state) handlerForKey(o *owner, api http.Handler) sshtransport.HandlerForKey {
+func (s *state) handlerForKey(o *owner, api http.Handler, panel func(http.Handler) http.Handler) sshtransport.HandlerForKey {
 	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
 		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
 			return s.ownerTunnel(api), nil
+		}
+		if _, certified := key.(*ssh.Certificate); o != nil && !certified && conn.User() == ownerSSHUser && s.admitsPanel(ssh.FingerprintSHA256(key)) {
+			return s.memberTunnel(ssh.FingerprintSHA256(key), panel), nil
 		}
 		if publisher, err := s.routes.PublisherTunnel(conn.User(), key, func(fingerprint string) (bool, error) {
 			if _, unlocked := s.generation(); !unlocked {
@@ -242,7 +255,26 @@ func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		go ssh.DiscardRequests(reqs)
 		for nc := range chans {
-			go s.serveOwnerChannel(nc, api)
+			go s.serveOwnerChannel(nc, api, true)
+		}
+	}
+}
+
+// A member's SSH session serves the same API as its Noise session, for as long as the connection lasts.
+func (s *state) memberTunnel(fingerprint string, panel func(http.Handler) http.Handler) sshtransport.Handler {
+	return func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+		ctx, end := context.WithCancel(s.life)
+		defer end()
+		stop := context.AfterFunc(ctx, func() { conn.Close() })
+		defer stop()
+		api := panel(s.memberAPI(ctx, end, fingerprint))
+		go ssh.DiscardRequests(reqs)
+		for nc := range chans {
+			if !s.admitsPanel(fingerprint) {
+				nc.Reject(ssh.Prohibited, errNotMember.Error())
+				continue
+			}
+			go s.serveOwnerChannel(nc, api, false)
 		}
 	}
 }
@@ -345,7 +377,7 @@ type ownerChannelRequest struct {
 
 type sshGeneration struct{ Generation uint64 }
 
-func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
+func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, isOwner bool) {
 	if nc.ChannelType() != sshChannel {
 		nc.Reject(ssh.Prohibited, "owner connections only serve the owner UI and API")
 		return
@@ -380,7 +412,7 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 		}
 		return nil
 	}
-	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
+	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge, isOwner), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	netx.ServeConn(ctx, conn, server)
 }
 
@@ -396,7 +428,7 @@ func validOptions(o ownerChannelRequest) bool {
 	return err == nil && host == "127.0.0.1" && port != "" && !strings.ContainsAny(port, "/?#@ ")
 }
 
-func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error) http.Handler {
+func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error, isOwner bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -426,7 +458,13 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 			http.NotFound(w, r)
 			return
 		}
-		r = r.Clone(withCaller(r.Context(), caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token}))
+		ctx := r.Context()
+		if isOwner {
+			ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token})
+		}
+		r = r.Clone(ctx)
+		// The host was checked above; the API answers as over Noise, whose requests name none.
+		r.Host = ""
 		r.URL.Path = apiPath
 		r.URL.RawPath = ""
 		api.ServeHTTP(w, r)
@@ -463,7 +501,7 @@ func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, n
 	}
 }
 
-// A member's hello names the enrolled key that signs it.
+// A member's hello names the enrolled key that signs it, checked before membership so a stranger cannot test someone else's key.
 func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
 		Key string `json:"key"`
@@ -474,10 +512,40 @@ func (s *state) sessionMember(binding, first []byte) (string, error) {
 		return "", errNotMember
 	}
 	fingerprint := ssh.FingerprintSHA256(key)
-	if _, known := s.identities.Lookup(fingerprint); !known {
+	if noisetransport.Signed(key, sessionSignaturePrefix)(binding, first) != nil || !s.admitsMember(fingerprint) {
 		return "", errNotMember
 	}
-	return fingerprint, noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
+	return fingerprint, nil
+}
+
+// A locked Perimeter knows no identity, so it admits any key until it unlocks.
+func (s *state) admitsMember(fingerprint string) bool {
+	if _, unlocked := s.generation(); !unlocked {
+		return true
+	}
+	_, known := s.identities.Lookup(fingerprint)
+	return known
+}
+
+// A locked Perimeter lets any key try to unlock it over SSH; an unlocked one opens the panel to identities whose access allows it, and every other login keeps its usual path.
+func (s *state) admitsPanel(fingerprint string) bool {
+	st := s.settings.Load()
+	if st == nil {
+		return true
+	}
+	p, known := s.identities.Lookup(fingerprint)
+	return known && !st.ActionOff(p, config.OverviewPanel)
+}
+
+// A session admitted while locked ends at its first call once the Perimeter unlocks without knowing its key, before the call can learn anything.
+func (s *state) memberRPC(end func(), fingerprint string, rpc func(context.Context, noisetransport.Call) noisetransport.Reply) func(context.Context, noisetransport.Call) noisetransport.Reply {
+	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
+		if !s.admitsMember(fingerprint) {
+			end()
+			return noisetransport.Reply{Status: http.StatusForbidden, Body: []byte(errNotMember.Error())}
+		}
+		return rpc(ctx, call)
+	}
 }
 
 // A member's relay to a bunker is its own stream, opened by the relay route's call and held while the relay runs.

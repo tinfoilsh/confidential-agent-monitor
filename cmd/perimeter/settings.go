@@ -113,6 +113,9 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	if err != nil {
 		return err
 	}
+	if c, _ := callerFrom(ctx); c.Name != config.OwnerName && !maps.Equal(adminKeys(current.Config), adminKeys(cfg)) {
+		return errUnlockOwner
+	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
 	if err != nil {
 		return err
@@ -268,10 +271,20 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			delete(next.Used, name)
 		}
 	}
+	var revoked []string
+	next.UnlockSlots = maps.Clone(current.UnlockSlots)
+	maps.DeleteFunc(next.UnlockSlots, func(fingerprint, name string) bool {
+		if isAdmin(plan.next.Config, fingerprint) {
+			return false
+		}
+		revoked = append(revoked, name)
+		return true
+	})
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {
 		return err
 	}
+	s.deleteUnlockSlots(ctx, revoked...)
 
 	// An answered proposal must leave pending before the loop below would outdate it.
 	if saved != nil {

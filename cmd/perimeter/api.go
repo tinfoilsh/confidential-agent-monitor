@@ -174,7 +174,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		req.Generation = max(req.Generation, c.MinGeneration)
 		defer clear(key)
 		ctx := withCaller(r.Context(), c)
-		initialized, err := s.unlock(ctx, key, req.Generation)
+		initialized, err := s.unlock(ctx, key, req.Generation, nil)
 		if err == nil && req.DeviceKey != "" {
 			err = s.restoreDevice(ctx, req.DeviceKey)
 		}

@@ -423,7 +423,9 @@ export function AddAgent() {
     [key, setKey] = createSignal(""),
     [bunkerName, setBunkerName] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
-    [bunkers, setBunkers] = createSignal<string[]>([]);
+    [bunkers, setBunkers] = createSignal<string[]>([]),
+    [admin, setAdmin] = createSignal(false);
+  const admins = () => kind() === "member" && m.options.admins;
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
     if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
@@ -473,6 +475,7 @@ export function AddAgent() {
             Object.fromEntries(
               members.map((added) => [added.bunker, added.id]),
             ),
+            admins() && admin(),
           ),
           href("agents", name),
         )
@@ -576,6 +579,22 @@ export function AddAgent() {
                   />
                 }
               />
+              <Show when={admins()}>
+                <div class="acct">
+                  <label class="row">
+                    <span class="access-toggle">
+                      <Icon name="key" />
+                      <b class="truncate">Admin: unlocks with their own key</b>
+                    </span>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={admin()}
+                      onChange={(e) => setAdmin(e.currentTarget.checked)}
+                    />
+                  </label>
+                </div>
+              </Show>
             </div>
           </div>
           <Show when={memberBunkers().length}>
