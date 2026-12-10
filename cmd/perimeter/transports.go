@@ -38,6 +38,8 @@ const (
 	readHeaderTimeout = 30 * time.Second
 	preflightMaxAge   = 600
 	ownerHost         = "owner" + connections.DomainSuffix
+	// A member's key reaches its own API through the owner panel by logging in as this user.
+	ownerSSHUser = "owner"
 
 	authBearer = "bearer"
 	authSSH    = "ssh"
@@ -81,7 +83,10 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	if o != nil {
 		mode = authSSH
 	}
-	if ui != nil {
+	panel := func(api http.Handler) http.Handler {
+		if ui == nil {
+			return api
+		}
 		app := http.NewServeMux()
 		app.Handle("/", api)
 		app.Handle("GET /app/auth.json", jsonHandler(0, func(_ *http.Request, _ struct{}) (any, error) {
@@ -91,8 +96,9 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			w.Header().Set("Cache-Control", "no-store")
 			ui.ServeHTTP(w, r)
 		})
-		api = app
+		return app
 	}
+	api = panel(api)
 
 	handler := http.NewServeMux()
 	handler.Handle("GET /healthz", api)
@@ -158,7 +164,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	context.AfterFunc(serving, func() {
 		sshListener.Close()
 	})
-	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.handlerForKey(o, api), func(err error) { log.Printf("ssh: %v", err) })
+	sshtransport.Serve(sshListener, s.hostKey, sshLimits, s.handlerForKey(o, api, panel), func(err error) { log.Printf("ssh: %v", err) })
 	stop(errors.New("the SSH listener closed"))
 	if ctx.Err() != nil {
 		return nil
@@ -166,10 +172,16 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 	return context.Cause(serving)
 }
 
-func (s *state) handlerForKey(o *owner, api http.Handler) sshtransport.HandlerForKey {
+func (s *state) handlerForKey(o *owner, api http.Handler, panel func(http.Handler) http.Handler) sshtransport.HandlerForKey {
 	return func(conn ssh.ConnMetadata, key ssh.PublicKey) (sshtransport.Handler, error) {
 		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
-			return s.ownerTunnel(api), nil
+			return s.ownerTunnel(api, ""), nil
+		}
+		if fingerprint := ssh.FingerprintSHA256(key); o != nil && conn.User() == ownerSSHUser {
+			if !s.admitsMember(fingerprint) {
+				return nil, errNoAccess
+			}
+			return s.memberTunnel(fingerprint, panel), nil
 		}
 		if publisher, err := s.routes.PublisherTunnel(conn.User(), key, func(fingerprint string) (bool, error) {
 			if _, unlocked := s.generation(); !unlocked {
@@ -242,12 +254,24 @@ func (s *state) registerCertificate(p facts.Principal, expires time.Time) (err e
 	return err
 }
 
-func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
+// An empty member serves the owner.
+func (s *state) ownerTunnel(api http.Handler, member string) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		go ssh.DiscardRequests(reqs)
 		for nc := range chans {
-			go s.serveOwnerChannel(nc, api)
+			go s.serveOwnerChannel(nc, api, member)
 		}
+	}
+}
+
+// A member's SSH session serves the same API as its Noise session, for as long as the connection lasts.
+func (s *state) memberTunnel(fingerprint string, panel func(http.Handler) http.Handler) sshtransport.Handler {
+	return func(conn *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
+		ctx, end := context.WithCancel(s.life)
+		defer end()
+		stop := context.AfterFunc(ctx, func() { conn.Close() })
+		defer stop()
+		s.ownerTunnel(panel(s.memberAPI(ctx, end, fingerprint)), fingerprint)(conn, chans, reqs)
 	}
 }
 
@@ -360,7 +384,7 @@ type ownerChannelRequest struct {
 
 type sshGeneration struct{ Generation uint64 }
 
-func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
+func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, member string) {
 	if nc.ChannelType() != sshChannel {
 		nc.Reject(ssh.Prohibited, "owner connections only serve the owner UI and API")
 		return
@@ -368,6 +392,10 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 	var options ownerChannelRequest
 	if err := ssh.Unmarshal(nc.ExtraData(), &options); err != nil || !validOptions(options) {
 		nc.Reject(ssh.Prohibited, "invalid owner channel options")
+		return
+	}
+	if member != "" && !s.admitsMember(member) {
+		nc.Reject(ssh.Prohibited, errNotMember.Error())
 		return
 	}
 	if s.generationBehind(options.Generation) {
@@ -395,7 +423,7 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler) {
 		}
 		return nil
 	}
-	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
+	server := &http.Server{Handler: ownerPanelHandler(api, options, acknowledge, member), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: time.Minute, IdleTimeout: time.Minute, MaxHeaderBytes: 8192}
 	netx.ServeConn(ctx, conn, server)
 }
 
@@ -411,7 +439,7 @@ func validOptions(o ownerChannelRequest) bool {
 	return err == nil && host == "127.0.0.1" && port != "" && !strings.ContainsAny(port, "/?#@ ")
 }
 
-func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error) http.Handler {
+func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledge func() error, member string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -441,7 +469,13 @@ func ownerPanelHandler(api http.Handler, options ownerChannelRequest, acknowledg
 			http.NotFound(w, r)
 			return
 		}
-		r = r.Clone(withCaller(r.Context(), caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token}))
+		ctx := r.Context()
+		if member == "" {
+			ctx = withCaller(ctx, caller{Name: config.OwnerName, MinGeneration: options.Generation, Acknowledge: acknowledge, Session: options.Token})
+		}
+		r = r.Clone(ctx)
+		// The host was checked above; the API answers as over Noise, whose requests name none.
+		r.Host = ""
 		r.URL.Path = apiPath
 		r.URL.RawPath = ""
 		api.ServeHTTP(w, r)

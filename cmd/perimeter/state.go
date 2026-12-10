@@ -379,6 +379,9 @@ func (s *state) memberAPI(ctx context.Context, end func(), fingerprint string) h
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case !s.admitsMember(fingerprint):
+			end()
+			fail(w, errNotMember)
 		case r.URL.Path == "/unlock":
 			unlock(w, r)
 		case s.settings.Load() == nil:
