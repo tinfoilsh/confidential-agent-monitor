@@ -17,6 +17,7 @@ const (
 // Actions on the perimeter connection, as perimeter.json defines them.
 const (
 	OverviewRead       = "overview.read"
+	OverviewPanel      = "overview.read.panel"
 	PolicyRead         = "policy.read"
 	PolicyReadGlobal   = "policy.read.global"
 	PolicyPreview      = "policy.preview"
@@ -36,7 +37,6 @@ const (
 	BunkersRelay       = "bunkers.relay"
 	RoutesPublish      = "routes.publish"
 	PushWrite          = "push.write"
-	PanelSSH           = "panel.ssh"
 )
 
 // Enrolling a device grants these on the perimeter connection.

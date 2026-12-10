@@ -3,6 +3,7 @@
   "catalog": {
     "actions": {
       "overview.read": { "title": "Read the overview", "effects": ["read"] },
+      "overview.read.panel": { "title": "Open the Perimeter panel over SSH", "effects": ["read"] },
       "policy.read": { "title": "Read the policy", "effects": ["read"] },
       "policy.read.global": { "title": "Read the global policy and connections", "effects": ["read"] },
       "policy.preview": { "title": "Preview a policy", "effects": ["read"] },
@@ -21,8 +22,7 @@
       "explain": { "title": "Explain another identity's access", "effects": ["read"] },
       "bunkers.relay": { "title": "Relay to a bunker", "effects": ["execute"] },
       "routes.publish": { "title": "Publish device routes", "effects": ["execute"] },
-      "push.write": { "title": "Turn push notifications on or off", "effects": ["admin"] },
-      "panel.ssh": { "title": "Open the Perimeter panel over SSH", "effects": ["read"] }
+      "push.write": { "title": "Turn push notifications on or off", "effects": ["admin"] }
     }
   }
 }

@@ -542,7 +542,7 @@ func (s *state) admitsPanel(fingerprint string) bool {
 		return true
 	}
 	p, known := s.identities.Lookup(fingerprint)
-	return known && !st.ActionOff(p, config.PanelSSH)
+	return known && !st.ActionOff(p, config.OverviewPanel)
 }
 
 // A session admitted while locked ends at its first call once the Perimeter unlocks without knowing its key, before the call can learn anything.
