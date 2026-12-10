@@ -107,8 +107,8 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
-		finish, subscribed := func() {}, subscriptions{}
-		defer func() { finish() }()
+		var held []func()
+		subscribed, transaction := subscriptions{}, false
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -118,15 +118,15 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			// A subscription stays tracked until its channels are unsubscribed, and any other command until the next one arrives.
-			finish()
-			command := commandName(args)
-			subscribing := slices.Contains(subscribeCommands, command)
-			op, cancel := context.WithCancel(ctx)
-			finish = cancel
-			if subscribing {
-				finish = func() {}
+			// A command stays tracked until the next one arrives, a transaction's commands until the one after EXEC or DISCARD, and a subscription, MONITOR or client tracking until it is ended.
+			if !transaction {
+				for _, end := range held {
+					end()
+				}
+				held = nil
 			}
+			command := commandName(args)
+			op, cancel := context.WithCancel(ctx)
 			err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
 			if err != nil {
 				cancel()
@@ -135,14 +135,24 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 				}
 				continue
 			}
-			if kind, unsubscribing := unsubscribeCommands[command]; subscribing {
+			switch kind, unsubscribing := unsubscribeCommands[command]; {
+			case slices.Contains(subscribeCommands, command):
 				subscribed.add(command, args[1:], cancel)
-			} else if unsubscribing {
-				subscribed.remove(kind, args[1:])
-			} else if command == "RESET" {
+			case command == "MONITOR", command == "CLIENT|TRACKING" && len(args) > 2 && strings.EqualFold(args[2], "on"):
+				subscribed.add(command, []string{""}, cancel)
+			case command == "RESET":
+				held = append(held, cancel)
 				for key := range subscribed {
 					subscribed.drop(key)
 				}
+				transaction = false
+			default:
+				held = append(held, cancel)
+				// A queued unsubscribe may never run, and the server refuses CLIENT TRACKING off while subscribed in RESP2.
+				if unsubscribing && !transaction {
+					subscribed.remove(kind, args[1:])
+				}
+				transaction = command == "MULTI" || transaction && command != "EXEC" && command != "DISCARD"
 			}
 			out := cmd.Raw
 			if pass != "" {
