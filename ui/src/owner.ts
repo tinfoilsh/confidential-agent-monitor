@@ -610,15 +610,15 @@ export function ownerApi(
   return {
     async read(signal) {
       const path = "/requests";
-      const [view, requests] = await Promise.all([
-        snapshot("GET", "/", undefined, signal),
-        get<RequestRecord[] | null>(path, signal),
-      ]).catch(async (err) => {
+      const load = () =>
+        Promise.all([
+          snapshot("GET", "/", undefined, signal),
+          get<RequestRecord[] | null>(path, signal),
+        ]);
+      const [view, requests] = await load().catch(async (err) => {
         if (err.status !== 423 || minimum === undefined) throw err;
-        return [
-          await unlock(minimum, signal),
-          await get<RequestRecord[] | null>(path, signal),
-        ] as const;
+        await unlock(minimum, signal);
+        return load();
       });
       return { view: checked(view), requests: requests ?? [] };
     },

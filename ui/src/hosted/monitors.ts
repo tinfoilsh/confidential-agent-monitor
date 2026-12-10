@@ -241,7 +241,7 @@ export async function openMonitor({
     call(
       method,
       path,
-      path.split("?")[0] === "/unlock"
+      method === "POST" && path.split("?")[0] === "/unlock"
         ? { ...(body as object), storage_key: storageKey }
         : body,
       floor,
@@ -266,7 +266,7 @@ export async function openMonitor({
   };
   // The Monitor refuses saved state that is missing or older than the recovered generation.
   const snapshot: Snapshot = await client.read(signal);
-  // An admin sends its unlock key once it finds the owner's mark on its identity; the Perimeter enrolls the first one.
+  // An admin sends its unlock key only to enroll it, once it finds the owner's mark on its identity and no slot.
   const own = ownerSSHKey(seed);
   if (
     Object.values(snapshot.view.config.identities ?? {}).some(
@@ -274,7 +274,8 @@ export async function openMonitor({
     )
   )
     await client
-      .unlock(undefined, signal)
+      .call("GET", "/unlock", null, signal)
+      .then((enrolled) => enrolled || client.unlock(undefined, signal))
       .catch((cause) =>
         onCheckpoint(
           `This Perimeter did not take your unlock key: ${cause instanceof Error ? cause.message : cause}`,

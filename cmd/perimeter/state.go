@@ -295,29 +295,28 @@ func (s *state) unlockAs(ctx context.Context, o *owner, fingerprint string, in u
 	return err
 }
 
-// A locked Perimeter knows no identity, so an admin's session takes its unlock key before it serves the identity.
+// A locked Perimeter knows no identity, so the session of a key with an owner-signed slot serves only /unlock until it does.
 func (s *state) memberAPI(ctx context.Context, end func(), o *owner, fingerprint string) http.Handler {
 	admin := sync.OnceValue(func() http.Handler { return s.identityAdmin(ctx, end, fingerprint, "", true) })
+	unlock := jsonHandler(maxDocumentBytes, func(r *http.Request, in unlockInput) (any, error) {
+		if r.Method == http.MethodGet {
+			_, err := s.unlockSlot(r.Context(), o, fingerprint)
+			if gcerrors.Code(err) == gcerrors.NotFound {
+				return false, nil
+			}
+			return err == nil, err
+		}
+		return nil, s.unlockAs(r.Context(), o, fingerprint, in)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/unlock" {
-			var in unlockInput
-			err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxDocumentBytes)).Decode(&in)
-			if err == nil {
-				err = s.unlockAs(r.Context(), o, fingerprint, in)
-			}
-			if err != nil {
-				fail(w, err)
-				return
-			}
-			// The reply is the admin's own read of the overview, decided like any other.
-			r = r.Clone(r.Context())
-			r.Method, r.URL.Path = http.MethodGet, "/"
-		}
-		if s.settings.Load() == nil {
+		switch {
+		case r.URL.Path == "/unlock":
+			unlock(w, r)
+		case s.settings.Load() == nil:
 			fail(w, errLocked)
-			return
+		default:
+			admin().ServeHTTP(w, r)
 		}
-		admin().ServeHTTP(w, r)
 	})
 }
 
