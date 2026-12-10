@@ -314,18 +314,17 @@ func (p *Process) gate(w http.ResponseWriter, r *http.Request) {
 		s, err = p.stream(r)
 	}
 	if err == nil {
-		err = s.gate(r.Context(), raw, func() error {
-			w.WriteHeader(http.StatusOK)
-			http.NewResponseController(w).Flush()
-			select {
-			case <-r.Context().Done():
-			case <-s.ctx.Done():
-			}
-			return nil
-		})
+		err = s.gate(r.Context(), raw)
 	}
 	if err != nil {
 		reply(w, nil, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	http.NewResponseController(w).Flush()
+	select {
+	case <-r.Context().Done():
+	case <-s.ctx.Done():
 	}
 }
 

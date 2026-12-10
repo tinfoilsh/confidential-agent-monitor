@@ -107,7 +107,8 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
-		subscribed := subscriptions{}
+		finish, subscribed := func() {}, subscriptions{}
+		defer func() { finish() }()
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -117,42 +118,40 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
+			// A subscription stays tracked until its channels are unsubscribed, and any other command until the next one arrives.
+			finish()
+			command := commandName(args)
+			subscribing := slices.Contains(subscribeCommands, command)
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
+			if subscribing {
+				finish = func() {}
+			}
+			err = gate(op, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
+			if err != nil {
+				cancel()
+				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
+					return
+				}
+				continue
+			}
+			if kind, unsubscribing := unsubscribeCommands[command]; subscribing {
+				subscribed.add(command, args[1:], cancel)
+			} else if unsubscribing {
+				subscribed.remove(kind, args[1:])
+			} else if command == "RESET" {
+				for key := range subscribed {
+					subscribed.drop(key)
+				}
+			}
 			out := cmd.Raw
 			if pass != "" {
 				if args, ok := reauthorize(cmd.Args, user, pass); ok {
 					out = encode(args)
 				}
 			}
-			command := commandName(args)
-			event := facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil)
-			write := func() error { _, err := up.Write(out); return err }
-			// A subscription stays held until its channels are unsubscribed, and any other command until it is sent.
-			if slices.Contains(subscribeCommands, command) {
-				scope, release := context.WithCancel(ctx)
-				if err = connector.Hold(scope, gate, event); err != nil {
-					release()
-				} else {
-					subscribed.add(command, args[1:], release)
-					err = write()
-				}
-			} else {
-				err = gate(ctx, event, write)
-			}
-			if errors.As(err, new(connector.RefusedError)) {
-				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
-					return
-				}
-				continue
-			}
-			if err != nil {
+			if _, err := up.Write(out); err != nil {
 				return
-			}
-			if kind, unsubscribing := unsubscribeCommands[command]; unsubscribing {
-				subscribed.remove(kind, args[1:])
-			} else if command == "RESET" {
-				for key := range subscribed {
-					subscribed.drop(key)
-				}
 			}
 		}
 	}
@@ -165,10 +164,10 @@ type channelKey struct{ kind, name string }
 
 type subscription struct {
 	channels int
-	end      func()
+	end      context.CancelFunc
 }
 
-func (s subscriptions) add(kind string, channels []string, end func()) {
+func (s subscriptions) add(kind string, channels []string, end context.CancelFunc) {
 	sub := &subscription{end: end}
 	for _, name := range channels {
 		if key := (channelKey{kind, name}); s[key] != sub {

@@ -203,13 +203,12 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			err = errors.New("fast-path function calls are not supported")
 		}
 		if sql != "" {
-			scope, release := context.WithCancel(ctx)
-			if err = connector.Hold(scope, gate, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil)); err != nil {
-				release()
-			}
-			finish = release
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
+			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
 		}
 		if err != nil {
+			finish()
 			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})
 			if _, extended := msg.(*pgproto3.Parse); !extended {
 				backend.Send(&pgproto3.ReadyForQuery{TxStatus: byte(status.Load())})

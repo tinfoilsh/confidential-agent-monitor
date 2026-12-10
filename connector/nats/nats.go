@@ -121,7 +121,7 @@ func (n *NATS) serve(c *client, dial func(context.Context, string, string) (net.
 		c.fail("invalid CONNECT")
 		return
 	}
-	if err := connector.Hold(c.ctx, c.gate, facts.Capture((&NATSFacts{Command: "connect"}).Describe(), nil)); err != nil {
+	if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "connect"}).Describe(), nil)); err != nil {
 		c.fail("connection refused")
 		return
 	}
@@ -198,6 +198,8 @@ func (c *client) ok() error {
 }
 
 func (c *client) command(line string, r *bufio.Reader) error {
+	op, done := context.WithCancel(c.ctx)
+	defer done()
 	args := strings.Fields(line)
 	if len(args) == 0 {
 		return errors.New("empty NATS command")
@@ -211,7 +213,10 @@ func (c *client) command(line string, r *bufio.Reader) error {
 		if m.Header != nil && !c.options.Headers {
 			return errors.New("headers were not negotiated")
 		}
-		if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "publish", Subject: m.Subject, Reply: m.Reply, Headers: m.Header, Payload: m.Data}).Describe(), nil), func() error { return c.up.PublishMsg(m) }); err != nil {
+		if err := c.gate(op, facts.Capture((&NATSFacts{Command: "publish", Subject: m.Subject, Reply: m.Reply, Headers: m.Header, Payload: m.Data}).Describe(), nil)); err != nil {
+			return err
+		}
+		if err := c.up.PublishMsg(m); err != nil {
 			return err
 		}
 	case "SUB":
@@ -236,16 +241,18 @@ func (c *client) command(line string, r *bufio.Reader) error {
 				return errors.New("invalid queue")
 			}
 		}
+		if err := c.gate(op, facts.Capture((&NATSFacts{Command: "subscribe", Subject: subject, Queue: queue}).Describe(), nil)); err != nil {
+			return err
+		}
 		callback := func(m *nats.Msg) { c.deliver(sid, queue, m) }
 		var sub *nats.Subscription
-		if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "subscribe", Subject: subject, Queue: queue}).Describe(), nil), func() (err error) {
-			if queue == "" {
-				sub, err = c.up.Subscribe(subject, callback)
-			} else {
-				sub, err = c.up.QueueSubscribe(subject, queue, callback)
-			}
-			return err
-		}); err != nil {
+		var err error
+		if queue == "" {
+			sub, err = c.up.Subscribe(subject, callback)
+		} else {
+			sub, err = c.up.QueueSubscribe(subject, queue, callback)
+		}
+		if err != nil {
 			return err
 		}
 		if err := sub.SetPendingLimits(c.limits.PendingMessages, c.limits.PendingBytes); err != nil {
@@ -299,6 +306,12 @@ func (c *client) deliver(sid, queue string, m *nats.Msg) {
 		return
 	}
 	if len(m.Data) > c.limits.Payload || !subjectValid(m.Subject, false) || m.Reply != "" && !subjectValid(m.Reply, false) {
+		c.close()
+		return
+	}
+	op, done := context.WithCancel(c.ctx)
+	defer done()
+	if err := c.gate(op, facts.Capture((&NATSFacts{Command: "receive", Subject: m.Subject, Reply: m.Reply, Queue: queue, Headers: m.Header, Payload: m.Data}).Describe(), nil)); err != nil {
 		c.close()
 		return
 	}
@@ -359,7 +372,7 @@ func (c *client) deliver(sid, queue string, m *nats.Msg) {
 	b := append([]byte(line), head...)
 	b = append(b, m.Data...)
 	b = append(b, '\r', '\n')
-	if c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "receive", Subject: m.Subject, Reply: m.Reply, Queue: queue, Headers: m.Header, Payload: m.Data}).Describe(), nil), func() error { return c.write(b) }) != nil {
+	if err := c.write(b); err != nil {
 		c.close()
 	}
 }

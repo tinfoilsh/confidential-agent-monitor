@@ -90,19 +90,20 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 				return
 			}
 			// Each message is its own operation, which ends once it is delivered.
-			err = gate(ctx, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil), func() error {
-				writer, err := client.Writer(ctx, kind)
-				if err != nil {
-					return err
-				}
-				if _, err := io.Copy(writer, reader); err != nil {
-					return err
-				}
-				return writer.Close()
-			})
-			if errors.As(err, new(connector.RefusedError)) {
+			op, done := context.WithCancel(ctx)
+			if err := gate(op, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil)); err != nil {
+				done()
 				client.Close(websocket.StatusPolicyViolation, "delivery refused")
+				return
 			}
+			writer, err := client.Writer(ctx, kind)
+			if err == nil {
+				_, err = io.Copy(writer, reader)
+			}
+			if err == nil {
+				err = writer.Close()
+			}
+			done()
 			if err != nil {
 				return
 			}
@@ -118,11 +119,16 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 			return
 		}
 		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
-		err = gate(ctx, facts.Capture(request.Describe(h.Setup)), func() error { return upstream.Write(ctx, kind, body) })
+		op, done := context.WithCancel(ctx)
+		err = gate(op, facts.Capture(request.Describe(h.Setup)))
 		decided()
-		if errors.As(err, new(connector.RefusedError)) {
+		if err != nil {
+			done()
 			client.Close(websocket.StatusPolicyViolation, "request refused")
+			return
 		}
+		err = upstream.Write(ctx, kind, body)
+		done()
 		if err != nil {
 			return
 		}

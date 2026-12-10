@@ -62,11 +62,12 @@ func (t *CLI) session(s *stream, nc ssh.NewChannel, secret func(context.Context,
 			e.Payload = gitObject(stdin)
 		}
 		status := exitRefused
-		if err := s.gate(s.ctx, facts.Capture(e.Describe(""), nil), func() error {
-			status = t.execute(s.ctx, secret, limits.WaitDelay, e.Command.Argv, io.MultiReader(bytes.NewReader(stdin), ch), ch)
-			return nil
-		}); err != nil {
+		op, done := context.WithCancel(s.ctx)
+		defer done()
+		if err := s.gate(op, facts.Capture(e.Describe(""), nil)); err != nil {
 			fmt.Fprintf(ch.Stderr(), "%s: %v\n", name, err)
+		} else {
+			status = t.execute(s.ctx, secret, limits.WaitDelay, e.Command.Argv, io.MultiReader(bytes.NewReader(stdin), ch), ch)
 		}
 		ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{uint32(status)}))
 		return

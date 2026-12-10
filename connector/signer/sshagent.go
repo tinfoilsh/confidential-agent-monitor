@@ -59,12 +59,12 @@ func (keys *SSHAgent) serve(ctx context.Context, s net.Conn, gate connector.Gate
 }
 
 func (a gatedAgent) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.SignatureFlags) (*ssh.Signature, error) {
-	var signature *ssh.Signature
-	err := a.gate(a.ctx, facts.Capture(signEvent(key, data).Describe(), nil), func() (err error) {
-		signature, err = a.ExtendedAgent.SignWithFlags(key, data, flags)
-		return err
-	})
-	return signature, err
+	op, done := context.WithCancel(a.ctx)
+	defer done()
+	if err := a.gate(op, facts.Capture(signEvent(key, data).Describe(), nil)); err != nil {
+		return nil, err
+	}
+	return a.ExtendedAgent.SignWithFlags(key, data, flags)
 }
 
 func (gatedAgent) Add(agent.AddedKey) error   { return errAgentSignsOnly }

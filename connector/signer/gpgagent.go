@@ -74,9 +74,10 @@ func (socket *GPGAgent) serve(ctx context.Context, cancel func(), s net.Conn, ga
 		case command == "PKSIGN" || command == "PKDECRYPT":
 			sign.Op = strings.ToLower(command)
 			finish()
-			signing, release := context.WithCancel(ctx)
-			finish = release
-			if err := connector.Hold(signing, gate, facts.Capture(sign.Describe(), nil)); err != nil {
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
+			err := gate(op, facts.Capture(sign.Describe(), nil))
+			if err != nil {
 				fmt.Fprintf(s, "ERR %d %v <proxy>\n", assuanNotSupported, err)
 				continue
 			}

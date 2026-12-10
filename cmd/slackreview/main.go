@@ -105,20 +105,17 @@ func (r *request) message() []slack.MsgOption {
 }
 
 func (rv *reviewer) gate(agent string) connector.Gate {
-	return func(ctx context.Context, event facts.Event, effect func() error) error {
+	return func(ctx context.Context, event facts.Event) error {
 		o, err := event.Decode()
 		if err != nil {
-			return connector.RefusedError{Err: err}
+			return err
 		}
 		r := &request{text: agent + " asks: " + o.Title, state: stateAllowed}
 		if o.Operation == nil || o.Operation.Action != readAction {
 			err = rv.review(ctx, r)
 		}
 		decisions.Info("decision", "agent", agent, "operation", o.Title, "state", r.state, "by", r.by)
-		if err != nil {
-			return connector.RefusedError{Err: err}
-		}
-		return effect()
+		return err
 	}
 }
 

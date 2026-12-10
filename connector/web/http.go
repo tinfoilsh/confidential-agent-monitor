@@ -110,7 +110,7 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 				}
 			}
 		}
-		err = connector.Hold(r.Context(), gate, facts.Capture(request.Describe(h.Setup)))
+		err = gate(r.Context(), facts.Capture(request.Describe(h.Setup)))
 		decided()
 		if err != nil {
 			log.Printf("refused %s %s%s: %v", r.Method, r.Host, r.URL.Path, err)

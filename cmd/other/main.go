@@ -226,18 +226,15 @@ func (pm *perimeter) admit(_ context.Context, p facts.Principal, request core.Re
 		if pm.policies.Load() != seen && pm.connect(a) != nil {
 			return nil, false
 		}
-		return func(_ context.Context, event facts.Event, effect func() error) error {
+		return func(_ context.Context, event facts.Event) error {
 			o, err := event.Decode()
 			if err != nil {
-				return connector.RefusedError{Err: err}
+				return err
 			}
 			if o.Operation == nil {
-				return connector.RefusedError{Err: errRefused}
+				return errRefused
 			}
-			if err := pm.authorize(p, o.Operation.Action, request.Connection, o.Parameters); err != nil {
-				return connector.RefusedError{Err: err}
-			}
-			return effect()
+			return pm.authorize(p, o.Operation.Action, request.Connection, o.Parameters)
 		}, true
 	}, nil
 }
