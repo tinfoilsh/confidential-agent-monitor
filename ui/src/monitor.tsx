@@ -45,6 +45,8 @@ export type MonitorOptions = {
   accept?: (name: string, restore: boolean) => Promise<void>;
   // Hosted builds give the owner a link that lets someone join this Perimeter.
   invite?: string;
+  // Hosted builds let the Perimeter's owner sign a member's key as an admin's.
+  endorse?: (key: string) => string;
   // Hosted builds manage the SSH keys that may log in to a bunker besides its owner's.
   members?: (name: string, identity: string) => BunkerMembers | undefined;
   // Hosted builds list the signed-in account's Tinfoil API keys.

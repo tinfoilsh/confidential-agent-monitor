@@ -11,7 +11,7 @@ import App from "../App";
 import { CopyField, Loading, askConfirm, href } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
-import { UUID, ownerSSHKey, unb64u } from "./contract";
+import { UUID, endorseUnlock, ownerSSHKey, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { useAction } from "./KeyPanel";
@@ -385,6 +385,12 @@ export default function Monitor(props: { session: Session }) {
                   ? location.origin +
                     location.pathname +
                     href("join", opened.resource.owner_public_key)
+                  : undefined
+              }
+              endorse={
+                opened.resource.owner_public_key === ownerKey(opened.row)
+                  ? (key) =>
+                      endorseUnlock(key, unb64u(opened.resource.owner_seed))
                   : undefined
               }
               members={(name, identity) =>
