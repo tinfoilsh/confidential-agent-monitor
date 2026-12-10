@@ -21,6 +21,8 @@ type Stream struct {
 func NewStream(ctx context.Context, conns ...io.Closer) *Stream {
 	s := &Stream{conns: conns}
 	s.Context, s.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.stop = context.AfterFunc(ctx, s.Close)
 	return s
 }
@@ -42,13 +44,13 @@ func (s *Stream) Add(c io.Closer) {
 func (s *Stream) Close() {
 	s.once.Do(func() {
 		s.mu.Lock()
-		conns := s.conns
+		conns, stop := s.conns, s.stop
 		s.closed, s.conns = true, nil
 		s.mu.Unlock()
 		for _, c := range conns {
 			c.Close()
 		}
-		s.stop()
+		stop()
 		s.cancel()
 	})
 }
