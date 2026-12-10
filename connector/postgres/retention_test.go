@@ -43,9 +43,6 @@ var (
 	}
 )
 
-// A Query between a Bind and its Sync can make PostgreSQL fail with an internal error, after which its state is undefined.
-const internalError = "XX000"
-
 const inventory = "select statement from pg_prepared_statements where name in ('s1', 's2')"
 
 func op(kind, arg int) byte { return byte(kind + kinds*arg) }
@@ -60,6 +57,7 @@ func FuzzRetainedStatements(f *testing.F) {
 	f.Add([]byte{parseOp(0, 0), op(sync, 0), parseOp(2, 2), parseOp(0, 1), op(sync, 0)})
 	f.Add([]byte{parseOp(0, 0), op(bind, 0), op(execute, 0), op(sync, 0), op(query, 8), parseOp(1, 8), op(bind, 1), op(execute, 0), op(sync, 0)})
 	f.Add([]byte{parseOp(1, 0), op(sync, 0), parseOp(0, 2), op(query, 1), op(query, 4), op(sync, 0)})
+	f.Add([]byte{parseOp(1, 5)})
 	f.Fuzz(func(t *testing.T, trace []byte) {
 		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return o.Parameters["sql"] == "select 'refused'" }}
 		client, server := net.Pipe()
@@ -126,29 +124,26 @@ func FuzzRetainedStatements(f *testing.F) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			failure, failed := msg.(*pgproto3.ErrorResponse)
-			if failed && failure.Code == internalError {
-				<-sent
-				t.Skip("the server lost track of its transaction")
-			}
-			if failed && strings.Contains(failure.Message, `"end"`) {
+			if failure, failed := msg.(*pgproto3.ErrorResponse); failed && strings.Contains(failure.Message, `"end"`) {
 				break
 			}
 		}
 		effects(1)
 		<-sent
 
-		check := func(probe string, effects []string) {
-			for _, effect := range effects {
-				if !slices.ContainsFunc(gate.Approvals(), func(a connectortest.Approval) bool {
+		// A statement can drop itself as it runs, so what a probe runs must be described by an approval held when it was sent.
+		probe := func(name string, msgs ...pgproto3.FrontendMessage) {
+			held := gate.Approvals()
+			send(msgs...)
+			for _, effect := range effects(1) {
+				if !slices.ContainsFunc(held, func(a connectortest.Approval) bool {
 					return a.Held && slices.ContainsFunc(queries, func(q struct{ sql, effect string }) bool { return q.sql == a.Parameters["sql"] && q.effect == effect })
 				}) {
-					t.Errorf("%s ran %q with no approval held for it", probe, effect)
+					t.Errorf("%s ran %q with no approval held for it", name, effect)
 				}
 			}
 		}
-		send(&pgproto3.Execute{Portal: "p"}, &pgproto3.Sync{})
-		check("portal p", effects(1))
+		probe("portal p", &pgproto3.Execute{Portal: "p"}, &pgproto3.Sync{})
 		send(&pgproto3.Parse{Name: "abort", Query: "abort"}, &pgproto3.Bind{PreparedStatement: "abort"}, &pgproto3.Execute{}, &pgproto3.Sync{})
 		effects(1)
 		// Every approval still held must describe a statement the server still has.
@@ -180,8 +175,7 @@ func FuzzRetainedStatements(f *testing.F) {
 			}
 		}
 		for _, name := range names {
-			send(&pgproto3.Bind{PreparedStatement: name}, &pgproto3.Execute{}, &pgproto3.Sync{})
-			check(fmt.Sprintf("statement %q", name), effects(1))
+			probe(fmt.Sprintf("statement %q", name), &pgproto3.Bind{PreparedStatement: name}, &pgproto3.Execute{}, &pgproto3.Sync{})
 		}
 	})
 }
