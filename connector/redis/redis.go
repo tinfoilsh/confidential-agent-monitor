@@ -108,8 +108,6 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
 		subscribed := subscriptions{}
-		// Commands queued after MULTI, or nil outside a transaction.
-		var queued []func()
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -127,19 +125,14 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			}
 			command := commandName(args)
 			event := facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil)
-			ending := command == "EXEC" || command == "DISCARD" || command == "RESET"
 			var failed error
-			// A subscription stays held until its channels are unsubscribed, a queued command until its transaction ends, and any other command until it is sent.
-			if subscribing := slices.Contains(subscribeCommands, command); subscribing || queued != nil && !ending {
+			// A subscription stays held until its channels are unsubscribed, and any other command until it is sent.
+			if slices.Contains(subscribeCommands, command) {
 				scope, release := context.WithCancel(ctx)
 				if err = connector.Hold(scope, gate, event); err != nil {
 					release()
 				} else {
-					if subscribing {
-						subscribed.add(command, args[1:], release)
-					} else {
-						queued = append(queued, release)
-					}
+					subscribed.add(command, args[1:], release)
 					_, failed = up.Write(out)
 				}
 			} else {
@@ -156,18 +149,10 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			}
 			if kind, unsubscribing := unsubscribeCommands[command]; unsubscribing {
 				subscribed.remove(kind, args[1:])
-			} else if ending {
-				if command == "RESET" {
-					for key := range subscribed {
-						subscribed.drop(key)
-					}
+			} else if command == "RESET" {
+				for key := range subscribed {
+					subscribed.drop(key)
 				}
-				for _, release := range queued {
-					release()
-				}
-				queued = nil
-			} else if command == "MULTI" && queued == nil {
-				queued = []func(){}
 			}
 		}
 	}
