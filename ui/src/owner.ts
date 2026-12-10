@@ -83,8 +83,8 @@ export type Identity = {
   key?: string;
   certificate?: boolean;
   sandbox?: { source: string; instance_id: string };
-  // The owner's signature that lets this key unlock the Perimeter with an unlock key of its own.
-  unlock?: string;
+  // Only the owner sets this; it lets the key unlock the Perimeter with an unlock key of its own.
+  unlock?: boolean;
   groups?: string[];
   connections?: Record<string, Access>;
   rules?: Record<string, Rule>;
@@ -2013,7 +2013,7 @@ export const edits = {
     type: IdentityType,
     device?: DeviceDraft,
     data: Json = true,
-    unlock?: string,
+    unlock?: boolean,
   ) => [
     ...sourceChanges({
       identities: {

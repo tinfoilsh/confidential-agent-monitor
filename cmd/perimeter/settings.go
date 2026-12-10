@@ -31,7 +31,6 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/tomledit"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
-	"gocloud.dev/gcerrors"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -113,6 +112,9 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	source, cfg, rebuild, renamed, err := current.Edit(source, w.changes, lib, connections.Operations)
 	if err != nil {
 		return err
+	}
+	if c, _ := callerFrom(ctx); c.Name != config.OwnerName && !maps.Equal(unlockKeys(current.Config), unlockKeys(cfg)) {
+		return errUnlockOwner
 	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
 	if err != nil {
@@ -269,10 +271,21 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			delete(next.Used, name)
 		}
 	}
+	var revoked []string
+	next.UnlockSlots = maps.Clone(current.UnlockSlots)
+	maps.DeleteFunc(next.UnlockSlots, func(fingerprint, name string) bool {
+		p, _ := plan.next.Config.Principal(fingerprint)
+		if mayUnlock(p.Attributes) {
+			return false
+		}
+		revoked = append(revoked, name)
+		return true
+	})
 	next.Revision++
 	if err := s.commit(ctx, next); err != nil {
 		return err
 	}
+	s.deleteUnlockSlots(ctx, revoked...)
 
 	// An answered proposal must leave pending before the loop below would outdate it.
 	if saved != nil {
@@ -290,13 +303,6 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 		for fingerprint := range previous.NameByFingerprint {
 			if _, kept := plan.next.NameByFingerprint[fingerprint]; !kept {
 				s.identities.Unregister(fingerprint)
-			}
-			before, _ := previous.Principal(fingerprint)
-			after, _ := plan.next.Principal(fingerprint)
-			if endorsement := before.Attributes[unlockAttribute]; endorsement != nil && !bytes.Equal(endorsement, after.Attributes[unlockAttribute]) {
-				if err := s.bucket.Delete(ctx, unlockSlotPrefix+fingerprint); err != nil && gcerrors.Code(err) != gcerrors.NotFound {
-					log.Printf("unlock key of %s: %v", before.Name, err)
-				}
 			}
 		}
 		// A certificate binds when it registers, so after any change to what it could bind to, every one registers again.

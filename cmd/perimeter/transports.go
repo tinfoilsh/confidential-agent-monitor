@@ -111,7 +111,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			c, hello, err := noisetransport.Accept(w, r, noisetransport.Config{Key: o.sessionKey, Prologue: ownerProtocol, Timeout: sessionTimeout,
 				AcceptOptions: &websocket.AcceptOptions{InsecureSkipVerify: true}}, func(binding, first []byte) (err error) {
 				if isOwner = noisetransport.Signed(o.publicKey, sessionSignaturePrefix)(binding, first) == nil; !isOwner {
-					member, err = s.sessionMember(r.Context(), o, binding, first)
+					member, err = s.sessionMember(binding, first)
 				}
 				return err
 			})
@@ -129,7 +129,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			case err == nil && open.Open == openRPC:
 				served := api
 				if !isOwner {
-					served = s.memberAPI(ctx, end, o, member)
+					served = s.memberAPI(ctx, end, member)
 				}
 				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
 			case err == nil && open.Open == openRelay:
@@ -474,8 +474,8 @@ func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, n
 	}
 }
 
-// A member's hello names the enrolled key that signs it. A locked Perimeter knows no identity, so it admits a key with an owner-signed unlock slot.
-func (s *state) sessionMember(ctx context.Context, o *owner, binding, first []byte) (string, error) {
+// A member's hello names the enrolled key that signs it. A locked Perimeter knows no identity, so it admits any key that signs.
+func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
 		Key string `json:"key"`
 	}
@@ -486,15 +486,10 @@ func (s *state) sessionMember(ctx context.Context, o *owner, binding, first []by
 	}
 	fingerprint := ssh.FingerprintSHA256(key)
 	_, known := s.identities.Lookup(fingerprint)
-	err := noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
-	if _, unlocked := s.generation(); err == nil && !known && !unlocked {
-		_, err = s.unlockSlot(ctx, o, fingerprint)
-		known = err == nil
-	}
-	if !known {
+	if _, unlocked := s.generation(); unlocked && !known {
 		return "", errNotMember
 	}
-	return fingerprint, err
+	return fingerprint, noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
 }
 
 // A member's relay to a bunker is its own stream, opened by the relay route's call and held while the relay runs.

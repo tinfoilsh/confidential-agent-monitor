@@ -425,7 +425,7 @@ export function AddAgent() {
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]),
     [admin, setAdmin] = createSignal(false);
-  const endorse = () => (kind() === "member" ? m.options.endorse : undefined);
+  const admins = () => kind() === "member" && m.options.admins;
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
     if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
@@ -475,7 +475,7 @@ export function AddAgent() {
             Object.fromEntries(
               members.map((added) => [added.bunker, added.id]),
             ),
-            admin() ? endorse()?.(pub) : undefined,
+            admins() && admin(),
           ),
           href("agents", name),
         )
@@ -579,7 +579,7 @@ export function AddAgent() {
                   />
                 }
               />
-              <Show when={endorse()}>
+              <Show when={admins()}>
                 <div class="acct">
                   <label class="row">
                     <span class="access-toggle">

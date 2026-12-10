@@ -56,6 +56,8 @@ type Document struct {
 	Push        []PushSubscription `json:"push,omitempty"`
 	// How many requests each identity's rules with uses have applied to.
 	Used map[string]map[string]int `json:"used,omitempty"`
+	// Each admin's unlock slot by key fingerprint; only the admin's unlock key derives a slot's name.
+	UnlockSlots map[string]string `json:"unlock_slots,omitempty"`
 }
 
 func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {

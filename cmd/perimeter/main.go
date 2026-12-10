@@ -74,7 +74,7 @@ var (
 	development        bool
 	acceptsPassphrase  bool
 	workers            *worker.Local
-	identityAttributes = map[string]func(json.RawMessage) error{sandbox.BootAttribute: sandbox.ValidateBoot, unlockAttribute: func(raw json.RawMessage) error { return json.Unmarshal(raw, new([]byte)) }}
+	identityAttributes = map[string]func(json.RawMessage) error{sandbox.BootAttribute: sandbox.ValidateBoot, unlockAttribute: func(raw json.RawMessage) error { return json.Unmarshal(raw, new(bool)) }}
 	events             = slog.New(slog.NewJSONHandler(os.Stdout, nil))
 )
 

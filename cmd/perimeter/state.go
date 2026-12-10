@@ -4,13 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"sync"
@@ -31,7 +35,6 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/identity"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
-	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/noisetransport"
 	"gocloud.dev/blob"
 	"gocloud.dev/gcerrors"
 	"golang.org/x/crypto/ssh"
@@ -48,10 +51,11 @@ const (
 	// Events being decided hold at most this many bytes; each costs several times its size while decoded.
 	eventBudgetBytes = 128 << 20
 	// An identity holds at most this many streams open, over all of its SSH connections.
-	maxIdentityStreams      = 128
-	unlockAttribute         = "unlock"
-	unlockSlotPrefix        = "unlock/"
-	unlockEndorsementPrefix = "tinfoil perimeter unlock key v1\x00"
+	maxIdentityStreams = 128
+	unlockAttribute    = "unlock"
+	unlockSlotPrefix   = "unlock/"
+	unlockSlotNameInfo = "tinfoil perimeter unlock slot name v1"
+	unlockSlotKeyInfo  = "tinfoil perimeter unlock slot key v1"
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -62,6 +66,8 @@ var auditLimits = sealedlog.Limits{FlushInterval: time.Minute, WriteTimeout: 30 
 var errOwner error = httpError{errors.New("invalid owner secret"), http.StatusUnauthorized}
 
 var errNotAdmin = httpError{errors.New("the Perimeter's owner has not made this key an admin"), http.StatusForbidden}
+
+var errUnlockOwner = httpError{errors.New("only the Perimeter's owner changes which keys may unlock it"), http.StatusForbidden}
 
 // When both locks are needed, writeMu is taken before mu.
 type state struct {
@@ -237,76 +243,129 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits f
 	return initialized, nil
 }
 
-// The bucket is untrusted, so a slot counts only with the owner's signature.
-func (s *state) unlockSlot(ctx context.Context, o *owner, fingerprint string) ([]byte, error) {
-	raw, err := s.bucket.ReadAll(ctx, unlockSlotPrefix+fingerprint)
-	if err == nil && noisetransport.Signed(o.publicKey, unlockEndorsementPrefix)([]byte(fingerprint), raw) != nil {
-		err = errNotAdmin
-	}
-	return raw, err
+func mayUnlock(attributes map[string]json.RawMessage) bool {
+	var admin bool
+	return json.Unmarshal(attributes[unlockAttribute], &admin) == nil && admin
 }
 
-// An admin's first unlock key gets a slot sealing the state key under it; the slot opens only while the stored policy still holds its signature.
-func (s *state) unlockAs(ctx context.Context, o *owner, fingerprint string, in unlockInput) error {
+func unlockKeys(cfg *config.Config) map[string]bool {
+	keys := map[string]bool{}
+	for _, id := range cfg.Identities {
+		if mayUnlock(id.Attributes) {
+			keys[id.Key] = true
+		}
+	}
+	return keys
+}
+
+// A slot's name and key both derive from the admin's unlock key, so the bucket learns neither who holds a slot nor what opens it.
+func unlockSlot(unlockKey []byte) (string, sealedlog.Sealer, error) {
+	name, err := hkdf.Key(sha256.New, unlockKey, nil, unlockSlotNameInfo, sha256.Size)
+	if err != nil {
+		return "", sealedlog.Sealer{}, err
+	}
+	key, err := hkdf.Key(sha256.New, unlockKey, nil, unlockSlotKeyInfo, sealedlog.KeyBytes)
+	if err != nil {
+		return "", sealedlog.Sealer{}, err
+	}
+	defer clear(key)
+	wrapper, err := sealedlog.NewSealer(key)
+	return unlockSlotPrefix + hex.EncodeToString(name), wrapper, err
+}
+
+// Anyone may try an unlock key. It works only if it opens a slot sealed to the session's key, the disk key inside opens the state, and that state's policy lets the session's key unlock.
+func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput) error {
 	defer clear(in.StorageKey)
 	if len(in.StorageKey) != sealedlog.KeyBytes {
 		return errOwner
 	}
-	wrapper, err := sealedlog.NewSealer(in.StorageKey)
+	name, wrapper, err := unlockSlot(in.StorageKey)
 	if err != nil {
 		return err
 	}
-	var slot struct {
-		Signature json.RawMessage `json:"signature"`
-		Wrapped   []byte          `json:"wrapped"`
+	if _, unlocked := s.generation(); unlocked {
+		return s.enrollUnlock(ctx, fingerprint, name, wrapper)
 	}
-	name := unlockSlotPrefix + fingerprint
-	raw, err := s.unlockSlot(ctx, o, fingerprint)
+	sealed, err := s.bucket.ReadAll(ctx, name)
 	if gcerrors.Code(err) == gcerrors.NotFound {
-		err = errLocked
-		s.locked(func(h held) {
-			if st := h.settings.Load(); st != nil {
-				p, _ := st.Config.Principal(fingerprint)
-				slot.Signature, slot.Wrapped = p.Attributes[unlockAttribute], wrapper.Seal(name, h.storageKey)
-				raw, _ = json.Marshal(slot)
-				err = errNotAdmin
-				if noisetransport.Signed(o.publicKey, unlockEndorsementPrefix)([]byte(fingerprint), raw) == nil {
-					err = s.bucket.WriteAll(ctx, name, raw, nil)
-					h.auditOwnerCall(facts.Observation{Title: "Enroll an unlock key", Details: map[string]any{"identity": p.Name}}, err)
-				}
-			}
-		})
-	}
-	if err == nil {
-		err = json.Unmarshal(raw, &slot)
+		return errOwner
 	}
 	if err != nil {
 		return err
 	}
-	stateKey, err := wrapper.Open(name, slot.Wrapped)
+	stateKey, err := wrapper.Open(fingerprint, sealed)
 	if err != nil {
 		return errOwner
 	}
 	defer clear(stateKey)
-	_, err = s.unlock(ctx, stateKey, in.Generation, func(cfg *config.Config) bool {
+	if _, err = s.unlock(ctx, stateKey, in.Generation, func(cfg *config.Config) bool {
 		p, _ := cfg.Principal(fingerprint)
-		return bytes.Equal(p.Attributes[unlockAttribute], slot.Signature)
+		return mayUnlock(p.Attributes)
+	}); err == nil {
+		s.locked(func(h held) {
+			p, _ := h.settings.Load().Config.Principal(fingerprint)
+			h.auditOwnerCall(facts.Observation{Title: "Unlock with an admin's key", Details: map[string]any{"identity": p.Name}}, nil)
+		})
+	}
+	return err
+}
+
+// The sealed state keeps each slot's name, since only the admin's unlock key derives it, so revoking the admin deletes the slot.
+func (s *state) enrollUnlock(ctx context.Context, fingerprint, name string, wrapper sealedlog.Sealer) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	var err error
+	s.locked(func(h held) {
+		st := h.settings.Load()
+		if st == nil {
+			err = errLocked
+			return
+		}
+		p, _ := st.Config.Principal(fingerprint)
+		if !mayUnlock(p.Attributes) {
+			err = errNotAdmin
+			return
+		}
+		if err = h.bucket.WriteAll(ctx, name, wrapper.Seal(fingerprint, h.storageKey), nil); err != nil {
+			return
+		}
+		previous := h.doc.UnlockSlots[fingerprint]
+		if previous == name {
+			return
+		}
+		next := h.doc
+		next.UnlockSlots = maps.Clone(next.UnlockSlots)
+		if next.UnlockSlots == nil {
+			next.UnlockSlots = map[string]string{}
+		}
+		next.UnlockSlots[fingerprint] = name
+		err = h.commit(ctx, next)
+		h.auditOwnerCall(facts.Observation{Title: "Enroll an unlock key", Details: map[string]any{"identity": p.Name}}, err)
+		if err == nil && previous != "" {
+			h.deleteUnlockSlots(ctx, previous)
+		}
 	})
 	return err
 }
 
-// A locked Perimeter knows no identity, so the session of a key with an owner-signed slot serves only /unlock until it does.
-func (s *state) memberAPI(ctx context.Context, end func(), o *owner, fingerprint string) http.Handler {
+func (s held) deleteUnlockSlots(ctx context.Context, names ...string) {
+	for _, name := range names {
+		if err := s.bucket.Delete(ctx, name); err != nil && gcerrors.Code(err) != gcerrors.NotFound {
+			log.Printf("unlock slot: %v", err)
+		}
+	}
+}
+
+// A locked Perimeter knows no identity, so a member's session serves only /unlock until it does.
+func (s *state) memberAPI(ctx context.Context, end func(), fingerprint string) http.Handler {
 	admin := sync.OnceValue(func() http.Handler { return s.identityAdmin(ctx, end, fingerprint, "", true) })
 	unlock := jsonHandler(maxDocumentBytes, func(r *http.Request, in unlockInput) (any, error) {
 		if r.Method == http.MethodGet {
-			_, err := s.unlockSlot(r.Context(), o, fingerprint)
-			if gcerrors.Code(err) == gcerrors.NotFound {
-				return false, nil
-			}
-			return err == nil, err
+			var enrolled bool
+			s.locked(func(h held) { _, enrolled = h.doc.UnlockSlots[fingerprint] })
+			return enrolled, nil
 		}
-		return nil, s.unlockAs(r.Context(), o, fingerprint, in)
+		return nil, s.unlockAs(r.Context(), fingerprint, in)
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

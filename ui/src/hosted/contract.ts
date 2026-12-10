@@ -35,8 +35,6 @@ const MANUAL_WRAPPED_CHARS = 86;
 const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
-const UNLOCK_ENDORSEMENT = "tinfoil perimeter unlock key v1\0";
-const SSH_FINGERPRINT = "SHA256:";
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -114,17 +112,6 @@ export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
     mpint(signature.subarray(half)),
   );
 };
-export const endorseUnlock = (key: string, seed: Uint8Array) =>
-  ownerSign(
-    utf8ToBytes(
-      UNLOCK_ENDORSEMENT +
-        SSH_FINGERPRINT +
-        sha256(Uint8Array.fromBase64(key.split(" ")[1])).toBase64({
-          omitPadding: true,
-        }),
-    ),
-    seed,
-  ).toBase64();
 const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const endorse = (name: string, owner: string, seed: Uint8Array) => {
