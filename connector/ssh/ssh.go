@@ -206,13 +206,18 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 			op, done := context.WithCancel(s.ctx)
 			defer done()
-			relayChannel(up, nc, func(r *ssh.Request) (func(), error) {
+			relayChannel(up, nc, func(r *ssh.Request) (func(bool), error) {
 				event := facts.Capture(eventForSSH(r).Describe(t.Host), nil)
-				if slices.Contains(programRequests, r.Type) {
-					return func() {}, s.gate(op, event)
-				}
 				request, end := context.WithCancel(op)
-				return end, s.gate(request, event)
+				if slices.Contains(programRequests, r.Type) {
+					// A program the server started runs until the channel closes.
+					return func(started bool) {
+						if !started {
+							end()
+						}
+					}, s.gate(request, event)
+				}
+				return func(bool) { end() }, s.gate(request, event)
 			})
 		})
 	}
@@ -248,8 +253,8 @@ func serveSessions(s *stream, host ssh.Signer, serve func(ssh.NewChannel)) {
 	}
 }
 
-// check decides a request, and returns what ends its decision once the request is answered.
-func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) (func(), error)) {
+// check decides a request, and returns what ends its decision once the server has answered it.
+func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) (func(bool), error)) {
 	upCh, upReqs, err := up.OpenChannel(channelSession, nc.ExtraData())
 	if err != nil {
 		nc.Reject(ssh.ConnectionFailed, err.Error())
@@ -288,9 +293,9 @@ func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) (f
 	answering.Unlock()
 }
 
-func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) (func(), error), busy *sync.Mutex) {
+func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) (func(bool), error), busy *sync.Mutex) {
 	for r := range reqs {
-		allowed, done := !slices.Contains(refusedRequests, r.Type), func() {}
+		allowed, done := !slices.Contains(refusedRequests, r.Type), func(bool) {}
 		if allowed && check != nil {
 			var err error
 			done, err = check(r)
@@ -299,13 +304,14 @@ func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.
 		busy.Lock()
 		ok := false
 		if allowed {
-			ok, _ = dst.SendRequest(r.Type, r.WantReply, r.Payload)
+			// A checked request always asks for the server's answer, so its decision lasts until the server has handled it.
+			ok, _ = dst.SendRequest(r.Type, r.WantReply || check != nil, r.Payload)
 		}
 		if r.WantReply {
 			r.Reply(ok, nil)
 		}
 		busy.Unlock()
-		done()
+		done(ok)
 	}
 }
 

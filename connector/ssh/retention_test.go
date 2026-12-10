@@ -23,10 +23,15 @@ var sessionRequests = []string{"env", "pty-req", "window-change", "signal"}
 
 const (
 	request = iota
+	requestNoReply
 	run
 	runRefused
+	runRejected
 	kinds
 )
+
+// The server refuses to start this command.
+const rejected = "echo rejected"
 
 // serve answers session channels as sshd would, running each exec with sh; check sees each request as it arrives.
 func serve(conn net.Conn, config *ssh.ServerConfig, check func(*ssh.Request)) {
@@ -50,6 +55,10 @@ func serve(conn net.Conn, config *ssh.ServerConfig, check func(*ssh.Request)) {
 				}
 				var p struct{ Command string }
 				ssh.Unmarshal(r.Payload, &p)
+				if p.Command == rejected {
+					r.Reply(false, nil)
+					continue
+				}
 				r.Reply(true, nil)
 				cmd := exec.Command("sh", "-c", p.Command)
 				cmd.Stdout, cmd.Stderr = ch, ch.Stderr()
@@ -99,6 +108,8 @@ func FuzzSessionRequests(f *testing.F) {
 	config.AddHostKey(host)
 	f.Add([]byte{run, request})
 	f.Add([]byte{request, runRefused})
+	f.Add([]byte{requestNoReply, requestNoReply, run})
+	f.Add([]byte{runRejected})
 	f.Fuzz(func(t *testing.T, trace []byte) {
 		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return o.Parameters["command"] == "echo refused" }}
 		holds := func(action, command string) bool {
@@ -157,8 +168,17 @@ func FuzzSessionRequests(f *testing.F) {
 		defer func() { session.Close() }()
 		for i, b := range trace {
 			switch int(b) % kinds {
-			case request:
-				session.SendRequest(sessionRequests[i%len(sessionRequests)], true, nil)
+			case request, requestNoReply:
+				session.SendRequest(sessionRequests[i%len(sessionRequests)], int(b)%kinds == request, nil)
+			case runRejected:
+				if session.Start(rejected) == nil {
+					t.Fatal("the server started a command it rejects")
+				}
+				// The channel answers requests in order, so once this one is answered the rejection has been handled.
+				session.SendRequest("env", true, nil)
+				if holds("run", rejected) {
+					t.Error("an approval for a command the server rejected is still held")
+				}
 			case run, runRefused:
 				command := "echo allowed"
 				if int(b)%kinds == runRefused {
@@ -171,5 +191,7 @@ func FuzzSessionRequests(f *testing.F) {
 				}
 			}
 		}
+		// A request still in flight when the agent hangs up reaches the server after the stream's approvals end; answered in order, this one waits out the rest.
+		session.SendRequest("env", true, nil)
 	})
 }
