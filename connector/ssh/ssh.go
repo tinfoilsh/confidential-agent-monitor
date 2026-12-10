@@ -348,15 +348,26 @@ func argv(command string) []string {
 		return nil
 	}
 	for _, word := range call.Args {
-		if !literal(word.Parts) {
+		if !literal(word.Parts) || expands(word) {
 			return nil
 		}
 	}
 	args, err := expand.Fields(&expand.Config{}, call.Args...)
-	if err != nil {
+	// Brace expansion splits a word, which dash does not.
+	if err != nil || len(args) != len(call.Args) {
 		return nil
 	}
 	return args
+}
+
+// The remote shell expands unquoted globs and tildes against its own files and home, and zsh a leading = to a command's path.
+func expands(word *syntax.Word) bool {
+	for i, part := range word.Parts {
+		if lit, ok := part.(*syntax.Lit); ok && (strings.ContainsAny(lit.Value, "*?[") || strings.Contains(lit.Value, "=~") || strings.Contains(lit.Value, ":~") || i == 0 && strings.IndexAny(lit.Value, "~=") == 0) {
+			return true
+		}
+	}
+	return false
 }
 
 func literal(parts []syntax.WordPart) bool {
