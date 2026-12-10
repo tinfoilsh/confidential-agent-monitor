@@ -26,8 +26,8 @@ import (
 
 var commands = []string{
 	"SUB a 1", "SUB b 2", "SUB a q 3", "UNSUB 1", "UNSUB 2 1",
-	"PUB a 1\r\nm", "PUB b r 1\r\nm", "HPUB a 22 23\r\nNATS/1.0\r\nH: v\r\n\r\nm",
-	"publish a", "publish b", "PUB refused 1\r\nm",
+	"PUB a 1\r\nm", "PUB b r 1\r\nm", "HPUB a 18 19\r\nNATS/1.0\r\nH: v\r\n\r\nm",
+	"publish a", "publish b", "PUB refused 1\r\nm", "PUB a 1\r\nm\r\nPUB a 1\r\nm",
 }
 
 func command(name string) byte { return byte(slices.Index(commands, name)) }
@@ -58,6 +58,7 @@ func FuzzRetainedState(f *testing.F) {
 	defer publisher.Close()
 	f.Add([]byte{command("PUB a 1\r\nm")})
 	f.Add([]byte{command("SUB a 1"), command("publish a")})
+	f.Add([]byte{command("PUB a 1\r\nm\r\nPUB a 1\r\nm")})
 	f.Fuzz(func(t *testing.T, trace []byte) {
 		// Fuzzing workers share the server, so each run names its own subjects.
 		run := rand.Text()
@@ -159,11 +160,16 @@ func FuzzRetainedState(f *testing.F) {
 				}
 				continue
 			}
-			args := strings.Fields(c)
+			line, payload, published := strings.Cut(c, "\r\n")
+			args := strings.Fields(line)
 			if args[0] != "UNSUB" {
 				args[1] = run + "." + args[1]
 			}
-			if send(strings.Join(args, " ")) != nil {
+			line = strings.Join(args, " ")
+			if published {
+				line += "\r\n" + payload
+			}
+			if send(line) != nil {
 				return
 			}
 		}
