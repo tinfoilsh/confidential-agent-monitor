@@ -151,8 +151,9 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 	}
 	p := proxy{ctx: ctx, s: s, gate: gate, up: up, maxPacket: maxPacket, maxPending: maxPending, pending: map[uint16]*packets.PublishPacket{}}
 	pumped := make(chan struct{})
-	go func() { defer close(pumped); p.replies(replies); cancel(); s.Close() }()
-	defer func() { cancel(); s.Close(); <-pumped }()
+	// The agent's connection closes before the context ends, so no delivery reaches it once its approval ends.
+	go func() { defer close(pumped); p.replies(replies); s.Close(); cancel() }()
+	defer func() { s.Close(); cancel(); <-pumped }()
 	for {
 		packet, err := readPacket(reader, maxPacket)
 		if err != nil {
