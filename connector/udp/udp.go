@@ -39,7 +39,7 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 		agent := netx.Datagrams(conn)
 		var upstream net.Conn
 		var replies sync.WaitGroup
-		// A datagram's decision also covers the replies that arrive until the next datagram is decided.
+		// A datagram's decision also covers the replies that arrive until another datagram is allowed.
 		exchange := func() {}
 		defer func() {
 			if upstream != nil {
@@ -57,11 +57,12 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 			}
 			op, done := context.WithCancel(ctx)
 			err = gate(op, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil))
-			exchange()
-			exchange = done
 			if err != nil {
+				done()
 				return
 			}
+			exchange()
+			exchange = done
 			if upstream == nil {
 				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
 					return

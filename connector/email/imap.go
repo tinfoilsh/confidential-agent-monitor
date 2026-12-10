@@ -27,6 +27,9 @@ const (
 
 var imapLiteral = regexp.MustCompile(`\{(\d+)(\+?)\}$`)
 
+// A quoted string escapes only a backslash and a double quote.
+var imapEscapes = strings.NewReplacer(`\\`, "", `\"`, "")
+
 // Fetching a body without .PEEK sets the \Seen flag.
 var imapSeen = regexp.MustCompile(`(?i)(^|[\s(])(body\[|binary\[|rfc822(\.text)?([\s)]|$))`)
 
@@ -96,15 +99,15 @@ func ParseIMAP(config json.RawMessage) (*IMAP, error) {
 
 func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error), greeting string) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		ctx = stream
 		up, err := r.dial(ctx, dial, "imaps", imapPort, imapPort)
 		if err != nil {
 			log.Printf("imap: %v", err)
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { up.Close() })
-		defer func() { stop(); up.Close() }()
+		stream.Add(up)
 		replies := bufio.NewReader(up)
 		if _, err := replies.ReadString('\n'); err != nil {
 			return
@@ -131,18 +134,17 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 		}
 		fmt.Fprintf(s, "* PREAUTH %s\r\n", greeting)
 		pumped := make(chan struct{})
-		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
-		defer func() { cancel(); s.Close(); <-pumped }()
+		go func() { defer close(pumped); io.Copy(s, replies); stream.Close() }()
+		defer func() { stream.Close(); <-pumped }()
 		commands := bufio.NewReader(s)
-		forward := func(tag, line string, command *IMAPFacts) error {
+		forward := func(tag, line string, command *IMAPFacts) (bool, error) {
 			op, done := context.WithCancel(ctx)
 			defer done()
-			dst := io.Writer(up)
 			if err := gate(op, facts.Capture(command.Describe(), nil)); err != nil {
 				fmt.Fprintf(s, "%s NO %v\r\n", tag, err)
-				dst = io.Discard
+				return false, forwardIMAP(io.Discard, commands, line)
 			}
-			return forwardIMAP(dst, commands, line)
+			return true, forwardIMAP(up, commands, line)
 		}
 		mailbox := ""
 		for {
@@ -162,6 +164,7 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 				command, args, _ = strings.Cut(args, " ")
 			}
 			command = strings.ToUpper(command)
+			selected := mailbox
 			switch command {
 			case "LOGIN", "AUTHENTICATE":
 				fmt.Fprintf(s, "%s OK already authenticated\r\n", tag)
@@ -170,13 +173,43 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 				fmt.Fprintf(s, "%s NO %s is not supported\r\n", tag, command)
 				continue
 			case "SELECT", "EXAMINE":
-				mailbox = strings.Trim(args, `"`)
+				name, ok := imapMailbox(args)
+				if !ok {
+					fmt.Fprintf(s, "%s NO name the mailbox in an atom or a quoted string\r\n", tag)
+					if forwardIMAP(io.Discard, commands, line) != nil {
+						return
+					}
+					continue
+				}
+				selected = name
 			}
-			if forward(tag, line, &IMAPFacts{Command: command, Args: args, Mailbox: mailbox}) != nil {
+			allowed, err := forward(tag, line, &IMAPFacts{Command: command, Args: args, Mailbox: selected})
+			if err != nil {
 				return
+			}
+			if allowed {
+				mailbox = selected
 			}
 		}
 	}
+}
+
+// imapMailbox reads the mailbox SELECT or EXAMINE names. A literal arrives only after the server accepts the line, too late to describe.
+func imapMailbox(args string) (string, bool) {
+	name, _, _ := strings.Cut(args, " ")
+	if strings.HasPrefix(args, `"`) {
+		quoted, err := strconv.QuotedPrefix(args)
+		if err != nil || strings.Contains(imapEscapes.Replace(quoted), `\`) {
+			return "", false
+		}
+		name, _ = strconv.Unquote(quoted)
+	} else if strings.HasPrefix(args, "{") {
+		return "", false
+	}
+	if strings.EqualFold(name, "INBOX") {
+		name = "INBOX"
+	}
+	return name, true
 }
 
 func forwardIMAP(dst io.Writer, src *bufio.Reader, line string) error {

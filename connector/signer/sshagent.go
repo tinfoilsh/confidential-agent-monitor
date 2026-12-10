@@ -30,8 +30,20 @@ type SSHAgent struct {
 
 type gatedAgent struct {
 	agent.ExtendedAgent
-	ctx  context.Context
-	gate connector.Gate
+	ctx     context.Context
+	gate    connector.Gate
+	replies *replies
+}
+
+// replies ends a signature's operation when ServeAgent reads the next request, which it does only once the signature is written.
+type replies struct {
+	net.Conn
+	written func()
+}
+
+func (r *replies) Read(p []byte) (int, error) {
+	r.written()
+	return r.Conn.Read(p)
 }
 
 func (keys *SSHAgent) Handler(secret func(ctx context.Context, name string) (string, error)) connector.Serve {
@@ -55,12 +67,13 @@ func (keys *SSHAgent) serve(ctx context.Context, s net.Conn, gate connector.Gate
 		}
 		keyring.Add(agent.AddedKey{PrivateKey: key})
 	}
-	agent.ServeAgent(gatedAgent{keyring, ctx, gate}, s)
+	r := &replies{s, func() {}}
+	agent.ServeAgent(gatedAgent{keyring, ctx, gate, r}, r)
 }
 
 func (a gatedAgent) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.SignatureFlags) (*ssh.Signature, error) {
 	op, done := context.WithCancel(a.ctx)
-	defer done()
+	a.replies.written = done
 	if err := a.gate(op, facts.Capture(signEvent(key, data).Describe(), nil)); err != nil {
 		return nil, err
 	}

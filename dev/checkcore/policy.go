@@ -30,6 +30,7 @@ var packages = map[string]rule{
 	"core/approval":                 {library, nil},
 	"core/certificates":             {library, []string{"core/facts"}},
 	"core/connector":                {library, []string{"core/facts"}},
+	"core/connector/connectortest":  {library, []string{"core/facts"}},
 	"core/facts":                    {library, nil},
 	"core/identity":                 {library, []string{"core/facts"}},
 	"core/sealedlog":                {library, nil},

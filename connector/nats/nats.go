@@ -76,16 +76,22 @@ type clientOptions struct {
 }
 
 type client struct {
-	ctx     context.Context
-	close   func()
-	conn    net.Conn
-	gate    connector.Gate
-	up      *nats.Conn
-	options clientOptions
-	limits  Limits
-	writeMu sync.Mutex
-	subs    map[string]*nats.Subscription
+	ctx   context.Context
+	close func()
+	conn  net.Conn
+	gate  connector.Gate
+	up    *nats.Conn
+	// upstream is the connection under up, set as it dials, before any of up's goroutines start.
+	upstream net.Conn
+	options  clientOptions
+	limits   Limits
+	writeMu  sync.Mutex
+	subs     map[string]*nats.Subscription
+	held     []context.CancelFunc
 }
+
+// maxUnconfirmed bounds the approvals a stream of pipelined commands holds before the connector confirms them with the server.
+const maxUnconfirmed = 1024
 
 type Limits struct {
 	Payload, Line, Subscriptions, PendingMessages, PendingBytes int
@@ -94,9 +100,16 @@ type Limits struct {
 
 func (n *NATS) Preauthenticated(dial func(ctx context.Context, network, address string) (net.Conn, error), secret func(ctx context.Context, name string) (string, error), limits Limits, name string) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		n.serve(&client{ctx: ctx, close: func() { cancel(); s.Close() }, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}, dial, secret, name)
+		// Deliveries run on the client's goroutines, and closing the client would flush commands it still buffers, so both connections close with the stream.
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		n.serve(&client{ctx: stream, close: stream.Close, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}, func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := dial(ctx, network, address)
+			if err == nil {
+				stream.Add(conn)
+			}
+			return conn, err
+		}, secret, name)
 	}
 }
 
@@ -169,6 +182,13 @@ func (n *NATS) serve(c *client, dial func(context.Context, string, string) (net.
 			c.fail("operation refused or malformed")
 			return
 		}
+		// Pipelined commands share one confirmation, taken once the agent has sent nothing more.
+		if r.Buffered() == 0 || len(c.held) >= maxUnconfirmed {
+			if err := c.settle(); err != nil {
+				c.fail("upstream connection failed")
+				return
+			}
+		}
 	}
 }
 
@@ -197,9 +217,24 @@ func (c *client) ok() error {
 	return nil
 }
 
+// settle waits until the server has every command sent so far, then ends their approvals.
+func (c *client) settle() error {
+	if len(c.held) == 0 {
+		return nil
+	}
+	if err := c.up.FlushTimeout(c.limits.Timeout); err != nil {
+		return err
+	}
+	for _, done := range c.held {
+		done()
+	}
+	c.held = c.held[:0]
+	return nil
+}
+
 func (c *client) command(line string, r *bufio.Reader) error {
 	op, done := context.WithCancel(c.ctx)
-	defer done()
+	c.held = append(c.held, done)
 	args := strings.Fields(line)
 	if len(args) == 0 {
 		return errors.New("empty NATS command")
@@ -286,7 +321,7 @@ func (c *client) command(line string, r *bufio.Reader) error {
 		if len(args) != 1 {
 			return errors.New("invalid ping")
 		}
-		if err := c.up.FlushTimeout(c.limits.Timeout); err != nil {
+		if err := c.settle(); err != nil {
 			return err
 		}
 		return c.write([]byte("PONG\r\n"))

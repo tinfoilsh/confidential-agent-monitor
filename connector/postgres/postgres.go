@@ -2,19 +2,18 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
-	"maps"
 	"net"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -61,8 +60,9 @@ func (r *Postgres) Hosts() []string { return []string{r.url.Hostname()} }
 
 func (r *Postgres) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), password func(context.Context) (string, error), serverTLS func(ctx context.Context, host string) *tls.Config, timeout time.Duration) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, target connector.Target, gate connector.Gate) {
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
+		stream := connector.NewStream(ctx, s)
+		defer stream.Close()
+		ctx = stream
 		backend, startup, err := startup(s, serverTLS(ctx, target.Host))
 		if err != nil {
 			log.Printf("postgres startup: %v", err)
@@ -75,8 +75,7 @@ func (r *Postgres) Handler(dial func(ctx context.Context, network, address strin
 			backend.Flush()
 			return
 		}
-		stop := context.AfterFunc(ctx, func() { up.Conn.Close() })
-		defer func() { stop(); up.Conn.Close() }()
+		stream.Add(up.Conn)
 		backend.Send(&pgproto3.AuthenticationOk{})
 		for name, value := range up.ParameterStatuses {
 			backend.Send(&pgproto3.ParameterStatus{Name: name, Value: value})
@@ -86,7 +85,7 @@ func (r *Postgres) Handler(dial func(ctx context.Context, network, address strin
 		if err := backend.Flush(); err != nil {
 			return
 		}
-		relayQueries(ctx, func() { cancel(); s.Close() }, gate, backend, up)
+		relayQueries(ctx, stream.Close, gate, backend, up)
 	}
 }
 
@@ -151,36 +150,21 @@ func (r *Postgres) connect(ctx context.Context, dial func(context.Context, strin
 }
 
 func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend *pgproto3.Backend, up *pgconn.HijackedConn) {
-	var status atomic.Uint32
-	status.Store(uint32(up.TxStatus))
-	// What each Query or Sync retires is released at the first idle ReadyForQuery after it, when no portal or open transaction can still use it.
-	var mu sync.Mutex
-	var answers [][]func()
+	s := &session{statements: map[string]statement{}, portals: map[string]statement{}}
 	pumped := make(chan struct{})
 	defer func() { end(); <-pumped }()
 	go func() {
 		defer close(pumped)
 		defer end()
-		var held []func()
 		for {
 			msg, err := up.Frontend.Receive()
 			if err != nil {
 				return
 			}
-			if ready, ok := msg.(*pgproto3.ReadyForQuery); ok {
-				status.Store(uint32(ready.TxStatus))
-				mu.Lock()
-				if len(answers) > 0 {
-					held = append(held, answers[0]...)
-					answers = answers[1:]
-				}
-				mu.Unlock()
-				if ready.TxStatus == 'I' {
-					for _, release := range held {
-						release()
-					}
-					held = nil
-				}
+			msg, ok := s.answer(msg)
+			if !ok {
+				log.Printf("postgres: the server sent %T, which answers nothing the client sent", msg)
+				return
 			}
 			backend.Send(msg)
 			if err := backend.Flush(); err != nil {
@@ -188,67 +172,50 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 		}
 	}()
-	statements, retired := map[string][]func(){}, []func(){}
-	retire := func(name string) {
-		retired = append(retired, statements[name]...)
-		delete(statements, name)
-	}
+	extended := false
 	for {
 		msg, err := backend.Receive()
 		if err != nil {
 			return
 		}
-		sql, finish := "", func() {}
+		sql, approval := "", (*shared)(nil)
 		switch msg := msg.(type) {
 		case *pgproto3.Query:
 			sql = msg.String
+			// PostgreSQL can lose track of its transaction when a simple query interrupts an extended one.
+			if extended {
+				sql, err = "", errors.New("finish the extended query with Sync before sending a simple query")
+			}
 		case *pgproto3.Parse:
-			sql = msg.Query
+			sql, extended = msg.Query, true
+		case *pgproto3.Bind, *pgproto3.Describe, *pgproto3.Execute, *pgproto3.Close:
+			extended = true
+		case *pgproto3.Sync:
+			extended = false
 		case *pgproto3.FunctionCall:
 			err = errors.New("fast-path function calls are not supported")
 		}
 		if sql != "" {
 			op, cancel := context.WithCancel(ctx)
-			finish = cancel
-			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
+			approval = &shared{release: cancel}
+			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql, Prepared: s.prepared(sql)}).Describe(), nil))
 		}
 		if err != nil {
-			finish()
-			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})
-			if _, extended := msg.(*pgproto3.Parse); !extended {
-				backend.Send(&pgproto3.ReadyForQuery{TxStatus: byte(status.Load())})
+			if approval != nil {
+				approval.release()
 			}
-			if err := backend.Flush(); err != nil {
-				return
+			approval = nil
+			// Describing a statement no one prepared makes the server report the refusal in order and skip to the next Sync.
+			refused := &pgproto3.Describe{ObjectType: 'S', Name: rand.Text()}
+			s.send(refused, nil, &pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})
+			up.Frontend.Send(refused)
+			if _, parse := msg.(*pgproto3.Parse); parse {
+				msg = &pgproto3.Flush{}
+			} else {
+				msg, extended = &pgproto3.Sync{}, false
 			}
-			continue
 		}
-		names, all := deallocated(sql)
-		if all {
-			names = slices.Collect(maps.Keys(statements))
-		}
-		for _, name := range names {
-			retire(name)
-		}
-		switch msg := msg.(type) {
-		case *pgproto3.Parse:
-			if msg.Name == "" {
-				retire("")
-			}
-			statements[msg.Name] = append(statements[msg.Name], finish)
-		case *pgproto3.Close:
-			if msg.ObjectType == 'S' {
-				retire(msg.Name)
-			}
-		case *pgproto3.Query, *pgproto3.Sync:
-			if _, simple := msg.(*pgproto3.Query); simple {
-				retire("")
-			}
-			mu.Lock()
-			answers = append(answers, append(retired, finish))
-			mu.Unlock()
-			retired = nil
-		}
+		s.send(msg, approval, nil)
 		up.Frontend.Send(msg)
 		if err := up.Frontend.Flush(); err != nil {
 			return
@@ -256,13 +223,265 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 	}
 }
 
+// session follows the statements the server confirms, matching each of its answers to the oldest message it has yet to answer.
+type session struct {
+	mu         sync.Mutex
+	sent       []request
+	statements map[string]statement
+	portals    map[string]statement
+	// What a retired statement or a finished query held is released at the first idle ReadyForQuery, when no portal or open transaction can still use it.
+	held     []func()
+	skipping bool
+}
+
+type statement struct {
+	sql      string
+	approval *shared
+	release  func()
+}
+
+type request struct {
+	message   pgproto3.FrontendMessage
+	approval  *shared
+	release   func()
+	refusal   *pgproto3.ErrorResponse
+	completed int
+}
+
+// shared is an approval held until every query and statement holding it lets go.
+type shared struct {
+	holders int
+	release func()
+}
+
+func (a *shared) hold() func() {
+	if a == nil {
+		return func() {}
+	}
+	a.holders++
+	return func() {
+		if a.holders--; a.holders == 0 {
+			a.release()
+		}
+	}
+}
+
+func (s *session) send(msg pgproto3.FrontendMessage, approval *shared, refusal *pgproto3.ErrorResponse) {
+	// The backend reuses each message it receives, so a request keeps a copy of what its answer is matched against.
+	switch m := msg.(type) {
+	case *pgproto3.Parse:
+		msg = &pgproto3.Parse{Name: m.Name, Query: m.Query}
+	case *pgproto3.Bind:
+		msg = &pgproto3.Bind{DestinationPortal: m.DestinationPortal, PreparedStatement: m.PreparedStatement}
+	case *pgproto3.Close:
+		msg = &pgproto3.Close{ObjectType: m.ObjectType, Name: m.Name}
+	case *pgproto3.Execute:
+		msg = &pgproto3.Execute{Portal: m.Portal}
+	case *pgproto3.Query:
+		msg = &pgproto3.Query{String: m.String}
+	case *pgproto3.Describe, *pgproto3.Sync:
+	default:
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sent = append(s.sent, request{message: msg, approval: approval, release: approval.hold(), refusal: refusal})
+}
+
+// prepared is the SQL that prepared each statement sql executes, by name, when nothing in flight can change them.
+func (s *session) prepared(sql string) map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	by := map[string]string{}
+	if len(s.sent) > 0 {
+		return by
+	}
+	list, _ := statements(sql)
+	for _, ts := range list {
+		if st, ok := s.statements[named(ts)]; ok && ts[0] == "execute" && named(ts) != "" {
+			by[named(ts)] = st.sql
+		}
+	}
+	return by
+}
+
+// answer settles what msg answers and reports whether it answers the oldest request.
+func (s *session) answer(msg pgproto3.BackendMessage) (pgproto3.BackendMessage, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch msg.(type) {
+	case *pgproto3.NoticeResponse, *pgproto3.ParameterStatus, *pgproto3.NotificationResponse:
+		return msg, true
+	}
+	if len(s.sent) == 0 {
+		return msg, false
+	}
+	r := &s.sent[0]
+	switch m := msg.(type) {
+	case *pgproto3.ReadyForQuery:
+		// The server answers nothing it skips after an error until the next Sync.
+		for ; len(s.sent) > 0; s.sent = s.sent[1:] {
+			r := s.sent[0]
+			switch r.message.(type) {
+			case *pgproto3.Sync:
+			case *pgproto3.Query:
+				if s.skipping {
+					r.release()
+					continue
+				}
+				s.retire("")
+				s.held = append(s.held, r.release)
+			default:
+				if !s.skipping {
+					return msg, false
+				}
+				r.release()
+				continue
+			}
+			s.sent, s.skipping = s.sent[1:], false
+			if m.TxStatus == 'I' {
+				for _, release := range s.held {
+					release()
+				}
+				s.held = nil
+				clear(s.portals)
+			}
+			return msg, true
+		}
+		return msg, false
+	case *pgproto3.ErrorResponse:
+		switch p := r.message.(type) {
+		case *pgproto3.Query, *pgproto3.Sync:
+		default:
+			if s.skipping {
+				return msg, false
+			}
+			s.sent, s.skipping = s.sent[1:], true
+			// A failed Parse has still dropped the unnamed statement.
+			if p, parse := p.(*pgproto3.Parse); parse && p.Name == "" {
+				s.retire("")
+			}
+			r.release()
+			if r.refusal != nil {
+				return r.refusal, true
+			}
+		}
+	case *pgproto3.ParseComplete:
+		p, ok := r.message.(*pgproto3.Parse)
+		if !ok {
+			return msg, false
+		}
+		s.sent = s.sent[1:]
+		s.retire(p.Name)
+		s.statements[p.Name] = statement{p.Query, r.approval, r.release}
+	case *pgproto3.BindComplete:
+		b, ok := r.message.(*pgproto3.Bind)
+		if !ok {
+			return msg, false
+		}
+		s.sent = s.sent[1:]
+		s.portals[b.DestinationPortal] = s.statements[b.PreparedStatement]
+	case *pgproto3.CloseComplete:
+		c, ok := r.message.(*pgproto3.Close)
+		if !ok {
+			return msg, false
+		}
+		s.sent = s.sent[1:]
+		if c.ObjectType == 'S' {
+			s.retire(c.Name)
+		} else {
+			delete(s.portals, c.Name)
+		}
+	case *pgproto3.ParameterDescription, *pgproto3.NoData:
+		if _, ok := r.message.(*pgproto3.Describe); !ok {
+			return msg, false
+		}
+		if _, ok := m.(*pgproto3.NoData); ok {
+			s.sent = s.sent[1:]
+		}
+	case *pgproto3.RowDescription, *pgproto3.DataRow, *pgproto3.CopyInResponse, *pgproto3.CopyOutResponse, *pgproto3.CopyData, *pgproto3.CopyDone:
+		switch r.message.(type) {
+		case *pgproto3.Describe:
+			if _, ok := m.(*pgproto3.RowDescription); !ok {
+				return msg, false
+			}
+			s.sent = s.sent[1:]
+		case *pgproto3.Execute, *pgproto3.Query:
+		default:
+			return msg, false
+		}
+	case *pgproto3.CommandComplete, *pgproto3.EmptyQueryResponse, *pgproto3.PortalSuspended:
+		var ran statement
+		index := 0
+		switch e := r.message.(type) {
+		case *pgproto3.Execute:
+			s.sent, ran = s.sent[1:], s.portals[e.Portal]
+		case *pgproto3.Query:
+			ran, index = statement{sql: e.String, approval: r.approval}, r.completed
+			r.completed++
+		default:
+			return msg, false
+		}
+		if complete, ok := m.(*pgproto3.CommandComplete); ok {
+			s.complete(ran, index, string(complete.CommandTag))
+		}
+	default:
+		return msg, false
+	}
+	return msg, true
+}
+
+func (s *session) retire(name string) {
+	if st, ok := s.statements[name]; ok {
+		s.held = append(s.held, st.release)
+		delete(s.statements, name)
+	}
+}
+
+// complete applies a statement the server finished, the index-th of what ran, to the statements the session keeps.
+func (s *session) complete(ran statement, index int, tag string) {
+	list, _ := statements(ran.sql)
+	// An EXECUTE does what the statement it names does.
+	if index < len(list) && list[index][0] == "execute" {
+		if st, ok := s.statements[named(list[index])]; ok && named(list[index]) != "" {
+			ran, index = st, 0
+			list, _ = statements(ran.sql)
+		}
+	}
+	var ts []string
+	// The text names what the server ran only if it is the command the tag reports.
+	if command, _, _ := strings.Cut(tag, " "); index < len(list) && strings.EqualFold(list[index][0], command) {
+		ts = list[index]
+	}
+	switch name := named(ts); {
+	case tag == "DEALLOCATE ALL", tag == "DISCARD ALL":
+		for name := range s.statements {
+			if name != "" {
+				s.retire(name)
+			}
+		}
+	case tag == "DEALLOCATE" && name != "":
+		s.retire(name)
+	case tag == "PREPARE" && name != "":
+		s.retire(name)
+		s.statements[name] = statement{ran.sql, ran.approval, ran.approval.hold()}
+	case tag == "PREPARE":
+		// Without the name of what the server prepared, its approval is held until the connection ends.
+		ran.approval.hold()
+	}
+}
+
 func (v *PostgresFacts) Describe() facts.Observation {
 	details := Details{Postgres: v}
 	action := "write"
-	if plainRead(v.SQL) {
+	if plainRead(v.SQL, v.Prepared) {
 		action = "read"
 	}
-	return facts.Observation{Operation: &facts.Operation{Action: action}, Title: "Run " + v.SQL, Parameters: map[string]any{"sql": v.SQL}, Details: details}
+	parameters := map[string]any{"sql": v.SQL}
+	if len(v.Prepared) > 0 {
+		parameters["prepared"] = v.Prepared
+	}
+	return facts.Observation{Operation: &facts.Operation{Action: action}, Title: "Run " + v.SQL, Parameters: parameters, Details: details}
 }
 
 var (
@@ -295,40 +514,56 @@ var (
 	`)
 )
 
-func plainRead(sql string) bool {
+func plainRead(sql string, prepared map[string]string) bool {
+	list, ok := statements(sql)
+	return ok && !slices.ContainsFunc(list, func(ts []string) bool {
+		if by, known := prepared[named(ts)]; ts[0] == "execute" {
+			// The arguments are expressions, read like a select list.
+			return !known || !plainRead(by, nil) || !readStatement(append([]string{"select"}, ts[2:]...))
+		}
+		return !readStatement(ts)
+	})
+}
+
+// statements splits sql into the statements PostgreSQL runs, or reports false when it cannot tell where one ends.
+func statements(sql string) ([][]string, bool) {
 	tokens, ok := sqlTokens(sql)
-	for ok && len(tokens) > 0 {
+	for i := 1; ok && i < len(tokens); i++ {
+		// The body of a SQL-standard function holds semicolons that do not end it.
+		ok = tokens[i-1] != "begin" || tokens[i] != "atomic"
+	}
+	if !ok {
+		return nil, false
+	}
+	var list [][]string
+	for len(tokens) > 0 {
 		end := slices.Index(tokens, ";")
 		if end < 0 {
 			end = len(tokens)
 		}
-		ok = readStatement(tokens[:end])
+		if end > 0 {
+			list = append(list, tokens[:end])
+		}
 		tokens = tokens[min(end+1, len(tokens)):]
 	}
-	return ok
+	return list, true
 }
 
-func deallocated(sql string) (names []string, all bool) {
-	tokens, _ := sqlTokens(sql)
-	for i, t := range tokens {
-		if t != "deallocate" || i > 0 && tokens[i-1] != ";" {
-			continue
-		}
-		rest := tokens[i+1:]
-		if len(rest) > 1 && rest[0] == "prepare" {
-			rest = rest[1:]
-		}
-		switch {
-		case len(rest) == 0:
-		case rest[0] == "all":
-			all = true
-		case quoted(rest[0]):
-			names = append(names, strings.ReplaceAll(rest[0][1:len(rest[0])-1], `""`, `"`))
-		default:
-			names = append(names, rest[0])
-		}
+// named reads the statement name a PREPARE, EXECUTE or DEALLOCATE gives, when PostgreSQL reads that name the same way.
+func named(ts []string) string {
+	if len(ts) > 2 && ts[0] == "deallocate" && ts[1] == "prepare" {
+		ts = ts[1:]
 	}
-	return names, all
+	if len(ts) < 2 {
+		return ""
+	}
+	switch name := ts[1]; {
+	case quoted(name):
+		return strings.ReplaceAll(name[1:len(name)-1], `""`, `"`)
+	case sqlWord.MatchString(name) && !strings.ContainsFunc(name, func(r rune) bool { return r > unicode.MaxASCII }):
+		return name
+	}
+	return ""
 }
 
 func sqlTokens(sql string) ([]string, bool) {
@@ -440,6 +675,9 @@ func readStatement(ts []string) bool {
 		return !slices.Contains(ts, "write")
 	case "commit", "rollback":
 		return !slices.Contains(ts, "prepared")
+	case "prepare":
+		i := slices.Index(ts, "as")
+		return i > 1 && readStatement(ts[i+1:])
 	case "end", "abort", "savepoint", "release", "fetch", "move", "close", "show", "listen", "unlisten":
 		return true
 	}

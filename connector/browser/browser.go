@@ -256,7 +256,10 @@ func (b *Session) handle(gate connector.Gate, command string, do func(context.Co
 			return
 		}
 		w.Header().Set("Content-Type", kind)
+		// net/http ends the request's context before flushing what the handler left buffered.
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.Write(body)
+		http.NewResponseController(w).Flush()
 	}
 }
 

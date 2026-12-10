@@ -206,14 +206,18 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 			op, done := context.WithCancel(s.ctx)
 			defer done()
-			relayChannel(up, nc, func(r *ssh.Request) error {
+			relayChannel(up, nc, func(r *ssh.Request) (func(bool), error) {
 				event := facts.Capture(eventForSSH(r).Describe(t.Host), nil)
-				if slices.Contains(programRequests, r.Type) {
-					return s.gate(op, event)
-				}
 				request, end := context.WithCancel(op)
-				defer end()
-				return s.gate(request, event)
+				if slices.Contains(programRequests, r.Type) {
+					// A program the server started runs until the channel closes.
+					return func(started bool) {
+						if !started {
+							end()
+						}
+					}, s.gate(request, event)
+				}
+				return func(bool) { end() }, s.gate(request, event)
 			})
 		})
 	}
@@ -249,7 +253,8 @@ func serveSessions(s *stream, host ssh.Signer, serve func(ssh.NewChannel)) {
 	}
 }
 
-func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) error) {
+// check decides a request, and returns what ends its decision once the server has answered it.
+func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) (func(bool), error)) {
 	upCh, upReqs, err := up.OpenChannel(channelSession, nc.ExtraData())
 	if err != nil {
 		nc.Reject(ssh.ConnectionFailed, err.Error())
@@ -288,18 +293,25 @@ func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request) er
 	answering.Unlock()
 }
 
-func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) error, busy *sync.Mutex) {
+func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request) (func(bool), error), busy *sync.Mutex) {
 	for r := range reqs {
-		allowed := !slices.Contains(refusedRequests, r.Type) && (check == nil || check(r) == nil)
+		allowed, done := !slices.Contains(refusedRequests, r.Type), func(bool) {}
+		if allowed && check != nil {
+			var err error
+			done, err = check(r)
+			allowed = err == nil
+		}
 		busy.Lock()
 		ok := false
 		if allowed {
-			ok, _ = dst.SendRequest(r.Type, r.WantReply, r.Payload)
+			// A checked request always asks for the server's answer, so its decision lasts until the server has handled it.
+			ok, _ = dst.SendRequest(r.Type, r.WantReply || check != nil, r.Payload)
 		}
 		if r.WantReply {
 			r.Reply(ok, nil)
 		}
 		busy.Unlock()
+		done(ok)
 	}
 }
 
@@ -348,15 +360,26 @@ func argv(command string) []string {
 		return nil
 	}
 	for _, word := range call.Args {
-		if !literal(word.Parts) {
+		if !literal(word.Parts) || expands(word) {
 			return nil
 		}
 	}
 	args, err := expand.Fields(&expand.Config{}, call.Args...)
-	if err != nil {
+	// Brace expansion splits a word, which dash does not.
+	if err != nil || len(args) != len(call.Args) {
 		return nil
 	}
 	return args
+}
+
+// The remote shell expands unquoted globs and tildes against its own files and home, and zsh a leading = to a command's path.
+func expands(word *syntax.Word) bool {
+	for i, part := range word.Parts {
+		if lit, ok := part.(*syntax.Lit); ok && (strings.ContainsAny(lit.Value, "*?[") || strings.Contains(lit.Value, "=~") || strings.Contains(lit.Value, ":~") || i == 0 && strings.IndexAny(lit.Value, "~=") == 0) {
+			return true
+		}
+	}
+	return false
 }
 
 func literal(parts []syntax.WordPart) bool {
