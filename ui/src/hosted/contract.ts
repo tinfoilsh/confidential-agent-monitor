@@ -443,6 +443,7 @@ export type KeySyncRequest = {
   user: string;
   account: string;
   expires: number;
+  perimeter?: string;
 };
 
 function fragment(hash: string, keys: string[]): Record<string, string> {
@@ -461,6 +462,7 @@ export function parseKeySyncLaunch(
   hash: string,
   nowSeconds: number,
 ): KeySyncRequest {
+  const relayed = new URLSearchParams(hash.replace(/^#/, "")).has("perimeter");
   const f = fragment(hash, [
     "v",
     "hpke_pubkey",
@@ -468,6 +470,7 @@ export function parseKeySyncLaunch(
     "user",
     "account",
     "expires",
+    ...(relayed ? ["perimeter"] : []),
   ]);
   const expires = Number(f.expires);
   if (
@@ -476,7 +479,8 @@ export function parseKeySyncLaunch(
     expires <= nowSeconds ||
     expires - nowSeconds > 600 ||
     !USER.test(f.user) ||
-    !ACCOUNT.test(f.account)
+    !ACCOUNT.test(f.account) ||
+    (relayed && !UUID.test(f.perimeter))
   )
     fail("This key-sync request has expired or is not valid.");
   unb64u(f.request, 32);
@@ -486,6 +490,7 @@ export function parseKeySyncLaunch(
     user: f.user,
     account: f.account,
     expires,
+    ...(relayed && { perimeter: f.perimeter }),
   };
 }
 
@@ -500,6 +505,7 @@ export function canonicalKeySyncRequest(
     `user=${r.user}`,
     `account=${r.account}`,
     `expires=${r.expires}`,
+    ...(r.perimeter ? [`perimeter=${r.perimeter}`] : []),
     `api_origin=${t.api_origin}`,
     `callback=${t.callback}`,
     `completion=${t.completion}`,
@@ -589,6 +595,9 @@ export async function sealKeySyncEnvelope(
 
 export const keySyncCallbackURL = (t: KeySyncTargets, payload: string) =>
   `${t.callback}?payload=${payload}`;
+
+export const keySyncRelayURL = (domain: string, request: string) =>
+  `https://${domain}/key-sync/${request}`;
 
 export function parseKeySyncCompletion(hash: string) {
   const f = fragment(hash, ["v", "request", "user", "account"]);
