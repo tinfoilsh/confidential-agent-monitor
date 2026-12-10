@@ -8,6 +8,9 @@ require (
 	github.com/tinfoilsh/confidential-agent-monitor v0.0.0
 )
 
-require github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
+require (
+	code.dny.dev/ssrf v0.3.0 // indirect
+	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
+)
 
 replace github.com/tinfoilsh/confidential-agent-monitor => ../..
