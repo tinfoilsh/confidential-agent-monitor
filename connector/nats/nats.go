@@ -95,8 +95,10 @@ type Limits struct {
 func (n *NATS) Preauthenticated(dial func(ctx context.Context, network, address string) (net.Conn, error), secret func(ctx context.Context, name string) (string, error), limits Limits, name string) connector.Serve {
 	return func(ctx context.Context, s net.Conn, _ string, _ connector.Target, gate connector.Gate) {
 		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		n.serve(&client{ctx: ctx, close: func() { cancel(); s.Close() }, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}, dial, secret, name)
+		// Deliveries run on the client's goroutines, so the agent's connection closes before their approvals end.
+		end := func() { s.Close(); cancel() }
+		defer end()
+		n.serve(&client{ctx: ctx, close: end, conn: s, gate: gate, limits: limits, subs: map[string]*nats.Subscription{}}, dial, secret, name)
 	}
 }
 
@@ -297,6 +299,9 @@ func (c *client) command(line string, r *bufio.Reader) error {
 		return nil
 	default:
 		return errors.New("unsupported NATS command")
+	}
+	if err := c.up.FlushTimeout(c.limits.Timeout); err != nil {
+		return err
 	}
 	return c.ok()
 }
