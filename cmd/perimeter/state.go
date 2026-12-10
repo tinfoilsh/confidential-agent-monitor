@@ -73,6 +73,8 @@ var errNotAdmin = httpError{errors.New("the Perimeter's owner has not made this 
 
 var errTooManyUnlocks = httpError{errors.New("too many unlock attempts; try again shortly"), http.StatusTooManyRequests}
 
+var errUnlockEnrolled = httpError{errors.New("this key already has an unlock key; the owner must make it an admin again to replace it"), http.StatusConflict}
+
 var errUnlockOwner = httpError{errors.New("only the Perimeter's owner changes which keys may unlock it"), http.StatusForbidden}
 
 // When both locks are needed, writeMu is taken before mu.
@@ -154,7 +156,7 @@ func (s held) matchesStorageKey(key []byte) bool {
 	return subtle.ConstantTimeCompare(key, s.storageKey) == 1
 }
 
-func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits func(*config.Config) bool) (bool, error) {
+func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits func(format.Document, *config.Config) bool) (bool, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !acceptsPassphrase && len(key) != sealedlog.KeyBytes {
@@ -217,7 +219,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, admits f
 	if err != nil {
 		return false, err
 	}
-	if admits != nil && !admits(cfg) {
+	if admits != nil && !admits(doc, cfg) {
 		return false, errNotAdmin
 	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuildAll, nil, authority, signer)
@@ -280,7 +282,7 @@ func unlockSlot(unlockKey []byte) (string, sealedlog.Sealer, error) {
 	return unlockSlotPrefix + hex.EncodeToString(name), wrapper, err
 }
 
-// Anyone may try an unlock key. It works only if it opens a slot sealed to the session's key, the disk key inside opens the state, and that state's policy lets the session's key unlock.
+// Anyone may try an unlock key. It works only if it opens a slot sealed to the session's key, the disk key inside opens the state, and that state still records the slot and lets the session's key unlock.
 func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput) error {
 	defer clear(in.StorageKey)
 	if len(in.StorageKey) != sealedlog.KeyBytes {
@@ -308,9 +310,9 @@ func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput
 		return errOwner
 	}
 	defer clear(stateKey)
-	if _, err = s.unlock(ctx, stateKey, in.Generation, func(cfg *config.Config) bool {
+	if _, err = s.unlock(ctx, stateKey, in.Generation, func(doc format.Document, cfg *config.Config) bool {
 		p, _ := cfg.Principal(fingerprint)
-		return mayUnlock(p.Attributes)
+		return doc.UnlockSlots[fingerprint] == name && mayUnlock(p.Attributes)
 	}); err == nil {
 		s.locked(func(h held) {
 			p, _ := h.settings.Load().Config.Principal(fingerprint)
@@ -320,7 +322,7 @@ func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput
 	return err
 }
 
-// The sealed state keeps each slot's name, since only the admin's unlock key derives it, so revoking the admin deletes the slot.
+// The sealed state keeps each slot's name, since only the admin's unlock key derives it, so revoking the admin deletes the slot. A key's first slot stays until then, so a stolen SSH key cannot swap in its own unlock key.
 func (s *state) enrollUnlock(ctx context.Context, fingerprint, name string, wrapper sealedlog.Sealer) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
@@ -336,11 +338,12 @@ func (s *state) enrollUnlock(ctx context.Context, fingerprint, name string, wrap
 			err = errNotAdmin
 			return
 		}
-		if err = h.bucket.WriteAll(ctx, name, wrapper.Seal(fingerprint, h.storageKey), nil); err != nil {
+		previous := h.doc.UnlockSlots[fingerprint]
+		if previous != "" && previous != name {
+			err = errUnlockEnrolled
 			return
 		}
-		previous := h.doc.UnlockSlots[fingerprint]
-		if previous == name {
+		if err = h.bucket.WriteAll(ctx, name, wrapper.Seal(fingerprint, h.storageKey), nil); err != nil || previous == name {
 			return
 		}
 		next := h.doc
@@ -351,9 +354,6 @@ func (s *state) enrollUnlock(ctx context.Context, fingerprint, name string, wrap
 		next.UnlockSlots[fingerprint] = name
 		err = h.commit(ctx, next)
 		h.auditOwnerCall(facts.Observation{Title: "Enroll an unlock key", Details: map[string]any{"identity": p.Name}}, err)
-		if err == nil && previous != "" {
-			h.deleteUnlockSlots(ctx, previous)
-		}
 	})
 	return err
 }
