@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
@@ -17,13 +18,13 @@ import (
 )
 
 type Limits struct {
-	Streams, Upstreams int
-	Start, Handshake   time.Duration
-	Credential, Sign   time.Duration
-	Connections, Idle  int
-	PoolIdle           time.Duration
-	Read, ServeIdle    time.Duration
-	Drain              time.Duration
+	Upstreams         int
+	Start, Handshake  time.Duration
+	Credential, Sign  time.Duration
+	Connections, Idle int
+	PoolIdle          time.Duration
+	Read, ServeIdle   time.Duration
+	Drain             time.Duration
 }
 
 type dialFunc func(context.Context) (net.Conn, error)
@@ -69,9 +70,15 @@ type streamInfo struct {
 	Target connector.Target `json:"target"`
 }
 
-func readBody(r io.Reader, size int64) ([]byte, error) {
+// A declared length is allocated at once as far as the caller has paid for it, or maxPreallocated.
+func readBody(r io.Reader, size, paid int64) ([]byte, error) {
 	if size > maxMessage {
 		return nil, errors.New("host message exceeds size limit")
+	}
+	if size >= 0 && size <= max(paid, maxPreallocated) {
+		raw := make([]byte, size)
+		_, err := io.ReadFull(r, raw)
+		return raw, err
 	}
 	if size >= 0 {
 		var raw bytes.Buffer
@@ -90,19 +97,19 @@ func readBody(r io.Reader, size int64) ([]byte, error) {
 }
 
 func readJSON(r io.Reader, value any) error {
-	raw, err := readBody(r, -1)
+	raw, err := readBody(r, -1, 0)
 	if err != nil {
 		return err
 	}
 	return facts.DecodeNumbers(raw, value)
 }
 
-func readRequest(w http.ResponseWriter, r *http.Request, timeout time.Duration) ([]byte, error) {
+func readRequest(w http.ResponseWriter, r *http.Request, timeout time.Duration, paid int64) ([]byte, error) {
 	control := http.NewResponseController(w)
 	if err := control.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
-	raw, err := readBody(r.Body, r.ContentLength)
+	raw, err := readBody(r.Body, r.ContentLength, paid)
 	if err == nil {
 		err = control.SetReadDeadline(time.Time{})
 	}
@@ -131,10 +138,11 @@ func post(ctx context.Context, transport http.RoundTripper, path string, body []
 	if len(body) > maxMessage {
 		return nil, errors.New("host message exceeds size limit")
 	}
-	r, err := http.NewRequestWithContext(ctx, "POST", "http://connector"+path, bytes.NewReader(body))
+	r, err := http.NewRequestWithContext(ctx, "POST", "http://connector"+path, &sendOnce{body: body})
 	if err != nil {
 		return nil, err
 	}
+	r.ContentLength = int64(len(body))
 	resp, err := transport.RoundTrip(r)
 	if err != nil {
 		return nil, err
@@ -145,6 +153,30 @@ func post(ctx context.Context, transport http.RoundTripper, path string, body []
 		return nil, errors.New(string(raw))
 	}
 	return resp, nil
+}
+
+// sendOnce lets go of its bytes once sent, since a gate's request stays open while its operation runs.
+type sendOnce struct {
+	mu   sync.Mutex
+	body []byte
+}
+
+func (s *sendOnce) Read(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := copy(p, s.body)
+	if s.body = s.body[n:]; len(s.body) == 0 {
+		s.body = nil
+		return n, io.EOF
+	}
+	return n, nil
+}
+
+func (s *sendOnce) Close() error {
+	s.mu.Lock()
+	s.body = nil
+	s.mu.Unlock()
+	return nil
 }
 
 func reply(w http.ResponseWriter, value any, err error) {

@@ -44,8 +44,12 @@ const (
 	signInClient         = "Perimeter"
 	// Events being decided hold at most this many bytes; each costs several times its size while decoded.
 	eventBudgetBytes = 128 << 20
-	// An identity holds at most this many streams open, over all of its SSH connections.
-	maxIdentityStreams = 128
+	// The heap may grow to twice its live bytes within a limit of half the memory, so admitted bytes stay under a quarter.
+	memoryBudgetDivisor = 4
+	defaultMemoryLimit  = 2 << 30
+	// An open stream holds relay buffers here, its share of a worker, and what x/crypto/ssh lets the agent send unread.
+	streamBytes      = 192<<10 + sshChannelWindow
+	sshChannelWindow = 2 << 20
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -76,13 +80,15 @@ type state struct {
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
 	events     *semaphore.Weighted
-	streams    map[string]int
+	// Open streams wait on standing and worker events on flow, so neither wait holds what the other needs.
+	standing, flow *semaphore.Weighted
 }
 
 type held struct{ *state }
 
-func newState(life context.Context, bucket *blob.Bucket) *state {
-	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), streams: map[string]int{}}
+func newState(life context.Context, bucket *blob.Bucket, budget int64) *state {
+	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes),
+		standing: semaphore.NewWeighted(budget * 3 / 4), flow: semaphore.NewWeighted(budget / 4)}
 	s.relays = s.routes.Transport()
 	s.admissions.L = &s.mu
 	s.records = approval.NewRecords(&s.mu, maxRecords, func(r *record) bool { return r.State == format.RecordPending })

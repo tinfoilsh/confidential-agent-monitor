@@ -250,11 +250,10 @@ func (s *state) ownerTunnel(api http.Handler) sshtransport.Handler {
 func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		sshtransport.ServeDirect(chans, reqs, func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
-			release, ok := s.holdStream(fingerprint)
-			if !ok {
-				return errTooManyStreams
+			if err := s.standing.Acquire(ctx, streamBytes); err != nil {
+				return err
 			}
-			defer release()
+			defer s.standing.Release(streamBytes)
 			ctx, cancel, ok := s.identities.Hold(ctx, fingerprint)
 			if !ok {
 				return errNoAccess
@@ -263,23 +262,6 @@ func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 			return s.open(ctx, fingerprint, network, host, port, accept)
 		})
 	}
-}
-
-var errTooManyStreams = errors.New("this identity has too many connections open")
-
-func (s *state) holdStream(fingerprint string) (release func(), ok bool) {
-	s.locked(func(held) {
-		if ok = s.streams[fingerprint] < maxIdentityStreams; ok {
-			s.streams[fingerprint]++
-		}
-	})
-	return func() {
-		s.locked(func(held) {
-			if s.streams[fingerprint]--; s.streams[fingerprint] == 0 {
-				delete(s.streams, fingerprint)
-			}
-		})
-	}, ok
 }
 
 func (s *state) open(ctx context.Context, fingerprint, network, host string, port uint32, accept func() (net.Conn, error)) error {

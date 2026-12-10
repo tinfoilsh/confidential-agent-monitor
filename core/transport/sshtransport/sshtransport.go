@@ -87,6 +87,8 @@ func Serve(ln net.Listener, hostKey func() ssh.Signer, limits Limits, handlerFor
 
 func ServeDirect(chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request, open netx.Open) {
 	go AnswerKeepalives(reqs)
+	connected, disconnect := context.WithCancel(context.Background())
+	defer disconnect()
 	for nc := range chans {
 		var t TCPIP
 		if nc.ChannelType() != directChannel {
@@ -98,7 +100,7 @@ func ServeDirect(chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request, open net
 			continue
 		}
 		go func() {
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(connected)
 			defer cancel()
 			accepted := false
 			err := open(ctx, "tcp", t.Host, t.Port, func() (net.Conn, error) {

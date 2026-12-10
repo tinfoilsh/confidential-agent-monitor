@@ -44,6 +44,13 @@ type Grants struct {
 	Secrets     map[string]Secret
 	Certificate func(name string) (*tls.Certificate, error)
 	HostKey     ssh.Signer
+	// Flow, when set, holds each event's declared bytes from before it is read until it is decided.
+	Flow Budget
+}
+
+type Budget interface {
+	Acquire(ctx context.Context, n int64) error
+	Release(n int64)
 }
 
 func (g Grants) Host() Host {
@@ -210,7 +217,7 @@ func (p *Process) Serve(ctx context.Context, conn net.Conn, name string, target 
 	stop := context.AfterFunc(c.Context, cancel)
 	defer func() { stop(); cancel() }()
 	p.mu.Lock()
-	if ctx.Err() != nil || len(p.streams) >= p.limits.Streams {
+	if ctx.Err() != nil {
 		p.mu.Unlock()
 		return
 	}
@@ -277,7 +284,7 @@ func (p *Process) broker() http.Handler {
 
 func (p *Process) callback(fn func(context.Context, *http.Request, []byte) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		raw, err := readRequest(w, r, p.limits.Read)
+		raw, err := readRequest(w, r, p.limits.Read, 0)
 		var value any
 		if err == nil {
 			value, err = fn(r.Context(), r, raw)
@@ -308,7 +315,19 @@ func (p *Process) stream(r *http.Request) (*stream, error) {
 
 // An allowed call stays open while its operation runs, which is as long as the gate's context lasts.
 func (p *Process) gate(w http.ResponseWriter, r *http.Request) {
-	raw, err := readRequest(w, r, p.limits.Read)
+	n, paid := r.ContentLength, int64(0)
+	if n < 0 || n > maxMessage {
+		n = maxMessage
+	}
+	if p.grants.Flow != nil {
+		if err := p.grants.Flow.Acquire(r.Context(), n); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		defer p.grants.Flow.Release(n)
+		paid = n
+	}
+	raw, err := readRequest(w, r, p.limits.Read, paid)
 	var s *stream
 	if err == nil {
 		s, err = p.stream(r)
