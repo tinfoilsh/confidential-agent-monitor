@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/url"
 	"regexp"
@@ -188,6 +189,10 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 		}
 	}()
 	statements, retired := map[string][]func(){}, []func(){}
+	retire := func(name string) {
+		retired = append(retired, statements[name]...)
+		delete(statements, name)
+	}
 	for {
 		msg, err := backend.Receive()
 		if err != nil {
@@ -218,22 +223,26 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 			continue
 		}
+		names, all := deallocated(sql)
+		if all {
+			names = slices.Collect(maps.Keys(statements))
+		}
+		for _, name := range names {
+			retire(name)
+		}
 		switch msg := msg.(type) {
 		case *pgproto3.Parse:
 			if msg.Name == "" {
-				retired = append(retired, statements[""]...)
-				delete(statements, "")
+				retire("")
 			}
 			statements[msg.Name] = append(statements[msg.Name], finish)
 		case *pgproto3.Close:
 			if msg.ObjectType == 'S' {
-				retired = append(retired, statements[msg.Name]...)
-				delete(statements, msg.Name)
+				retire(msg.Name)
 			}
 		case *pgproto3.Query, *pgproto3.Sync:
 			if _, simple := msg.(*pgproto3.Query); simple {
-				retired = append(retired, statements[""]...)
-				delete(statements, "")
+				retire("")
 			}
 			mu.Lock()
 			answers = append(answers, append(retired, finish))
@@ -297,6 +306,29 @@ func plainRead(sql string) bool {
 		tokens = tokens[min(end+1, len(tokens)):]
 	}
 	return ok
+}
+
+func deallocated(sql string) (names []string, all bool) {
+	tokens, _ := sqlTokens(sql)
+	for i, t := range tokens {
+		if t != "deallocate" || i > 0 && tokens[i-1] != ";" {
+			continue
+		}
+		rest := tokens[i+1:]
+		if len(rest) > 1 && rest[0] == "prepare" {
+			rest = rest[1:]
+		}
+		switch {
+		case len(rest) == 0:
+		case rest[0] == "all":
+			all = true
+		case quoted(rest[0]):
+			names = append(names, strings.ReplaceAll(rest[0][1:len(rest[0])-1], `""`, `"`))
+		default:
+			names = append(names, rest[0])
+		}
+	}
+	return names, all
 }
 
 func sqlTokens(sql string) ([]string, bool) {
