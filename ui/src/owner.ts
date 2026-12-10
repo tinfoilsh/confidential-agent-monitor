@@ -990,6 +990,9 @@ export const setupOf = (c?: Connection) =>
 const UNKNOWN_PRESET = { title: "Connection" };
 export const presetOf = (view: View, name: string): Omit<Preset, "defaults"> =>
   view.presets[connections(view)[name]?.preset] ?? UNKNOWN_PRESET;
+export const byConnector = (view: View) => (a: string, b: string) =>
+  presetOf(view, a).title.localeCompare(presetOf(view, b).title) ||
+  a.localeCompare(b);
 export const matchOnly = (view: View, name: string) =>
   !!connections(view)[name]?.match_only;
 const fill = (text: string, scope?: { [key: string]: any }) =>

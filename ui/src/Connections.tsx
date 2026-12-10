@@ -173,7 +173,7 @@ function MyConnections(props: { expanded?: string }) {
   const searchable = createMemo(() =>
     owner
       .serviceNames(m.view()!)
-      .sort()
+      .sort(owner.byConnector(m.view()!))
       .map((name) => ({
         name,
         search:
