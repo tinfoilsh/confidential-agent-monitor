@@ -5,13 +5,14 @@ import (
 	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"time"
 )
 
 const (
 	keySyncRoute    = "/key-sync/{request}"
-	maxKeySyncs     = 64
+	maxKeySyncs     = 1024
 	maxKeySyncBytes = 8192
 	keySyncLifetime = 10 * time.Minute
 )
@@ -52,8 +53,10 @@ func (k *keySyncs) deposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(k.pending) >= maxKeySyncs {
-		http.Error(w, "too many key syncs are waiting", http.StatusServiceUnavailable)
-		return
+		// Anyone may deposit, so a flood evicts the oldest sync and must outpace the CLI's polling to drop one.
+		delete(k.pending, slices.MinFunc(slices.Collect(maps.Keys(k.pending)), func(a, b string) int {
+			return k.pending[a].expires.Compare(k.pending[b].expires)
+		}))
 	}
 	k.pending[request] = keySync{payload: payload, expires: now.Add(keySyncLifetime)}
 	w.WriteHeader(http.StatusNoContent)
