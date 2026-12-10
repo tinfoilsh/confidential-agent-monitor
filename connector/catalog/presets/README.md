@@ -127,6 +127,16 @@ allow if input.facts.connection != "web"
 allow if input.facts.details.http.host in {"api.example", "docs.example"}
 ```
 
+A JSON request body of up to 8 MiB is parsed whole into
+`input.facts.details.http.body`. A larger one, up to 128 MiB with a declared
+`Content-Length`, holds only the members the connection's preset reads, so a
+policy that reads other members should check
+`input.facts.details.http.body_digest`, which then holds `sha256:<hex>` of the
+whole body. A parameter that selects the whole body holds the digest instead, so
+a saved approval whose `grant` binds it covers only that body. Presets
+with GraphQL operations, Tinfoil connections and WebSocket messages parse at
+most 8 MiB; other bodies over 8 MiB are `opaque`.
+
 Owner policies remain in `config.policies`. They allow requests and can require
 approval using both common and protocol-specific facts. They do not supply
 operation descriptions.
