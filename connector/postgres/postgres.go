@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -151,11 +152,11 @@ func (r *Postgres) connect(ctx context.Context, dial func(context.Context, strin
 }
 
 func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend *pgproto3.Backend, up *pgconn.HijackedConn) {
-	var status atomic.Uint32
-	status.Store(uint32(up.TxStatus))
+	var failures atomic.Int64
 	// What each Query or Sync retires is released at the first idle ReadyForQuery after it, when no portal or open transaction can still use it.
 	var mu sync.Mutex
 	var answers [][]func()
+	refusals := map[string]*pgproto3.ErrorResponse{}
 	pumped := make(chan struct{})
 	defer func() { end(); <-pumped }()
 	go func() {
@@ -167,8 +168,18 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			if err != nil {
 				return
 			}
+			if failure, failed := msg.(*pgproto3.ErrorResponse); failed {
+				failures.Add(1)
+				mu.Lock()
+				for marker, refusal := range refusals {
+					if strings.Contains(failure.Message, marker) {
+						msg = refusal
+						delete(refusals, marker)
+					}
+				}
+				mu.Unlock()
+			}
 			if ready, ok := msg.(*pgproto3.ReadyForQuery); ok {
-				status.Store(uint32(ready.TxStatus))
 				mu.Lock()
 				if len(answers) > 0 {
 					held = append(held, answers[0]...)
@@ -188,11 +199,39 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 		}
 	}()
-	statements, retired := map[string][]func(){}, []func(){}
-	retire := func(name string) {
-		retired = append(retired, statements[name]...)
+	statements, retired, since := map[string][]func(){}, []func(){}, int64(0)
+	// The server skips a message only after reporting an error, so a retirement with an error since its batch began keeps its approvals.
+	retire := func(name string, since int64) {
+		mu.Lock()
+		ends := statements[name]
 		delete(statements, name)
+		mu.Unlock()
+		retired = append(retired, func() {
+			if failures.Load() == since {
+				for _, release := range ends {
+					release()
+				}
+				return
+			}
+			mu.Lock()
+			statements[name] = append(statements[name], ends...)
+			mu.Unlock()
+		})
 	}
+	deallocate := func(sql string, since int64) func() {
+		names, all := deallocated(sql)
+		return func() {
+			if all {
+				mu.Lock()
+				names = slices.DeleteFunc(slices.Collect(maps.Keys(statements)), func(name string) bool { return name == "" })
+				mu.Unlock()
+			}
+			for _, name := range names {
+				retire(name, since)
+			}
+		}
+	}
+	unnamed, portal := func() {}, func() {}
 	for {
 		msg, err := backend.Receive()
 		if err != nil {
@@ -214,35 +253,50 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 		}
 		if err != nil {
 			finish()
-			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})
-			if _, extended := msg.(*pgproto3.Parse); !extended {
-				backend.Send(&pgproto3.ReadyForQuery{TxStatus: byte(status.Load())})
+			// Describing a statement no one prepared makes the server report the refusal in order and skip to the next Sync.
+			marker := rand.Text()
+			mu.Lock()
+			refusals[marker] = &pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()}
+			mu.Unlock()
+			up.Frontend.Send(&pgproto3.Describe{ObjectType: 'S', Name: marker})
+			_, extended := msg.(*pgproto3.Parse)
+			msg = &pgproto3.Sync{}
+			if extended {
+				msg = &pgproto3.Flush{}
 			}
-			if err := backend.Flush(); err != nil {
-				return
-			}
-			continue
-		}
-		names, all := deallocated(sql)
-		if all {
-			names = slices.Collect(maps.Keys(statements))
-		}
-		for _, name := range names {
-			retire(name)
 		}
 		switch msg := msg.(type) {
 		case *pgproto3.Parse:
 			if msg.Name == "" {
-				retire("")
+				retire("", since)
+				unnamed = deallocate(sql, since)
 			}
+			mu.Lock()
 			statements[msg.Name] = append(statements[msg.Name], finish)
+			mu.Unlock()
+		case *pgproto3.Bind:
+			if msg.DestinationPortal == "" {
+				portal = func() {}
+				if msg.PreparedStatement == "" {
+					portal = unnamed
+				}
+			}
+		case *pgproto3.Execute:
+			if msg.Portal == "" {
+				portal()
+				portal = func() {}
+			}
 		case *pgproto3.Close:
 			if msg.ObjectType == 'S' {
-				retire(msg.Name)
+				retire(msg.Name, since)
 			}
 		case *pgproto3.Query, *pgproto3.Sync:
+			// The server skips a Query too until the Sync that follows an error.
 			if _, simple := msg.(*pgproto3.Query); simple {
-				retire("")
+				retire("", since)
+				deallocate(sql, since)()
+			} else {
+				since = failures.Load()
 			}
 			mu.Lock()
 			answers = append(answers, append(retired, finish))
