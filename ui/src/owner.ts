@@ -899,7 +899,13 @@ export type DeviceDraft = { actions: Record<string, Mode> };
 export function devicePreset(view: View, preset: DevicePreset): DeviceDraft {
   const actions =
     preset === "basic"
-      ? ["overview.read", "requests.read", "audit.read", "bunkers.relay"]
+      ? [
+          "overview.read",
+          "requests.read",
+          "audit.read",
+          "bunkers.relay",
+          "panel.ssh",
+        ]
       : preset === "admin"
         ? (view.config.action_trees?.[PERIMETER] ?? [])
             .map((node) => node.key)

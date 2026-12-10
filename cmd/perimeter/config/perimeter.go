@@ -36,6 +36,7 @@ const (
 	BunkersRelay       = "bunkers.relay"
 	RoutesPublish      = "routes.publish"
 	PushWrite          = "push.write"
+	PanelSSH           = "panel.ssh"
 )
 
 // Enrolling a device grants these on the perimeter connection.

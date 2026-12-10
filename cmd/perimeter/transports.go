@@ -177,11 +177,8 @@ func (s *state) handlerForKey(o *owner, api http.Handler, panel func(http.Handle
 		if o != nil && ssh.FingerprintSHA256(key) == o.fingerprint {
 			return s.ownerTunnel(api, ""), nil
 		}
-		if fingerprint := ssh.FingerprintSHA256(key); o != nil && conn.User() == ownerSSHUser {
-			if !s.admitsMember(fingerprint) {
-				return nil, errNoAccess
-			}
-			return s.memberTunnel(fingerprint, panel), nil
+		if _, certified := key.(*ssh.Certificate); o != nil && !certified && conn.User() == ownerSSHUser && s.admitsPanel(ssh.FingerprintSHA256(key)) {
+			return s.memberTunnel(ssh.FingerprintSHA256(key), panel), nil
 		}
 		if publisher, err := s.routes.PublisherTunnel(conn.User(), key, func(fingerprint string) (bool, error) {
 			if _, unlocked := s.generation(); !unlocked {
@@ -394,7 +391,7 @@ func (s *state) serveOwnerChannel(nc ssh.NewChannel, api http.Handler, member st
 		nc.Reject(ssh.Prohibited, "invalid owner channel options")
 		return
 	}
-	if member != "" && !s.admitsMember(member) {
+	if member != "" && !s.admitsPanel(member) {
 		nc.Reject(ssh.Prohibited, errNotMember.Error())
 		return
 	}
@@ -536,6 +533,16 @@ func (s *state) admitsMember(fingerprint string) bool {
 	}
 	_, known := s.identities.Lookup(fingerprint)
 	return known
+}
+
+// A locked Perimeter lets any key try to unlock it over SSH; an unlocked one opens the panel to identities whose access allows it, and every other login keeps its usual path.
+func (s *state) admitsPanel(fingerprint string) bool {
+	st := s.settings.Load()
+	if st == nil {
+		return true
+	}
+	p, known := s.identities.Lookup(fingerprint)
+	return known && !st.ActionOff(p, config.PanelSSH)
 }
 
 // A session admitted while locked ends at its first call once the Perimeter unlocks without knowing its key, before the call can learn anything.
