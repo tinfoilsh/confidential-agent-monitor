@@ -241,9 +241,6 @@ func FuzzRetainedState(f *testing.F) {
 				if v.Qos > 0 {
 					v.MessageID = id
 				}
-				if v.Qos == 2 {
-					pending = id
-				}
 				if args[0] == "deliver" {
 					v.Qos, v.MessageID = 0, 0
 					if !ping() {
@@ -253,6 +250,9 @@ func FuzzRetainedState(f *testing.F) {
 						t.Fatal(err)
 					}
 					continue
+				}
+				if v.Qos == 2 {
+					pending = id
 				}
 				p = v
 			case "pubrel":
