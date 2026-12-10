@@ -352,7 +352,7 @@ func argv(command string) []string {
 			return nil
 		}
 	}
-	args, err := expand.Fields(nil, call.Args...)
+	args, err := expand.Fields(&expand.Config{}, call.Args...)
 	if err != nil {
 		return nil
 	}
