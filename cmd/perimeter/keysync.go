@@ -12,7 +12,7 @@ import (
 
 const (
 	keySyncRoute    = "/key-sync/{request}"
-	maxKeySyncs     = 1024
+	maxKeySyncs     = 64
 	maxKeySyncBytes = 8192
 	keySyncLifetime = 10 * time.Minute
 )
