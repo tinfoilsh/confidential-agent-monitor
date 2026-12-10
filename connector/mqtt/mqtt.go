@@ -158,14 +158,7 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		if err != nil {
 			return
 		}
-		// Each packet is its own operation, which ends once it is forwarded.
-		op, done := context.WithCancel(ctx)
-		err = p.request(op, packet)
-		if err == nil {
-			err = packet.Write(up)
-		}
-		done()
-		if err != nil {
+		if p.forward(packet) != nil {
 			return
 		}
 		if _, ok := packet.(*packets.DisconnectPacket); ok {
@@ -232,33 +225,42 @@ func (p *proxy) request(op context.Context, packet packets.ControlPacket) error 
 	return nil
 }
 
+// Each packet is its own operation, which ends once it is forwarded.
+func (p *proxy) forward(packet packets.ControlPacket) error {
+	op, done := context.WithCancel(p.ctx)
+	defer done()
+	if err := p.request(op, packet); err != nil {
+		return err
+	}
+	return packet.Write(p.up)
+}
+
 func (p *proxy) replies(r *bufio.Reader) {
 	for {
 		packet, err := readPacket(r, p.maxPacket)
-		if err != nil {
-			return
-		}
-		op, done := context.WithCancel(p.ctx)
-		switch v := packet.(type) {
-		case *packets.PublishPacket:
-			err = p.publish(op, "receive", v)
-		case *packets.PubcompPacket:
-			p.mu.Lock()
-			delete(p.pending, v.MessageID)
-			p.mu.Unlock()
-		case *packets.PubackPacket, *packets.PubrecPacket, *packets.PubrelPacket, *packets.SubackPacket, *packets.UnsubackPacket, *packets.PingrespPacket:
-		default:
-			done()
-			return
-		}
-		if err == nil {
-			err = packet.Write(p.s)
-		}
-		done()
-		if err != nil {
+		if err != nil || p.reply(packet) != nil {
 			return
 		}
 	}
+}
+
+func (p *proxy) reply(packet packets.ControlPacket) error {
+	op, done := context.WithCancel(p.ctx)
+	defer done()
+	switch v := packet.(type) {
+	case *packets.PublishPacket:
+		if err := p.publish(op, "receive", v); err != nil {
+			return err
+		}
+	case *packets.PubcompPacket:
+		p.mu.Lock()
+		delete(p.pending, v.MessageID)
+		p.mu.Unlock()
+	case *packets.PubackPacket, *packets.PubrecPacket, *packets.PubrelPacket, *packets.SubackPacket, *packets.UnsubackPacket, *packets.PingrespPacket:
+	default:
+		return errors.New("unexpected MQTT server packet")
+	}
+	return packet.Write(p.s)
 }
 
 func readPacket(r *bufio.Reader, maxPacket int) (packets.ControlPacket, error) {

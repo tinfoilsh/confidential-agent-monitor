@@ -84,17 +84,13 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 	go func() {
 		defer close(replies)
 		defer end()
-		for {
-			kind, reader, err := upstream.Reader(ctx)
-			if err != nil {
-				return
-			}
-			// Each message is its own operation, which ends once it is delivered.
+		// Each message is its own operation, which ends once it is delivered.
+		deliver := func(kind websocket.MessageType, reader io.Reader) error {
 			op, done := context.WithCancel(ctx)
+			defer done()
 			if err := gate(op, facts.Capture((&WebSocketReceive{Origin: handshake.HTTP.Origin, Host: handshake.HTTP.Host, Path: handshake.HTTP.Path}).Describe(), nil)); err != nil {
-				done()
 				client.Close(websocket.StatusPolicyViolation, "delivery refused")
-				return
+				return err
 			}
 			writer, err := client.Writer(ctx, kind)
 			if err == nil {
@@ -103,33 +99,34 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 			if err == nil {
 				err = writer.Close()
 			}
-			done()
-			if err != nil {
+			return err
+		}
+		for {
+			kind, reader, err := upstream.Reader(ctx)
+			if err != nil || deliver(kind, reader) != nil {
 				return
 			}
 		}
 	}()
-	for {
-		kind, body, err := client.Read(ctx)
-		if err != nil {
-			return
-		}
+	send := func(kind websocket.MessageType, body []byte) error {
 		decided, err := h.budget(ctx, int64(len(body)))
 		if err != nil {
-			return
+			return err
 		}
 		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
 		op, done := context.WithCancel(ctx)
+		defer done()
 		err = gate(op, facts.Capture(request.Describe(h.Setup)))
 		decided()
 		if err != nil {
-			done()
 			client.Close(websocket.StatusPolicyViolation, "request refused")
-			return
+			return err
 		}
-		err = upstream.Write(ctx, kind, body)
-		done()
-		if err != nil {
+		return upstream.Write(ctx, kind, body)
+	}
+	for {
+		kind, body, err := client.Read(ctx)
+		if err != nil || send(kind, body) != nil {
 			return
 		}
 	}

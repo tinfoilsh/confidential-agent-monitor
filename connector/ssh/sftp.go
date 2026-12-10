@@ -294,23 +294,24 @@ func (p *sftpProxy) serve(ctx context.Context, client io.ReadWriter, root string
 		if len(b) < 5 {
 			return errors.New("short SFTP request")
 		}
-		id := binary.BigEndian.Uint32(b[1:5])
-		// Each request is its own operation, which ends once its response is written.
-		op, done := context.WithCancel(ctx)
-		out, err := p.request(op, b)
-		if p.broken {
-			done()
-			return errors.New("SFTP upstream disconnected")
-		}
-		if err != nil {
-			out = sftpStatus(id, fxPermissionDenied, "SFTP operation refused")
-		}
-		err = sftpWrite(client, out)
-		done()
-		if err != nil {
+		if err := p.answer(ctx, client, b); err != nil {
 			return err
 		}
 	}
+}
+
+// Each request is its own operation, which ends once its response is written.
+func (p *sftpProxy) answer(ctx context.Context, client io.Writer, b []byte) error {
+	op, done := context.WithCancel(ctx)
+	defer done()
+	out, err := p.request(op, b)
+	if p.broken {
+		return errors.New("SFTP upstream disconnected")
+	}
+	if err != nil {
+		out = sftpStatus(binary.BigEndian.Uint32(b[1:5]), fxPermissionDenied, "SFTP operation refused")
+	}
+	return sftpWrite(client, out)
 }
 
 func (p *sftpProxy) resolve(name string, entry, create bool) (string, error) {
