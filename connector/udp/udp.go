@@ -39,32 +39,36 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 		agent := netx.Datagrams(conn)
 		var upstream net.Conn
 		var replies sync.WaitGroup
+		// A datagram's decision also covers the replies that arrive until the next datagram is decided.
+		exchange := func() {}
 		defer func() {
 			if upstream != nil {
 				upstream.Close()
 			}
 			conn.Close()
 			replies.Wait()
+			exchange()
 		}()
-		send := func(datagram []byte) (err error) {
-			op, done := context.WithCancel(ctx)
-			defer done()
-			if err := gate(op, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram}).Describe(), nil)); err != nil {
-				return err
-			}
-			if upstream == nil {
-				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
-					return err
-				}
-				replies.Go(func() { io.Copy(agent, upstream); conn.Close() })
-			}
-			_, err = upstream.Write(datagram)
-			return err
-		}
 		datagram := make([]byte, maxDatagram)
 		for {
 			n, err := agent.Read(datagram)
-			if err != nil || send(datagram[:n]) != nil {
+			if err != nil {
+				return
+			}
+			op, done := context.WithCancel(ctx)
+			err = gate(op, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil))
+			exchange()
+			exchange = done
+			if err != nil {
+				return
+			}
+			if upstream == nil {
+				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
+					return
+				}
+				replies.Go(func() { io.Copy(agent, upstream); conn.Close() })
+			}
+			if _, err = upstream.Write(datagram[:n]); err != nil {
 				return
 			}
 		}
