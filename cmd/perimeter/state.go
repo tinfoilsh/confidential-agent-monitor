@@ -287,11 +287,11 @@ func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput
 		return s.enrollUnlock(ctx, fingerprint, name, wrapper)
 	}
 	sealed, err := s.bucket.ReadAll(ctx, name)
-	if gcerrors.Code(err) == gcerrors.NotFound {
-		return errOwner
-	}
 	if err != nil {
-		return err
+		if gcerrors.Code(err) != gcerrors.NotFound {
+			log.Printf("unlock slot: %v", err)
+		}
+		return errOwner
 	}
 	stateKey, err := wrapper.Open(fingerprint, sealed)
 	if err != nil {

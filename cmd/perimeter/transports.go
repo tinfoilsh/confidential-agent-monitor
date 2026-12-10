@@ -131,7 +131,11 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 				if !isOwner {
 					served = s.memberAPI(ctx, end, member)
 				}
-				c.ServeRPC(ctx, maxCallBytes, maxCalls, s.ownerRPC(served, isOwner))
+				rpc := s.ownerRPC(served, isOwner)
+				if !isOwner {
+					rpc = s.memberRPC(end, member, rpc)
+				}
+				c.ServeRPC(ctx, maxCallBytes, maxCalls, rpc)
 			case err == nil && open.Open == openRelay:
 				if err := s.authorizeRelay(ctx, end, isOwner, member, open.InstanceID); err != nil {
 					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
@@ -474,7 +478,7 @@ func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, n
 	}
 }
 
-// A member's hello names the enrolled key that signs it. A locked Perimeter knows no identity, so it admits any key that signs.
+// A member's hello names the enrolled key that signs it, checked before membership so a stranger cannot test someone else's key.
 func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
 		Key string `json:"key"`
@@ -485,11 +489,30 @@ func (s *state) sessionMember(binding, first []byte) (string, error) {
 		return "", errNotMember
 	}
 	fingerprint := ssh.FingerprintSHA256(key)
-	_, known := s.identities.Lookup(fingerprint)
-	if _, unlocked := s.generation(); unlocked && !known {
+	if noisetransport.Signed(key, sessionSignaturePrefix)(binding, first) != nil || !s.admitsMember(fingerprint) {
 		return "", errNotMember
 	}
-	return fingerprint, noisetransport.Signed(key, sessionSignaturePrefix)(binding, first)
+	return fingerprint, nil
+}
+
+// A locked Perimeter knows no identity, so it admits any key until it unlocks.
+func (s *state) admitsMember(fingerprint string) bool {
+	if _, unlocked := s.generation(); !unlocked {
+		return true
+	}
+	_, known := s.identities.Lookup(fingerprint)
+	return known
+}
+
+// A session admitted while locked ends at its first call once the Perimeter unlocks without knowing its key, before the call can learn anything.
+func (s *state) memberRPC(end func(), fingerprint string, rpc func(context.Context, noisetransport.Call) noisetransport.Reply) func(context.Context, noisetransport.Call) noisetransport.Reply {
+	return func(ctx context.Context, call noisetransport.Call) noisetransport.Reply {
+		if !s.admitsMember(fingerprint) {
+			end()
+			return noisetransport.Reply{Status: http.StatusForbidden, Body: []byte(errNotMember.Error())}
+		}
+		return rpc(ctx, call)
+	}
 }
 
 // A member's relay to a bunker is its own stream, opened by the relay route's call and held while the relay runs.
