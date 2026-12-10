@@ -4,6 +4,7 @@
     "actions": {
       "overview.read": { "title": "Read the overview", "effects": ["read"] },
       "policy.read": { "title": "Read the policy", "effects": ["read"] },
+      "policy.read.global": { "title": "Read the global policy and connections", "effects": ["read"] },
       "policy.preview": { "title": "Preview a policy", "effects": ["read"] },
       "policy.write": { "title": "Write the policy", "effects": ["admin"] },
       "credentials.write": { "title": "Write credentials", "effects": ["admin"] },

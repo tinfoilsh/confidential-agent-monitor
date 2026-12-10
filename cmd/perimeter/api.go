@@ -197,6 +197,10 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		}
 		return result, err
 	}))
+	mux.Handle("GET /policy/global", authorizedHandler(m, 0, pathCall(config.PolicyReadGlobal), func(*http.Request, struct{}) (any, error) {
+		source, err := s.settings.Load().Config.GlobalView()
+		return map[string]any{"source": source}, err
+	}))
 	mux.Handle("GET /explain", authorizedLockedHandler(m, pathCall(config.IdentityExplain, "identity"), held.explainIdentity))
 	mux.Handle("POST /policy/preview", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(r *http.Request, input sourceInput) (any, error) {
 		return writeLocked(s, func(base format.Document, before *settings) (*policyDiff, error) {

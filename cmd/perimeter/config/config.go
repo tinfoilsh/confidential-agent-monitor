@@ -571,6 +571,14 @@ func (c *Config) AgentView(p facts.Principal) (map[string]any, error) {
 	return facts.JSON[map[string]any](map[string]any{"lattices": c.Lattices, "identities": map[string]any{p.Name: identity}, "connections": connections})
 }
 
+func (c *Config) GlobalView() (string, error) {
+	view, err := facts.JSON[map[string]any](map[string]any{"groups": map[string]Group{GlobalGroup: c.Groups[GlobalGroup]}, "connections": c.Connections})
+	if err != nil {
+		return "", err
+	}
+	return tomledit.Render(view)
+}
+
 func proposalTargets(change tomledit.Change) []string {
 	path := change.Path
 	// Only the Perimeter builds a change that holds a Rule, so the changes a proposal carries never write one.
