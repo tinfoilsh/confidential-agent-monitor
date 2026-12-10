@@ -112,11 +112,11 @@ func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimi
 				r.Reply(true, nil)
 			}
 			go ssh.DiscardRequests(requests)
-			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts, effect func() error) (err error) {
-				if refused := s.gate(s.ctx, facts.Capture(r.Describe(), nil), func() { err = effect() }); refused != nil {
-					return refused
+			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts, effect func() error) error {
+				if r.Command == "close" {
+					return effect()
 				}
-				return err
+				return s.gate(s.ctx, facts.Capture(r.Describe(), nil), effect)
 			}, handles: map[string]*sftpHandle{}}
 			p.serve(ch, cmp.Or(t.Root, "/"))
 			return
@@ -485,6 +485,16 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 	if target != "" {
 		e.Target = p.virtual(target)
 	}
+	if b[0] == fxpRealpath {
+		if err := p.check(&e, func() error { return nil }); err != nil {
+			return nil, err
+		}
+		r := binary.BigEndian.AppendUint32([]byte{fxpName}, id)
+		r = binary.BigEndian.AppendUint32(r, 1)
+		r = append(r, sftpString(e.Path)...)
+		r = append(r, sftpString(e.Path)...)
+		return binary.BigEndian.AppendUint32(r, 0), nil
+	}
 	request := append([]byte(nil), b[:5]...)
 	if h != nil {
 		request = append(request, sftpString(h.remote)...)
@@ -496,27 +506,11 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 	}
 	request = append(request, tail...)
 	var r []byte
-	forward := func() (err error) {
-		if b[0] != fxpRealpath {
-			r, err = p.rpc(request)
-		}
+	if err := p.check(&e, func() (err error) {
+		r, err = p.rpc(request)
 		return err
-	}
-	var err error
-	if e.Command == "close" {
-		err = forward()
-	} else {
-		err = p.check(&e, forward)
-	}
-	if err != nil {
+	}); err != nil {
 		return nil, err
-	}
-	if b[0] == fxpRealpath {
-		r := binary.BigEndian.AppendUint32([]byte{fxpName}, id)
-		r = binary.BigEndian.AppendUint32(r, 1)
-		r = append(r, sftpString(e.Path)...)
-		r = append(r, sftpString(e.Path)...)
-		return binary.BigEndian.AppendUint32(r, 0), nil
 	}
 	if r[0] == fxpHandle && (b[0] == fxpOpen || b[0] == fxpOpendir) {
 		d := sftpDecoder{b: r[5:]}

@@ -206,7 +206,7 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
 			op, done := context.WithCancel(s.ctx)
 			defer done()
-			relayChannel(up, nc, func(r *ssh.Request, send func()) error {
+			relayChannel(up, nc, func(r *ssh.Request, send func() error) error {
 				event := facts.Capture(eventForSSH(r).Describe(t.Host), nil)
 				if !slices.Contains(programRequests, r.Type) {
 					return s.gate(op, event, send)
@@ -214,8 +214,7 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 				if err := connector.Hold(op, s.gate, event); err != nil {
 					return err
 				}
-				send()
-				return nil
+				return send()
 			})
 		})
 	}
@@ -251,7 +250,7 @@ func serveSessions(s *stream, host ssh.Signer, serve func(ssh.NewChannel)) {
 	}
 }
 
-func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request, func()) error) {
+func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request, func() error) error) {
 	upCh, upReqs, err := up.OpenChannel(channelSession, nc.ExtraData())
 	if err != nil {
 		nc.Reject(ssh.ConnectionFailed, err.Error())
@@ -290,7 +289,7 @@ func relayChannel(up *ssh.Client, nc ssh.NewChannel, check func(*ssh.Request, fu
 	answering.Unlock()
 }
 
-func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request, func()) error, busy *sync.Mutex) {
+func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.Request, func() error) error, busy *sync.Mutex) {
 	for r := range reqs {
 		answer := func(allowed bool) {
 			busy.Lock()
@@ -308,7 +307,7 @@ func forwardRequests(dst ssh.Channel, reqs <-chan *ssh.Request, check func(*ssh.
 			answer(false)
 		case check == nil:
 			answer(true)
-		case check(r, func() { answer(true) }) != nil:
+		case check(r, func() error { answer(true); return nil }) != nil:
 			answer(false)
 		}
 	}

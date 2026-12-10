@@ -125,7 +125,7 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			}
 			command := commandName(args)
 			event := facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil)
-			var failed error
+			write := func() error { _, err := up.Write(out); return err }
 			// A subscription stays held until its channels are unsubscribed, and any other command until it is sent.
 			if slices.Contains(subscribeCommands, command) {
 				scope, release := context.WithCancel(ctx)
@@ -133,18 +133,18 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 					release()
 				} else {
 					subscribed.add(command, args[1:], release)
-					_, failed = up.Write(out)
+					err = write()
 				}
 			} else {
-				err = gate(ctx, event, func() { _, failed = up.Write(out) })
+				err = gate(ctx, event, write)
 			}
-			if err != nil {
+			if errors.As(err, new(connector.RefusedError)) {
 				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
 					return
 				}
 				continue
 			}
-			if failed != nil {
+			if err != nil {
 				return
 			}
 			if kind, unsubscribing := unsubscribeCommands[command]; unsubscribing {

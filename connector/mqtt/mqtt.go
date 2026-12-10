@@ -186,14 +186,11 @@ func (p *proxy) publish(command string, v *packets.PublishPacket) facts.Event {
 	return facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil)
 }
 
-func (p *proxy) decide(events []facts.Event, effect func() error) (err error) {
+func (p *proxy) decide(events []facts.Event, effect func() error) error {
 	if len(events) == 0 {
 		return effect()
 	}
-	if refused := p.gate(p.ctx, events[0], func() { err = p.decide(events[1:], effect) }); refused != nil {
-		return refused
-	}
-	return err
+	return p.gate(p.ctx, events[0], func() error { return p.decide(events[1:], effect) })
 }
 
 func (p *proxy) request(packet packets.ControlPacket) ([]facts.Event, error) {
