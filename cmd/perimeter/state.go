@@ -39,6 +39,7 @@ import (
 	"gocloud.dev/gcerrors"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sync/semaphore"
+	"golang.org/x/time/rate"
 )
 
 const (
@@ -56,6 +57,9 @@ const (
 	unlockSlotPrefix   = "unlock/"
 	unlockSlotNameInfo = "tinfoil perimeter unlock slot name v1"
 	unlockSlotKeyInfo  = "tinfoil perimeter unlock slot key v1"
+	// Unlocks with an admin's key, from every session together, refill at this interval up to a burst.
+	unlockAttemptInterval = time.Second
+	unlockAttemptBurst    = 10
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -66,6 +70,8 @@ var auditLimits = sealedlog.Limits{FlushInterval: time.Minute, WriteTimeout: 30 
 var errOwner error = httpError{errors.New("invalid owner secret"), http.StatusUnauthorized}
 
 var errNotAdmin = httpError{errors.New("the Perimeter's owner has not made this key an admin"), http.StatusForbidden}
+
+var errTooManyUnlocks = httpError{errors.New("too many unlock attempts; try again shortly"), http.StatusTooManyRequests}
 
 var errUnlockOwner = httpError{errors.New("only the Perimeter's owner changes which keys may unlock it"), http.StatusForbidden}
 
@@ -90,13 +96,14 @@ type state struct {
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
 	events     *semaphore.Weighted
+	unlocks    *rate.Limiter
 	streams    map[string]int
 }
 
 type held struct{ *state }
 
 func newState(life context.Context, bucket *blob.Bucket) *state {
-	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), streams: map[string]int{}}
+	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), unlocks: rate.NewLimiter(rate.Every(unlockAttemptInterval), unlockAttemptBurst), streams: map[string]int{}}
 	s.relays = s.routes.Transport()
 	s.admissions.L = &s.mu
 	s.records = approval.NewRecords(&s.mu, maxRecords, func(r *record) bool { return r.State == format.RecordPending })
@@ -285,6 +292,9 @@ func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput
 	}
 	if _, unlocked := s.generation(); unlocked {
 		return s.enrollUnlock(ctx, fingerprint, name, wrapper)
+	}
+	if !s.unlocks.Allow() {
+		return errTooManyUnlocks
 	}
 	sealed, err := s.bucket.ReadAll(ctx, name)
 	if err != nil {
