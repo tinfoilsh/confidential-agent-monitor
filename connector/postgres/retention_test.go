@@ -40,6 +40,7 @@ var (
 		{"select 'a'", "a"}, {"select 'b'", "b"}, {"selec", ""}, {"select 1/0", ""},
 		{"deallocate s1", "DEALLOCATE"}, {"deallocate all", "DEALLOCATE ALL"},
 		{"begin", "BEGIN"}, {"rollback", "ROLLBACK"}, {"select 'refused'", "refused"},
+		{"prepare s1 as select 'c'", "c"}, {"select 1; prepare s2 as select 'd'", "d"}, {"execute s1", ""}, {"deallocate s2", "DEALLOCATE"}, {"discard all", "DISCARD ALL"},
 	}
 )
 
@@ -58,6 +59,8 @@ func FuzzRetainedStatements(f *testing.F) {
 	f.Add([]byte{parseOp(0, 0), op(bind, 0), op(execute, 0), op(sync, 0), op(query, 8), parseOp(1, 8), op(bind, 1), op(execute, 0), op(sync, 0)})
 	f.Add([]byte{parseOp(1, 0), op(sync, 0), parseOp(0, 2), op(query, 1), op(query, 4), op(sync, 0)})
 	f.Add([]byte{parseOp(1, 5)})
+	f.Add([]byte{op(query, 9), op(query, 10), parseOp(0, 11), op(query, 12), op(sync, 0)})
+	f.Add([]byte{parseOp(0, 10), parseOp(0, 9), op(bind, 0), op(execute, 0), op(sync, 0), op(query, 13)})
 	f.Fuzz(func(t *testing.T, trace []byte) {
 		gate := &connectortest.Gate{Refuse: func(o facts.Observation) bool { return o.Parameters["sql"] == "select 'refused'" }}
 		client, server := net.Pipe()
@@ -137,7 +140,10 @@ func FuzzRetainedStatements(f *testing.F) {
 			send(msgs...)
 			for _, effect := range effects(1) {
 				if !slices.ContainsFunc(held, func(a connectortest.Approval) bool {
-					return a.Held && slices.ContainsFunc(queries, func(q struct{ sql, effect string }) bool { return q.sql == a.Parameters["sql"] && q.effect == effect })
+					// A query's command tag is also one of its effects.
+					return a.Held && slices.ContainsFunc(queries, func(q struct{ sql, effect string }) bool {
+						return q.sql == a.Parameters["sql"] && (q.effect == effect || strings.EqualFold(strings.Fields(q.sql)[0], effect))
+					})
 				}) {
 					t.Errorf("%s ran %q with no approval held for it", name, effect)
 				}
