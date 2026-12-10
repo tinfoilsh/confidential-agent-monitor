@@ -427,7 +427,7 @@ func (m adminMount) retryConnection(r *http.Request, _ struct{}) (any, error) {
 }
 
 func (s *state) connectorOpener(st *settings, name string, c *installed) core.Opener {
-	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{},
+	grants := worker.Grants{Dial: s.routes.RouteDial(c.Hosts, s.identities.Fingerprints, guardedDialer(st.AllowNetworks, c.Network).DialContext), Secrets: map[string]worker.Secret{}, Flow: s.flow,
 		Certificate: func(name string) (*tls.Certificate, error) {
 			return st.authority.Issue(name, leafLifetime, leafBackdate)
 		}}

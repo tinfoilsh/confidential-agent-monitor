@@ -275,11 +275,15 @@ func (s *state) memberTunnel(fingerprint string, panel func(http.Handler) http.H
 func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 	return func(_ *ssh.ServerConn, chans <-chan ssh.NewChannel, reqs <-chan *ssh.Request) {
 		sshtransport.ServeDirect(chans, reqs, func(ctx context.Context, network, host string, port uint32, accept func() (net.Conn, error)) error {
-			release, ok := s.holdStream(fingerprint)
-			if !ok {
-				return errTooManyStreams
+			if !s.waiting.TryAcquire(waitingStreamBytes) {
+				return errTooManyWaiting
 			}
-			defer release()
+			err := s.standing.Acquire(ctx, streamBytes)
+			s.waiting.Release(waitingStreamBytes)
+			if err != nil {
+				return err
+			}
+			defer s.standing.Release(streamBytes)
 			ctx, cancel, ok := s.identities.Hold(ctx, fingerprint)
 			if !ok {
 				return errNoAccess
@@ -290,22 +294,7 @@ func (s *state) agentTunnel(fingerprint string) sshtransport.Handler {
 	}
 }
 
-var errTooManyStreams = errors.New("this identity has too many connections open")
-
-func (s *state) holdStream(fingerprint string) (release func(), ok bool) {
-	s.locked(func(held) {
-		if ok = s.streams[fingerprint] < maxIdentityStreams; ok {
-			s.streams[fingerprint]++
-		}
-	})
-	return func() {
-		s.locked(func(held) {
-			if s.streams[fingerprint]--; s.streams[fingerprint] == 0 {
-				delete(s.streams, fingerprint)
-			}
-		})
-	}, ok
-}
+var errTooManyWaiting = errors.New("too many connections are waiting for memory")
 
 func (s *state) open(ctx context.Context, fingerprint, network, host string, port uint32, accept func() (net.Conn, error)) error {
 	if network == "tcp" && sandbox.ReservedRoute(host) {

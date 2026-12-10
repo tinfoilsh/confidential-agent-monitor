@@ -77,7 +77,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 	}
 	defer end()
 	defer client.CloseNow()
-	client.SetReadLimit(h.MaxBody)
+	client.SetReadLimit(h.ParseLimit)
 	upstream.SetReadLimit(unlimitedRead)
 	replies := make(chan struct{})
 	defer func() { end(); <-replies }()
@@ -113,7 +113,7 @@ func (h Handler) serveWebSocket(ctx context.Context, conn net.Conn, w http.Respo
 		if err != nil {
 			return err
 		}
-		request := websocketMessage(handshake, kind, body, h.MaxBody, h.ParseLimit)
+		request := websocketMessage(handshake, kind, body, h.ParseLimit)
 		op, done := context.WithCancel(ctx)
 		defer done()
 		err = gate(op, facts.Capture(request.Describe(h.Setup)))
@@ -158,15 +158,10 @@ func websocketHeaders(header http.Header) http.Header {
 	return header
 }
 
-// A text message too large to parse is opaque, as an HTTP body is.
-func websocketMessage(handshake *Request, kind websocket.MessageType, body []byte, limit, parseLimit int64) *Request {
+func websocketMessage(handshake *Request, kind websocket.MessageType, body []byte, limit int64) *Request {
 	layer := *handshake.HTTP
-	layer.Body, layer.BodyKind = nil, bodyOpaque
-	request := &Request{HTTP: &layer}
-	if kind == websocket.MessageText && int64(len(body)) > parseLimit && int64(len(body)) <= limit {
-		return request
-	}
 	layer.BodyKind = BodyJSON
+	request := &Request{HTTP: &layer}
 	var err error
 	if kind == websocket.MessageText && int64(len(body)) <= limit {
 		layer.Body, err = decodeJSON(body)
