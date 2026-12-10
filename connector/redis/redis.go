@@ -107,8 +107,9 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
-		finish, subscribed := func() {}, subscriptions{}
-		defer func() { finish() }()
+		subscribed := subscriptions{}
+		// Commands queued after MULTI, or nil outside a transaction.
+		var queued []func()
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -118,35 +119,55 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			// A subscription stays tracked until its channels are unsubscribed, and any other command until the next one arrives.
-			finish()
-			command := commandName(args)
-			end, err := gate(ctx, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
-			if err != nil {
-				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
-					return
-				}
-				continue
-			}
-			finish = end
-			if kind, unsubscribing := unsubscribeCommands[command]; slices.Contains(subscribeCommands, command) {
-				finish = func() {}
-				subscribed.add(command, args[1:], end)
-			} else if unsubscribing {
-				subscribed.remove(kind, args[1:])
-			} else if command == "RESET" {
-				for key := range subscribed {
-					subscribed.drop(key)
-				}
-			}
 			out := cmd.Raw
 			if pass != "" {
 				if args, ok := reauthorize(cmd.Args, user, pass); ok {
 					out = encode(args)
 				}
 			}
-			if _, err := up.Write(out); err != nil {
+			command := commandName(args)
+			event := facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil)
+			ending := command == "EXEC" || command == "DISCARD" || command == "RESET"
+			var failed error
+			// A subscription stays held until its channels are unsubscribed, a queued command until its transaction ends, and any other command until it is sent.
+			if subscribing := slices.Contains(subscribeCommands, command); subscribing || queued != nil && !ending {
+				scope, release := context.WithCancel(ctx)
+				if err = connector.Hold(scope, gate, event); err != nil {
+					release()
+				} else {
+					if subscribing {
+						subscribed.add(command, args[1:], release)
+					} else {
+						queued = append(queued, release)
+					}
+					_, failed = up.Write(out)
+				}
+			} else {
+				err = gate(ctx, event, func() { _, failed = up.Write(out) })
+			}
+			if err != nil {
+				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
+					return
+				}
+				continue
+			}
+			if failed != nil {
 				return
+			}
+			if kind, unsubscribing := unsubscribeCommands[command]; unsubscribing {
+				subscribed.remove(kind, args[1:])
+			} else if ending {
+				if command == "RESET" {
+					for key := range subscribed {
+						subscribed.drop(key)
+					}
+				}
+				for _, release := range queued {
+					release()
+				}
+				queued = nil
+			} else if command == "MULTI" && queued == nil {
+				queued = []func(){}
 			}
 		}
 	}

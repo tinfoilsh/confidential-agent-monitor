@@ -112,9 +112,10 @@ func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimi
 				r.Reply(true, nil)
 			}
 			go ssh.DiscardRequests(requests)
-			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts) error {
-				done, err := s.gate(s.ctx, facts.Capture(r.Describe(), nil))
-				done()
+			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts, effect func() error) (err error) {
+				if refused := s.gate(s.ctx, facts.Capture(r.Describe(), nil), func() { err = effect() }); refused != nil {
+					return refused
+				}
 				return err
 			}, handles: map[string]*sftpHandle{}}
 			p.serve(ch, cmp.Or(t.Root, "/"))
@@ -133,7 +134,7 @@ type sftpProxy struct {
 	limits  SFTPLimits
 	up      io.Reader
 	out     io.Writer
-	check   func(*SFTPFacts) error
+	check   func(*SFTPFacts, func() error) error
 	root    string
 	handles map[string]*sftpHandle
 	next    uint64
@@ -470,36 +471,19 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 		if target != "" {
 			e.Target = path.Clean("/" + target)
 		}
-		if err := p.check(&e); err != nil {
-			return nil, err
-		}
-		var err error
-		name, err = p.resolve(name, entry, create)
-		if err != nil {
-			return nil, err
-		}
-		if b[0] == fxpRename {
-			target, err = p.resolve(target, true, true)
-			if err != nil {
-				return nil, err
+		if err := p.check(&e, func() (err error) {
+			name, err = p.resolve(name, entry, create)
+			if err == nil && b[0] == fxpRename {
+				target, err = p.resolve(target, true, true)
 			}
+			return err
+		}); err != nil {
+			return nil, err
 		}
 	}
 	e.Path = p.virtual(name)
 	if target != "" {
 		e.Target = p.virtual(target)
-	}
-	if e.Command != "close" {
-		if err := p.check(&e); err != nil {
-			return nil, err
-		}
-	}
-	if b[0] == fxpRealpath {
-		r := binary.BigEndian.AppendUint32([]byte{fxpName}, id)
-		r = binary.BigEndian.AppendUint32(r, 1)
-		r = append(r, sftpString(e.Path)...)
-		r = append(r, sftpString(e.Path)...)
-		return binary.BigEndian.AppendUint32(r, 0), nil
 	}
 	request := append([]byte(nil), b[:5]...)
 	if h != nil {
@@ -511,9 +495,28 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 		request = append(request, sftpString(target)...)
 	}
 	request = append(request, tail...)
-	r, err := p.rpc(request)
+	var r []byte
+	forward := func() (err error) {
+		if b[0] != fxpRealpath {
+			r, err = p.rpc(request)
+		}
+		return err
+	}
+	var err error
+	if e.Command == "close" {
+		err = forward()
+	} else {
+		err = p.check(&e, forward)
+	}
 	if err != nil {
 		return nil, err
+	}
+	if b[0] == fxpRealpath {
+		r := binary.BigEndian.AppendUint32([]byte{fxpName}, id)
+		r = binary.BigEndian.AppendUint32(r, 1)
+		r = append(r, sftpString(e.Path)...)
+		r = append(r, sftpString(e.Path)...)
+		return binary.BigEndian.AppendUint32(r, 0), nil
 	}
 	if r[0] == fxpHandle && (b[0] == fxpOpen || b[0] == fxpOpendir) {
 		d := sftpDecoder{b: r[5:]}

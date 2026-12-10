@@ -76,13 +76,12 @@ func (c *TCP) Handler(dial func(ctx context.Context, network, address string) (n
 		if c.Claim(target) < 0 {
 			return
 		}
-		if _, err := gate(ctx, facts.Capture((&TCPFacts{Host: target.Host, Port: target.Port}).Describe(), nil)); err != nil {
-			return
-		}
-		upstream, err := dial(ctx, "tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port))))
-		if err != nil {
-			return
-		}
-		netx.Relay(ctx, conn, upstream, drain)
+		gate(ctx, facts.Capture((&TCPFacts{Host: target.Host, Port: target.Port}).Describe(), nil), func() {
+			upstream, err := dial(ctx, "tcp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port))))
+			if err != nil {
+				return
+			}
+			netx.Relay(ctx, conn, upstream, drain)
+		})
 	}
 }

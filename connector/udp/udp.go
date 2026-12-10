@@ -52,20 +52,16 @@ func Handler(claim func(connector.Target) int, dial func(ctx context.Context, ne
 			if err != nil {
 				return
 			}
-			done, err := gate(ctx, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil))
-			if err != nil {
-				return
-			}
-			if upstream == nil {
-				if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
-					done()
-					return
+			refused := gate(ctx, facts.Capture((&UDPFacts{Host: target.Host, Port: target.Port, Payload: datagram[:n]}).Describe(), nil), func() {
+				if upstream == nil {
+					if upstream, err = dial(ctx, "udp", net.JoinHostPort(target.Host, strconv.Itoa(int(target.Port)))); err != nil {
+						return
+					}
+					replies.Go(func() { io.Copy(agent, upstream); conn.Close() })
 				}
-				replies.Go(func() { io.Copy(agent, upstream); conn.Close() })
-			}
-			_, err = upstream.Write(datagram[:n])
-			done()
-			if err != nil {
+				_, err = upstream.Write(datagram[:n])
+			})
+			if refused != nil || err != nil {
 				return
 			}
 		}

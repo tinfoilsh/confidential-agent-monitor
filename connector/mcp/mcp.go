@@ -166,7 +166,7 @@ func (m *Session) Serve(ctx context.Context, conn net.Conn, _ string, target con
 		for _, t := range m.tools {
 			server.AddTool(t, func(ctx context.Context, req *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 				readOnly, destructive := toolHints(t)
-				if _, err := gate(ctx, facts.Capture((&Request{Tool: t.Name, Arguments: req.Params.Arguments, ReadOnly: readOnly, Destructive: destructive}).Describe(m.setup))); err != nil {
+				if err := connector.Hold(ctx, gate, facts.Capture((&Request{Tool: t.Name, Arguments: req.Params.Arguments, ReadOnly: readOnly, Destructive: destructive}).Describe(m.setup))); err != nil {
 					log.Printf("%s: blocked %s: %v", m.setup.URL, t.Name, err)
 					return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: "blocked by policy: " + err.Error()}}}, nil
 				}

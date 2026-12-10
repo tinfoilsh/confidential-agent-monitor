@@ -124,13 +124,14 @@ func Serve(ctx context.Context, factory func(ctx context.Context, data json.RawM
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		defer func() { stop(); conn.Close() }()
 		// Each operation holds its own connection, so gates are not bounded by callbacks' connection limit.
-		instance.Serve(ctx, conn, info.Name, info.Target, func(ctx context.Context, event facts.Event) (func(), error) {
+		instance.Serve(ctx, conn, info.Name, info.Target, func(ctx context.Context, event facts.Event, effect func()) error {
 			op, end := context.WithCancel(ctx)
-			_, err := post(op, gates, "/gate/"+info.ID, event)
-			if err != nil {
-				end()
+			defer end()
+			if _, err := post(op, gates, "/gate/"+info.ID, event); err != nil {
+				return err
 			}
-			return end, err
+			effect()
+			return nil
 		})
 	}), limits)
 }

@@ -110,7 +110,7 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		refuse(5)
 		return
 	}
-	if _, err := gate(ctx, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
+	if err := connector.Hold(ctx, gate, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
 		refuse(5)
 		return
 	}
@@ -158,13 +158,10 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		if err != nil {
 			return
 		}
-		// Each packet is its own operation, which ends once it is forwarded.
-		op, done := context.WithCancel(ctx)
-		err = p.request(op, packet)
+		events, err := p.request(packet)
 		if err == nil {
-			err = packet.Write(up)
+			err = p.decide(events, func() error { return packet.Write(up) })
 		}
-		done()
 		if err != nil {
 			return
 		}
@@ -185,12 +182,21 @@ type proxy struct {
 	pending    map[uint16]*packets.PublishPacket
 }
 
-func (p *proxy) publish(op context.Context, command string, v *packets.PublishPacket) error {
-	_, err := p.gate(op, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+func (p *proxy) publish(command string, v *packets.PublishPacket) facts.Event {
+	return facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil)
+}
+
+func (p *proxy) decide(events []facts.Event, effect func() error) (err error) {
+	if len(events) == 0 {
+		return effect()
+	}
+	if refused := p.gate(p.ctx, events[0], func() { err = p.decide(events[1:], effect) }); refused != nil {
+		return refused
+	}
 	return err
 }
 
-func (p *proxy) request(op context.Context, packet packets.ControlPacket) error {
+func (p *proxy) request(packet packets.ControlPacket) ([]facts.Event, error) {
 	switch v := packet.(type) {
 	case *packets.PublishPacket:
 		p.mu.Lock()
@@ -198,39 +204,37 @@ func (p *proxy) request(op context.Context, packet packets.ControlPacket) error 
 		conflict := v.Qos != 0 && old != nil && (v.Qos != 2 || !v.Dup || old.TopicName != v.TopicName || old.Retain != v.Retain || !bytes.Equal(old.Payload, v.Payload))
 		p.mu.Unlock()
 		if conflict {
-			return errors.New("MQTT packet ID is already in use")
-		}
-		if err := p.publish(op, "publish", v); err != nil {
-			return err
+			return nil, errors.New("MQTT packet ID is already in use")
 		}
 		if v.Qos == 2 {
 			p.mu.Lock()
 			defer p.mu.Unlock()
 			if len(p.pending) >= p.maxPending && p.pending[v.MessageID] == nil {
-				return errors.New("too many pending MQTT publishes")
+				return nil, errors.New("too many pending MQTT publishes")
 			}
 			p.pending[v.MessageID] = v
 		}
+		return []facts.Event{p.publish("publish", v)}, nil
 	case *packets.PubrelPacket:
 		p.mu.Lock()
 		publish := p.pending[v.MessageID]
 		p.mu.Unlock()
 		if publish == nil {
-			return errors.New("unknown MQTT publish")
+			return nil, errors.New("unknown MQTT publish")
 		}
-		return p.publish(op, "publish", publish)
+		return []facts.Event{p.publish("publish", publish)}, nil
 	case *packets.SubscribePacket:
+		var events []facts.Event
 		for i, topic := range v.Topics {
-			if _, err := p.gate(op, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
-				return err
-			}
+			events = append(events, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil))
 		}
+		return events, nil
 	case *packets.UnsubscribePacket:
 	case *packets.PubackPacket, *packets.PubrecPacket, *packets.PubcompPacket, *packets.PingreqPacket, *packets.DisconnectPacket:
 	default:
-		return errors.New("unexpected MQTT client packet")
+		return nil, errors.New("unexpected MQTT client packet")
 	}
-	return nil
+	return nil, nil
 }
 
 func (p *proxy) replies(r *bufio.Reader) {
@@ -239,24 +243,19 @@ func (p *proxy) replies(r *bufio.Reader) {
 		if err != nil {
 			return
 		}
-		op, done := context.WithCancel(p.ctx)
+		var events []facts.Event
 		switch v := packet.(type) {
 		case *packets.PublishPacket:
-			err = p.publish(op, "receive", v)
+			events = append(events, p.publish("receive", v))
 		case *packets.PubcompPacket:
 			p.mu.Lock()
 			delete(p.pending, v.MessageID)
 			p.mu.Unlock()
 		case *packets.PubackPacket, *packets.PubrecPacket, *packets.PubrelPacket, *packets.SubackPacket, *packets.UnsubackPacket, *packets.PingrespPacket:
 		default:
-			done()
 			return
 		}
-		if err == nil {
-			err = packet.Write(p.s)
-		}
-		done()
-		if err != nil {
+		if p.decide(events, func() error { return packet.Write(p.s) }) != nil {
 			return
 		}
 	}

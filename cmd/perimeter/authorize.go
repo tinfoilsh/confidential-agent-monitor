@@ -427,13 +427,14 @@ func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Reque
 				return
 			}
 			h.admissions.Hold(ctx, a, end)
-			gate = func(parent context.Context, event facts.Event) (func(), error) {
+			gate = func(parent context.Context, event facts.Event, effect func()) error {
 				op, end := context.WithCancel(parent)
-				err := s.authorizeOperation(op, ctx, a, event)
-				if err != nil {
-					end()
+				defer end()
+				if err := s.authorizeOperation(op, ctx, a, event); err != nil {
+					return err
 				}
-				return end, err
+				effect()
+				return nil
 			}
 		})
 		return gate, ok
