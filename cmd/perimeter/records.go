@@ -69,6 +69,8 @@ type record struct {
 	Changes  []tomledit.Change  `json:"changes,omitempty"`
 	Minutes  int                `json:"minutes,omitempty"`
 
+	// The facts while the record is live; encoded once, when it is audited.
+	facts *requestFacts
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
 	summary summaryFacts
@@ -102,6 +104,9 @@ type summaryFacts struct {
 }
 
 func (r *record) summaryFacts() (f summaryFacts) {
+	if l := r.facts; l != nil {
+		return summaryFacts{Kind: l.Kind, Principal: l.Principal, Connection: l.Connection, Service: l.Service, Operation: l.Operation, Title: l.Title}
+	}
 	if r.segment != "" {
 		return r.summary
 	}
@@ -175,18 +180,63 @@ func (s held) outdateRecord(r *record) {
 	s.auditRecord(r)
 }
 
+// An audit line holds each shared parameter once, in the details, and a scope of all parameters as null.
+type auditLine struct {
+	*record
+	Facts storedFacts `json:"facts"`
+}
+
+type storedFacts struct {
+	*requestFacts
+	Parameters map[string]any    `json:"parameters"`
+	Shared     map[string]string `json:"shared,omitempty"`
+}
+
 func (s held) auditRecord(r *record) {
 	r.take()
-	if line, err := json.Marshal(r); err != nil {
+	var line []byte
+	var err error
+	if f := r.facts; f != nil {
+		line, err = json.Marshal(auditLine{r, storedFacts{f, facts.WithoutShared(f.Parameters, f.Shared), f.Shared}})
+	} else {
+		line, err = json.Marshal(r)
+	}
+	if err != nil {
 		log.Printf("audit record %s: %v", r.ID, err)
 	} else {
 		r.summary = r.summaryFacts()
-		r.segment, r.Facts = s.audit.Append(line), nil
+		r.segment, r.facts, r.Facts, r.Scope = s.audit.Append(line), nil, nil, nil
 	}
 	s.announce(r)
 }
 
-func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
+// restore gives an audited record its live shape: shared parameters in place, and a scope of all parameters when it had none.
+func (r *record) restore() error {
+	var f map[string]any
+	if err := facts.DecodeNumbers(r.Facts, &f); err != nil {
+		return err
+	}
+	parameters, _ := f["parameters"].(map[string]any)
+	shared, err := facts.JSON[map[string]string](f["shared"])
+	if err == nil {
+		parameters, err = facts.RestoreShared(parameters, f["details"], shared)
+	}
+	if err != nil {
+		return err
+	}
+	if r.Scope == nil && r.Changes == nil {
+		r.Scope = parameters
+	}
+	if shared == nil {
+		return nil
+	}
+	delete(f, "shared")
+	f["parameters"] = parameters
+	r.Facts, err = json.Marshal(f)
+	return err
+}
+
+func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomledit.Change, error) {
 	f := r.summaryFacts()
 	if f.Kind == config.KindAdmission {
 		return nil, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
@@ -203,9 +253,11 @@ func (s held) ruleChange(r *record, minutes int) ([]tomledit.Change, error) {
 		return nil, errors.New("an approval for a certificate that binds to no declared identity cannot be saved as a rule")
 	}
 	rule := config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
-		Scope: r.Scope, Requirements: slices.Clone(r.Decision.Gaps)}
+		Scope: scope, Requirements: slices.Clone(r.Decision.Gaps)}
 	if minutes != 0 {
 		rule.Scope, rule.Expires = nil, time.Now().Add(time.Duration(minutes)*time.Minute)
+	} else if scope == nil {
+		return nil, errors.New("the request's scope is no longer available; save it again")
 	}
 	changes := []tomledit.Change{{Path: []string{"identities", p.Name, "rules", r.ID}, Value: rule}}
 	for id, saved := range identity.Rules {
@@ -286,10 +338,23 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 	input.Reason = strings.TrimSpace(input.Reason)
 	c, _ := callerFrom(ctx)
 	var applies bool
+	var segment string
 	s.locked(func(h held) {
 		r := h.findRecord(id)
 		applies = input.Choice == answerSave || input.Choice == answerOnce && r != nil && r.Changes != nil
+		if r != nil {
+			segment = r.segment
+		}
 	})
+	// An audited request's scope is read back from its audit segment.
+	var audited map[string]any
+	if input.Choice == answerSave && segment != "" {
+		r, err := s.readAuditRecord(ctx, segment, id)
+		if err != nil {
+			return err
+		}
+		audited = r.Scope
+	}
 	review := Review{By: c.Name, Answer: input}
 	if applies {
 		saved := &savedAnswer{review: review}
@@ -310,7 +375,11 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 				}
 				return changes, nil
 			}
-			return h.ruleChange(r, input.Minutes)
+			scope := audited
+			if r.facts != nil {
+				scope = r.facts.scope()
+			}
+			return h.ruleChange(r, scope, input.Minutes)
 		}, check: func(h held) error {
 			current, err := h.findAnswerable(id, input, revision)
 			if err == nil && current != saved.record {
@@ -379,7 +448,7 @@ func (s *state) readAuditRecord(ctx context.Context, segment, id string) (*recor
 			return nil, err
 		}
 		if r.ID == id {
-			return r, nil
+			return r, r.restore()
 		}
 	}
 	return nil, errRecordGone
@@ -498,13 +567,9 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	decision.Next = &next
 	f := d.st.callFacts(perimeterCall(d.action, map[string]any{"subjects": disclosed}))
 	d.st.completeFacts(f, d.p, config.PerimeterConnection, config.KindOperation, d.label)
-	raw, err := json.Marshal(f)
-	if err != nil {
-		return err
-	}
 	c, _ := callerFrom(ctx)
 	if !h.quiet(c.Stream, decision) {
-		r := h.addRecord(&record{Facts: raw, Decision: decision, Scope: f.Scope})
+		r := h.addRecord(&record{facts: f, Decision: decision, Scope: f.Scope})
 		refused := precondition(h.relabel(ctx, d.p.Name, next, perimeterStream(d.p.Key, d.p.Name)))
 		h.settleRecord(r, refused)
 		if refused != nil {
@@ -514,7 +579,7 @@ func (d *disclosure) audit(ctx context.Context, h held) error {
 	// Each subject is rechecked as the read the filter decided for it.
 	for _, subject := range disclosed {
 		read := facts.Capture(perimeterCall(d.action, map[string]any{"subject": subject}), nil)
-		c.Stream.remember(&request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
+		h.remember(ctx, c.Stream, &request{kind: config.KindOperation, event: read, label: d.label, approved: []string{}})
 	}
 	return nil
 }

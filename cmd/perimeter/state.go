@@ -32,6 +32,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/sealedlog"
 	"gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/sync/semaphore"
 )
 
 const (
@@ -41,6 +42,10 @@ const (
 	leafBackdate         = time.Hour
 	connectorOpenTimeout = time.Minute
 	signInClient         = "Perimeter"
+	// Events being decided hold at most this many bytes; each costs several times its size while decoded.
+	eventBudgetBytes = 128 << 20
+	// An identity holds at most this many streams open, over all of its SSH connections.
+	maxIdentityStreams = 128
 )
 
 var signInLimits = credential.SignInLimits{Timeout: 30 * time.Second, Lifetime: 10 * time.Minute, MaxDeviceExpiry: 24 * time.Hour, MaxDeviceInterval: 3600,
@@ -70,12 +75,14 @@ type state struct {
 	admissions admission.Set[*stream]
 	records    *approval.Records[*record]
 	signIns    *credential.SignIns
+	events     *semaphore.Weighted
+	streams    map[string]int
 }
 
 type held struct{ *state }
 
 func newState(life context.Context, bucket *blob.Bucket) *state {
-	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient)}
+	s := &state{bucket: bucket, life: life, signIns: credential.NewSignIns(signInLimits, signInClient), events: semaphore.NewWeighted(eventBudgetBytes), streams: map[string]int{}}
 	s.relays = s.routes.Transport()
 	s.admissions.L = &s.mu
 	s.records = approval.NewRecords(&s.mu, maxRecords, func(r *record) bool { return r.State == format.RecordPending })
@@ -114,6 +121,12 @@ func (s held) commit(ctx context.Context, next format.Document) error {
 	}
 	s.doc = next
 	return nil
+}
+
+func (s held) unlocked(fn func()) {
+	s.mu.Unlock()
+	defer s.mu.Lock()
+	fn()
 }
 
 func (s held) matchesStorageKey(key []byte) bool {

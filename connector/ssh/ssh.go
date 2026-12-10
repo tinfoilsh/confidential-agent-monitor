@@ -28,6 +28,9 @@ const (
 
 var refusedRequests = []string{"auth-agent-req@openssh.com", "x11-req"}
 
+// A channel's program stays tracked under the request that started it; other requests end once decided.
+var programRequests = []string{"shell", requestExec, "subsystem"}
+
 type SSH struct {
 	Host    string `json:"host"`
 	Port    int    `json:"port"`
@@ -71,23 +74,101 @@ func newStream(ctx context.Context, conn net.Conn, gate connector.Gate) *stream 
 func (s *stream) close() { s.cancel(); s.conn.Close() }
 
 type upstream struct {
-	dial func(context.Context, string, string) (net.Conn, error)
-	key  func(context.Context) (string, error)
+	dial    func(context.Context, string, string) (net.Conn, error)
+	key     func(context.Context) (string, error)
+	clients *clients
 }
 
-func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
+// Channels of every stream share upstream clients, each holding at most OpenSSH's default MaxSessions.
+const clientSessions = 10
+
+type clients struct {
+	mu   sync.Mutex
+	open map[*ssh.Client]int
+	// One dial at a time, so that a burst of channels fills a client before dialing another.
+	dialing chan struct{}
+}
+
+func newUpstream(dial func(context.Context, string, string) (net.Conn, error), key func(context.Context) (string, error)) upstream {
+	return upstream{dial, key, &clients{open: map[*ssh.Client]int{}, dialing: make(chan struct{}, 1)}}
+}
+
+func (p *clients) reuse() *ssh.Client {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for c, n := range p.open {
+		if n < clientSessions {
+			p.open[c]++
+			return c
+		}
+	}
+	return nil
+}
+
+func (t *SSH) acquire(ctx context.Context, u upstream) (*ssh.Client, error) {
+	p := u.clients
+	if c := p.reuse(); c != nil {
+		return c, nil
+	}
+	select {
+	case p.dialing <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	defer func() { <-p.dialing }()
+	if c := p.reuse(); c != nil {
+		return c, nil
+	}
+	c, err := t.dial(ctx, u)
+	if err != nil {
+		return nil, err
+	}
+	p.mu.Lock()
+	p.open[c] = 1
+	p.mu.Unlock()
+	go func() {
+		c.Wait()
+		p.mu.Lock()
+		delete(p.open, c)
+		p.mu.Unlock()
+	}()
+	return c, nil
+}
+
+func (p *clients) release(c *ssh.Client) {
+	p.mu.Lock()
+	n, ok := p.open[c]
+	if ok && n > 1 {
+		p.open[c] = n - 1
+	} else {
+		delete(p.open, c)
+	}
+	p.mu.Unlock()
+	if n == 1 {
+		c.Close()
+	}
+}
+
+func (t *SSH) dial(ctx context.Context, u upstream) (up *ssh.Client, err error) {
 	if jump := t.via(); jump != nil {
-		client, err := jump.dial(s, u)
+		client, err := jump.dial(ctx, u)
 		if err != nil {
 			return nil, fmt.Errorf("jump host %s: %w", jump.Host, err)
 		}
+		defer func() {
+			if up == nil {
+				client.Close()
+				return
+			}
+			go func() { up.Wait(); client.Close() }()
+		}()
 		u.dial = client.DialContext
 	}
 	hostKey, _, _, _, err := ssh.ParseAuthorizedKey([]byte(t.HostKey))
 	if err != nil {
 		return nil, fmt.Errorf("host_key: %w", err)
 	}
-	secret, err := u.key(s.ctx)
+	secret, err := u.key(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -100,11 +181,12 @@ func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
 		hostKeyAlgorithms = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA}
 	}
 	addr := net.JoinHostPort(t.Host, strconv.Itoa(cmp.Or(t.Port, sshPort)))
-	conn, err := u.dial(s.ctx, "tcp", addr)
+	conn, err := u.dial(ctx, "tcp", addr)
 	if err != nil {
 		return nil, err
 	}
-	context.AfterFunc(s.ctx, func() { conn.Close() })
+	// The client outlives the stream that dials it, so ctx bounds only the handshake.
+	defer context.AfterFunc(ctx, func() { conn.Close() })()
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, &ssh.ClientConfig{
 		User:              t.User,
 		Auth:              []ssh.AuthMethod{ssh.PublicKeys(signer)},
@@ -118,30 +200,37 @@ func (t *SSH) dial(s *stream, u upstream) (*ssh.Client, error) {
 }
 
 func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), host ssh.Signer, key func(context.Context) (string, error)) connector.Serve {
+	u := newUpstream(dial, key)
 	return func(ctx context.Context, conn net.Conn, _ string, _ connector.Target, gate connector.Gate) {
 		s := newStream(ctx, conn, gate)
-		t.serve(s, host, upstream{dial, key}, func(up *ssh.Client, nc ssh.NewChannel) {
-			relayChannel(up, nc, func(r *ssh.Request) error { return s.gate(s.ctx, facts.Capture(eventForSSH(r).Describe(t.Host), nil)) })
+		t.serve(s, host, u, func(up *ssh.Client, nc ssh.NewChannel) {
+			op, done := context.WithCancel(s.ctx)
+			defer done()
+			relayChannel(up, nc, func(r *ssh.Request) error {
+				end, err := s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil))
+				if !slices.Contains(programRequests, r.Type) {
+					end()
+				}
+				return err
+			})
 		})
 	}
 }
 
 func (t *SSH) serve(s *stream, host ssh.Signer, u upstream, pump func(*ssh.Client, ssh.NewChannel)) {
-	serveSessions(s, host, func(workers *sync.WaitGroup) func(ssh.NewChannel) {
-		up, err := t.dial(s, u)
+	serveSessions(s, host, func(nc ssh.NewChannel) {
+		up, err := t.acquire(s.ctx, u)
 		if err != nil {
 			log.Printf("%s: %v", t.Host, err)
-			return nil
+			nc.Reject(ssh.ConnectionFailed, "upstream unavailable")
+			return
 		}
-		workers.Go(func() {
-			up.Wait()
-			s.close()
-		})
-		return func(nc ssh.NewChannel) { pump(up, nc) }
+		defer u.clients.release(up)
+		pump(up, nc)
 	})
 }
 
-func serveSessions(s *stream, host ssh.Signer, start func(*sync.WaitGroup) func(ssh.NewChannel)) {
+func serveSessions(s *stream, host ssh.Signer, serve func(ssh.NewChannel)) {
 	defer s.cancel()
 	chans, err := innerSSH(s.conn, host)
 	if err != nil {
@@ -149,10 +238,6 @@ func serveSessions(s *stream, host ssh.Signer, start func(*sync.WaitGroup) func(
 	}
 	var workers sync.WaitGroup
 	defer func() { s.close(); workers.Wait() }()
-	serve := start(&workers)
-	if serve == nil {
-		return
-	}
 	for nc := range chans {
 		if nc.ChannelType() != channelSession {
 			nc.Reject(ssh.Prohibited, "only session channels are supported")

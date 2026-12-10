@@ -43,6 +43,8 @@ func Serve(ctx context.Context, factory func(ctx context.Context, data json.RawM
 	defer cancel()
 	callbacks := dialFunc(broker).transport(limits)
 	defer callbacks.CloseIdleConnections()
+	gates := dialFunc(broker).transport(Limits{Idle: limits.Idle, PoolIdle: limits.PoolIdle})
+	defer gates.CloseIdleConnections()
 	host := Host{
 		Dial: brokerDialer{broker, limits.Handshake}.DialContext,
 		Secret: func(ctx context.Context, name string) (string, error) {
@@ -121,8 +123,14 @@ func Serve(ctx context.Context, factory func(ctx context.Context, data json.RawM
 		ctx := context.WithValue(r.Context(), streamKey{}, info.ID)
 		stop := context.AfterFunc(ctx, func() { conn.Close() })
 		defer func() { stop(); conn.Close() }()
-		instance.Serve(ctx, conn, info.Name, info.Target, func(ctx context.Context, event facts.Event) error {
-			return call(ctx, callbacks, "/gate/"+info.ID, json.RawMessage(event), nil)
+		// Each operation holds its own connection, so gates are not bounded by callbacks' connection limit.
+		instance.Serve(ctx, conn, info.Name, info.Target, func(ctx context.Context, event facts.Event) (func(), error) {
+			op, end := context.WithCancel(ctx)
+			_, err := post(op, gates, "/gate/"+info.ID, event)
+			if err != nil {
+				end()
+			}
+			return end, err
 		})
 	}), limits)
 }

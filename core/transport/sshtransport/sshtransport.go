@@ -6,6 +6,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -140,31 +141,48 @@ type TCPIP struct {
 
 type Conn struct {
 	ssh.Channel
-	reader net.Conn
+	reader *reader
 	closed <-chan struct{}
 }
 
+// A read deadline needs a pipe and a goroutine copying into it, so reads go to the channel until one is set.
+type reader struct {
+	mu      sync.Mutex
+	pipe    net.Conn
+	readers int
+}
+
 func NewConn(ch ssh.Channel, requests <-chan *ssh.Request) Conn {
-	r, w := net.Pipe()
-	go func() { defer w.Close(); io.Copy(w, ch) }()
 	closed := make(chan struct{})
 	go func() { ssh.DiscardRequests(requests); close(closed) }()
-	return Conn{Channel: ch, reader: r, closed: closed}
+	return Conn{Channel: ch, reader: new(reader), closed: closed}
 }
 
 func (c Conn) Done() <-chan struct{} { return c.closed }
 
 func (c Conn) Read(p []byte) (int, error) {
-	if c.reader != nil {
-		return c.reader.Read(p)
+	c.reader.mu.Lock()
+	pipe := c.reader.pipe
+	if pipe == nil {
+		c.reader.readers++
 	}
-	return c.Channel.Read(p)
+	c.reader.mu.Unlock()
+	if pipe != nil {
+		return pipe.Read(p)
+	}
+	n, err := c.Channel.Read(p)
+	c.reader.mu.Lock()
+	c.reader.readers--
+	c.reader.mu.Unlock()
+	return n, err
 }
 
 func (c Conn) Close() error {
-	if c.reader != nil {
-		c.reader.Close()
+	c.reader.mu.Lock()
+	if c.reader.pipe != nil {
+		c.reader.pipe.Close()
 	}
+	c.reader.mu.Unlock()
 	return c.Channel.Close()
 }
 
@@ -172,10 +190,17 @@ func (Conn) LocalAddr() net.Addr             { return &net.TCPAddr{} }
 func (Conn) RemoteAddr() net.Addr            { return &net.TCPAddr{} }
 func (c Conn) SetDeadline(t time.Time) error { return c.SetReadDeadline(t) }
 func (c Conn) SetReadDeadline(t time.Time) error {
-	if c.reader != nil {
-		return c.reader.SetReadDeadline(t)
+	c.reader.mu.Lock()
+	defer c.reader.mu.Unlock()
+	if c.reader.pipe == nil {
+		if c.reader.readers > 0 {
+			return os.ErrNoDeadline
+		}
+		r, w := net.Pipe()
+		go func() { defer w.Close(); io.Copy(w, c.Channel) }()
+		c.reader.pipe = r
 	}
-	return nil
+	return c.reader.pipe.SetReadDeadline(t)
 }
 func (Conn) SetWriteDeadline(time.Time) error { return nil }
 

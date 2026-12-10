@@ -67,8 +67,9 @@ const (
 type SFTPLimits struct{ Packet, Handles int }
 
 func (t *SFTP) Handler(dial func(ctx context.Context, network, address string) (net.Conn, error), host ssh.Signer, key func(context.Context) (string, error), limits SFTPLimits) connector.Serve {
+	u := newUpstream(dial, key)
 	return func(ctx context.Context, conn net.Conn, _ string, _ connector.Target, gate connector.Gate) {
-		t.serveSFTP(newStream(ctx, conn, gate), host, upstream{dial, key}, limits)
+		t.serveSFTP(newStream(ctx, conn, gate), host, u, limits)
 	}
 }
 
@@ -111,7 +112,11 @@ func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimi
 				r.Reply(true, nil)
 			}
 			go ssh.DiscardRequests(requests)
-			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts) error { return s.gate(s.ctx, facts.Capture(r.Describe(), nil)) }, handles: map[string]*sftpHandle{}}
+			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts) error {
+				done, err := s.gate(s.ctx, facts.Capture(r.Describe(), nil))
+				done()
+				return err
+			}, handles: map[string]*sftpHandle{}}
 			p.serve(ch, cmp.Or(t.Root, "/"))
 			return
 		}

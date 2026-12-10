@@ -105,7 +105,7 @@ func Request(in map[string]any) (map[string]any, error) {
 	if in["stream"] == true {
 		out["stream_options"] = object{"include_usage": true}
 	}
-	messages := []object{}
+	messages := []any{}
 	if system, ok := in["system"]; ok {
 		blocks, err := chatContent(system)
 		if err != nil {
@@ -126,7 +126,7 @@ func Request(in map[string]any) (map[string]any, error) {
 	}
 	out["messages"] = messages
 	if tools, ok := in["tools"].([]any); ok && len(tools) > 0 {
-		converted := []object{}
+		converted := []any{}
 		for _, item := range tools {
 			tool, ok := item.(map[string]any)
 			if !ok || tool["input_schema"] == nil || tool["name"] == nil {
@@ -158,7 +158,7 @@ func Request(in map[string]any) (map[string]any, error) {
 	return out, nil
 }
 
-func chatMessages(item any) ([]object, error) {
+func chatMessages(item any) ([]any, error) {
 	msg, ok := item.(map[string]any)
 	if !ok {
 		return nil, errors.New("invalid message")
@@ -171,14 +171,14 @@ func chatMessages(item any) ([]object, error) {
 	current := object{"role": msg["role"]}
 	if text, ok := msg["content"].(string); ok {
 		current["content"] = text
-		return []object{current}, nil
+		return []any{current}, nil
 	}
 	blocks, ok := msg["content"].([]any)
 	if !ok {
 		return nil, errors.New("content must be text or an array")
 	}
-	var messages []object
-	ordinary, calls := []any{}, []object{}
+	var messages []any
+	ordinary, calls := []any{}, []any{}
 	reasoning := ""
 	for _, item := range blocks {
 		block, ok := item.(map[string]any)
@@ -207,8 +207,8 @@ func chatMessages(item any) ([]object, error) {
 				switch value := content.(type) {
 				case string:
 					content = "Tool error: " + value
-				case []object:
-					content = append([]object{{"type": "text", "text": "Tool error:"}}, value...)
+				case []any:
+					content = append([]any{object{"type": "text", "text": "Tool error:"}}, value...)
 				}
 			}
 			messages = append(messages, object{"role": "tool", "tool_call_id": block["tool_use_id"], "content": content})
@@ -249,7 +249,7 @@ func chatContent(value any) (any, error) {
 	if !ok {
 		return nil, errors.New("invalid content")
 	}
-	result := []object{}
+	result := []any{}
 	for _, item := range blocks {
 		block, ok := item.(map[string]any)
 		if !ok {

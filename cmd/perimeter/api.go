@@ -278,6 +278,14 @@ func (s *state) adminAPI(owner bool) http.Handler {
 				live = &copied
 			}
 		})
+		if live != nil && live.facts != nil {
+			live.Scope = live.facts.scope()
+			raw, err := json.Marshal(live.facts)
+			if err != nil {
+				return nil, err
+			}
+			live.Facts = raw
+		}
 		switch {
 		case live == nil:
 			return nil, errRecordGone

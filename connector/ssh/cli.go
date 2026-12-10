@@ -11,7 +11,6 @@ import (
 	"net"
 	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
@@ -40,9 +39,7 @@ type Limits struct {
 func (t *CLI) Handler(host ssh.Signer, secret func(ctx context.Context, name string) (string, error), limits Limits, name string) connector.Serve {
 	return func(ctx context.Context, conn net.Conn, _ string, _ connector.Target, gate connector.Gate) {
 		s := newStream(ctx, conn, gate)
-		serveSessions(s, host, func(*sync.WaitGroup) func(ssh.NewChannel) {
-			return func(nc ssh.NewChannel) { t.session(s, nc, secret, limits, name) }
-		})
+		serveSessions(s, host, func(nc ssh.NewChannel) { t.session(s, nc, secret, limits, name) })
 	}
 }
 
@@ -65,7 +62,9 @@ func (t *CLI) session(s *stream, nc ssh.NewChannel, secret func(context.Context,
 			e.Payload = gitObject(stdin)
 		}
 		status := exitRefused
-		if err := s.gate(s.ctx, facts.Capture(e.Describe(""), nil)); err != nil {
+		done, err := s.gate(s.ctx, facts.Capture(e.Describe(""), nil))
+		defer done()
+		if err != nil {
 			fmt.Fprintf(ch.Stderr(), "%s: %v\n", name, err)
 		} else {
 			status = t.execute(s.ctx, secret, limits.WaitDelay, e.Command.Argv, io.MultiReader(bytes.NewReader(stdin), ch), ch)

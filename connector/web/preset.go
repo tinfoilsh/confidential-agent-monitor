@@ -725,5 +725,14 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	f.Title = fmt.Sprintf("%s: %s", config.title, o.ID)
 	f.Parameters = parameters
 	f.Scope = grant
+	f.Shared = map[string]string{}
+	for name, s := range o.Scope {
+		switch parameters[name].(type) {
+		case map[string]any, []any:
+			if s.From == "body" {
+				f.Shared[name] = "/http/body" + s.At
+			}
+		}
+	}
 	return f, err
 }

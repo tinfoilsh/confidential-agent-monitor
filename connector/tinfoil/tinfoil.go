@@ -64,7 +64,7 @@ func Parse(config json.RawMessage) (*Setup, error) {
 	return t, Validate(t.Enclave, t.Repo)
 }
 
-func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domain string, maxBody int64) (connector.Instance, error) {
+func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domain string, maxBody int64, parsing web.Budget) (connector.Instance, error) {
 	base := netx.Transport(h.Dial)
 	transport, err := Attest(ctx, h, tinfoilKey, t.Enclave, t.Repo, base)
 	if err != nil {
@@ -78,7 +78,7 @@ func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domai
 		r.Out.Header = http.Header{"Authorization": {"Bearer " + key}, "Content-Type": {"application/json"}}
 	}})
 	serve := func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
-		handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBody, ParseLimit: maxBody}
+		handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBody, ParseLimit: maxBody, Parsing: parsing}
 		privateHost := ""
 		if target.Host == "" {
 			privateHost = name + domain
@@ -176,6 +176,10 @@ func prepareAPIRequest(r *http.Request, original *web.HTTPFacts, transport http.
 	if err != nil {
 		return nil, err
 	}
+	if int64(len(raw)) > maxBody {
+		return nil, fmt.Errorf("the rewritten request exceeds %d MiB", maxBody>>20)
+	}
+	original.Body = body
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
 	r.ContentLength = int64(len(raw))

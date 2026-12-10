@@ -121,7 +121,7 @@ func (n *NATS) serve(c *client, dial func(context.Context, string, string) (net.
 		c.fail("invalid CONNECT")
 		return
 	}
-	if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "connect"}).Describe(), nil)); err != nil {
+	if _, err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "connect"}).Describe(), nil)); err != nil {
 		c.fail("connection refused")
 		return
 	}
@@ -198,6 +198,8 @@ func (c *client) ok() error {
 }
 
 func (c *client) command(line string, r *bufio.Reader) error {
+	op, done := context.WithCancel(c.ctx)
+	defer done()
 	args := strings.Fields(line)
 	if len(args) == 0 {
 		return errors.New("empty NATS command")
@@ -211,7 +213,7 @@ func (c *client) command(line string, r *bufio.Reader) error {
 		if m.Header != nil && !c.options.Headers {
 			return errors.New("headers were not negotiated")
 		}
-		if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "publish", Subject: m.Subject, Reply: m.Reply, Headers: m.Header, Payload: m.Data}).Describe(), nil)); err != nil {
+		if _, err := c.gate(op, facts.Capture((&NATSFacts{Command: "publish", Subject: m.Subject, Reply: m.Reply, Headers: m.Header, Payload: m.Data}).Describe(), nil)); err != nil {
 			return err
 		}
 		if err := c.up.PublishMsg(m); err != nil {
@@ -239,7 +241,7 @@ func (c *client) command(line string, r *bufio.Reader) error {
 				return errors.New("invalid queue")
 			}
 		}
-		if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "subscribe", Subject: subject, Queue: queue}).Describe(), nil)); err != nil {
+		if _, err := c.gate(op, facts.Capture((&NATSFacts{Command: "subscribe", Subject: subject, Queue: queue}).Describe(), nil)); err != nil {
 			return err
 		}
 		callback := func(m *nats.Msg) { c.deliver(sid, queue, m) }
@@ -307,10 +309,12 @@ func (c *client) deliver(sid, queue string, m *nats.Msg) {
 		c.close()
 		return
 	}
-	if err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "receive", Subject: m.Subject, Reply: m.Reply, Queue: queue, Headers: m.Header, Payload: m.Data}).Describe(), nil)); err != nil {
+	done, err := c.gate(c.ctx, facts.Capture((&NATSFacts{Command: "receive", Subject: m.Subject, Reply: m.Reply, Queue: queue, Headers: m.Header, Payload: m.Data}).Describe(), nil))
+	if err != nil {
 		c.close()
 		return
 	}
+	defer done()
 	var head []byte
 	if c.options.Headers && len(m.Header) > 0 {
 		var b bytes.Buffer

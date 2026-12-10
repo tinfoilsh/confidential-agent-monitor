@@ -38,6 +38,8 @@ const (
 	// Gate facts carry the inspected body (up to 8 MiB of JSON), grown by escaping.
 	maxMessage = 64 << 20
 	maxHeader  = 16 << 10
+	// A declared length is allocated only this far before its bytes arrive.
+	maxPreallocated = 1 << 20
 )
 
 const readyPath = "/_monitor/ready"
@@ -67,7 +69,16 @@ type streamInfo struct {
 	Target connector.Target `json:"target"`
 }
 
-func readBody(r io.Reader) ([]byte, error) {
+func readBody(r io.Reader, size int64) ([]byte, error) {
+	if size > maxMessage {
+		return nil, errors.New("host message exceeds size limit")
+	}
+	if size >= 0 {
+		var raw bytes.Buffer
+		raw.Grow(int(min(size, maxPreallocated)))
+		_, err := io.CopyN(&raw, r, size)
+		return raw.Bytes(), err
+	}
 	raw, err := io.ReadAll(io.LimitReader(r, maxMessage+1))
 	if err != nil {
 		return nil, err
@@ -79,7 +90,7 @@ func readBody(r io.Reader) ([]byte, error) {
 }
 
 func readJSON(r io.Reader, value any) error {
-	raw, err := readBody(r)
+	raw, err := readBody(r, -1)
 	if err != nil {
 		return err
 	}
@@ -91,7 +102,7 @@ func readRequest(w http.ResponseWriter, r *http.Request, timeout time.Duration) 
 	if err := control.SetReadDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
-	raw, err := readBody(r.Body)
+	raw, err := readBody(r.Body, r.ContentLength)
 	if err == nil {
 		err = control.SetReadDeadline(time.Time{})
 	}
@@ -103,27 +114,37 @@ func call(ctx context.Context, transport http.RoundTripper, path string, input, 
 	if err != nil {
 		return err
 	}
-	if len(raw) > maxMessage {
-		return errors.New("host message exceeds size limit")
-	}
-	r, err := http.NewRequestWithContext(ctx, "POST", "http://connector"+path, bytes.NewReader(raw))
-	if err != nil {
-		return err
-	}
-	resp, err := transport.RoundTrip(r)
+	resp, err := post(ctx, transport, path, raw)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-		return errors.New(string(raw))
-	}
 	if output == nil {
 		_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, maxMessage))
 		return err
 	}
 	return readJSON(resp.Body, output)
+}
+
+// The response of an allowed call stays open until ctx ends, unless the caller closes it.
+func post(ctx context.Context, transport http.RoundTripper, path string, body []byte) (*http.Response, error) {
+	if len(body) > maxMessage {
+		return nil, errors.New("host message exceeds size limit")
+	}
+	r, err := http.NewRequestWithContext(ctx, "POST", "http://connector"+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	resp, err := transport.RoundTrip(r)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+		return nil, errors.New(string(raw))
+	}
+	return resp, nil
 }
 
 func reply(w http.ResponseWriter, value any, err error) {

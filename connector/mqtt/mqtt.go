@@ -110,7 +110,7 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		refuse(5)
 		return
 	}
-	if err := gate(ctx, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
+	if _, err := gate(ctx, facts.Capture((&MQTTFacts{Command: "connect"}).Describe(), nil)); err != nil {
 		refuse(5)
 		return
 	}
@@ -158,10 +158,14 @@ func (m *MQTT) serve(ctx context.Context, cancel func(), s net.Conn, gate connec
 		if err != nil {
 			return
 		}
-		if err := p.request(packet); err != nil {
-			return
+		// Each packet is its own operation, which ends once it is forwarded.
+		op, done := context.WithCancel(ctx)
+		err = p.request(op, packet)
+		if err == nil {
+			err = packet.Write(up)
 		}
-		if err := packet.Write(up); err != nil {
+		done()
+		if err != nil {
 			return
 		}
 		if _, ok := packet.(*packets.DisconnectPacket); ok {
@@ -181,11 +185,12 @@ type proxy struct {
 	pending    map[uint16]*packets.PublishPacket
 }
 
-func (p *proxy) publish(command string, v *packets.PublishPacket) error {
-	return p.gate(p.ctx, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+func (p *proxy) publish(op context.Context, command string, v *packets.PublishPacket) error {
+	_, err := p.gate(op, facts.Capture((&MQTTFacts{Command: command, Topic: v.TopicName, QoS: v.Qos, Retain: v.Retain, Payload: v.Payload}).Describe(), nil))
+	return err
 }
 
-func (p *proxy) request(packet packets.ControlPacket) error {
+func (p *proxy) request(op context.Context, packet packets.ControlPacket) error {
 	switch v := packet.(type) {
 	case *packets.PublishPacket:
 		p.mu.Lock()
@@ -195,7 +200,7 @@ func (p *proxy) request(packet packets.ControlPacket) error {
 		if conflict {
 			return errors.New("MQTT packet ID is already in use")
 		}
-		if err := p.publish("publish", v); err != nil {
+		if err := p.publish(op, "publish", v); err != nil {
 			return err
 		}
 		if v.Qos == 2 {
@@ -213,10 +218,10 @@ func (p *proxy) request(packet packets.ControlPacket) error {
 		if publish == nil {
 			return errors.New("unknown MQTT publish")
 		}
-		return p.publish("publish", publish)
+		return p.publish(op, "publish", publish)
 	case *packets.SubscribePacket:
 		for i, topic := range v.Topics {
-			if err := p.gate(p.ctx, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
+			if _, err := p.gate(op, facts.Capture((&MQTTFacts{Command: "subscribe", Topic: topic, QoS: v.Qoss[i]}).Describe(), nil)); err != nil {
 				return err
 			}
 		}
@@ -234,20 +239,24 @@ func (p *proxy) replies(r *bufio.Reader) {
 		if err != nil {
 			return
 		}
+		op, done := context.WithCancel(p.ctx)
 		switch v := packet.(type) {
 		case *packets.PublishPacket:
-			if err := p.publish("receive", v); err != nil {
-				return
-			}
+			err = p.publish(op, "receive", v)
 		case *packets.PubcompPacket:
 			p.mu.Lock()
 			delete(p.pending, v.MessageID)
 			p.mu.Unlock()
 		case *packets.PubackPacket, *packets.PubrecPacket, *packets.PubrelPacket, *packets.SubackPacket, *packets.UnsubackPacket, *packets.PingrespPacket:
 		default:
+			done()
 			return
 		}
-		if err := packet.Write(p.s); err != nil {
+		if err == nil {
+			err = packet.Write(p.s)
+		}
+		done()
+		if err != nil {
 			return
 		}
 	}

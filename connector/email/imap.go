@@ -163,11 +163,14 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 				mailbox = strings.Trim(args, `"`)
 			}
 			dst := io.Writer(up)
-			if err := gate(ctx, facts.Capture((&IMAPFacts{Command: command, Args: args, Mailbox: mailbox}).Describe(), nil)); err != nil {
+			done, err := gate(ctx, facts.Capture((&IMAPFacts{Command: command, Args: args, Mailbox: mailbox}).Describe(), nil))
+			if err != nil {
 				fmt.Fprintf(s, "%s NO %v\r\n", tag, err)
 				dst = io.Discard
 			}
-			if err := forwardIMAP(dst, commands, line); err != nil {
+			err = forwardIMAP(dst, commands, line)
+			done()
+			if err != nil {
 				return
 			}
 		}

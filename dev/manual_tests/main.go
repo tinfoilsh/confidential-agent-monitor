@@ -201,11 +201,11 @@ func run() error {
 		if err != nil {
 			return "", err
 		}
-		gate := func(_ context.Context, event facts.Event) error {
+		gate := func(_ context.Context, event facts.Event) (func(), error) {
 			f, err := event.Decode()
 			if err != nil || f.Operation == nil {
 				status("BLOCKED: request did not match the reviewed preset")
-				return errors.New("unrecognized request")
+				return func() {}, errors.New("unrecognized request")
 			}
 			allowed := false
 			if connection.preset == "slack_socket_mode" {
@@ -220,10 +220,10 @@ func run() error {
 			}
 			if !allowed {
 				status("BLOCKED: operation outside this test's allowlist")
-				return errors.New("operation not in test allowlist")
+				return func() {}, errors.New("operation not in test allowlist")
 			}
 			status("ADMITTED " + connection.preset + " " + f.Operation.ID)
-			return nil
+			return func() {}, nil
 		}
 		connect := netx.Connect(func(ctx context.Context, _, host string, port uint32, accept func() (net.Conn, error)) error {
 			target := connector.Target{Host: host, Port: port}

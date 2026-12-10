@@ -27,6 +27,11 @@ var containerCommands = []string{
 	"MODULE", "OBJECT", "PUBSUB", "SCRIPT", "SLOWLOG", "XGROUP", "XINFO",
 }
 
+var subscribeCommands = []string{"SUBSCRIBE", "PSUBSCRIBE", "SSUBSCRIBE"}
+
+// The subscribe command whose channels each unsubscribe command ends.
+var unsubscribeCommands = map[string]string{"UNSUBSCRIBE": "SUBSCRIBE", "PUNSUBSCRIBE": "PSUBSCRIBE", "SUNSUBSCRIBE": "SSUBSCRIBE"}
+
 type Redis struct {
 	RawURL string `json:"url"`
 	User   string `json:"user"`
@@ -102,6 +107,8 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := redcon.NewReader(s)
+		finish, subscribed := func() {}, subscriptions{}
+		defer func() { finish() }()
 		for {
 			cmd, err := commands.ReadCommand()
 			if err != nil {
@@ -111,11 +118,26 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			for i, arg := range cmd.Args {
 				args[i] = string(arg)
 			}
-			if err := gate(ctx, facts.Capture((&RedisFacts{Command: commandName(args), Argv: args}).Describe(), nil)); err != nil {
+			// A subscription stays tracked until its channels are unsubscribed, and any other command until the next one arrives.
+			finish()
+			command := commandName(args)
+			end, err := gate(ctx, facts.Capture((&RedisFacts{Command: command, Argv: args}).Describe(), nil))
+			if err != nil {
 				if _, err := s.Write(redcon.AppendError(nil, "ERR "+err.Error())); err != nil {
 					return
 				}
 				continue
+			}
+			finish = end
+			if kind, unsubscribing := unsubscribeCommands[command]; slices.Contains(subscribeCommands, command) {
+				finish = func() {}
+				subscribed.add(command, args[1:], end)
+			} else if unsubscribing {
+				subscribed.remove(kind, args[1:])
+			} else if command == "RESET" {
+				for key := range subscribed {
+					subscribed.drop(key)
+				}
 			}
 			out := cmd.Raw
 			if pass != "" {
@@ -126,6 +148,53 @@ func (r *Redis) Handler(dial func(ctx context.Context, network, address string) 
 			if _, err := up.Write(out); err != nil {
 				return
 			}
+		}
+	}
+}
+
+// subscriptions holds each subscribe command's operation until all of its channels are unsubscribed.
+type subscriptions map[channelKey]*subscription
+
+type channelKey struct{ kind, name string }
+
+type subscription struct {
+	channels int
+	end      func()
+}
+
+func (s subscriptions) add(kind string, channels []string, end func()) {
+	sub := &subscription{end: end}
+	for _, name := range channels {
+		if key := (channelKey{kind, name}); s[key] != sub {
+			s.drop(key)
+			s[key] = sub
+			sub.channels++
+		}
+	}
+	if sub.channels == 0 {
+		end()
+	}
+}
+
+func (s subscriptions) remove(kind string, channels []string) {
+	for _, name := range channels {
+		s.drop(channelKey{kind, name})
+	}
+	if len(channels) == 0 {
+		for key := range s {
+			if key.kind == kind {
+				s.drop(key)
+			}
+		}
+	}
+}
+
+func (s subscriptions) drop(key channelKey) {
+	if sub := s[key]; sub != nil {
+		delete(s, key)
+		sub.channels--
+		if sub.channels == 0 {
+			sub.end()
 		}
 	}
 }

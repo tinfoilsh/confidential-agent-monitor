@@ -263,9 +263,7 @@ func (p *Process) broker() http.Handler {
 	mux.Handle("POST /host-sign", p.callback(func(_ context.Context, _ *http.Request, raw []byte) (any, error) {
 		return p.signHost(raw)
 	}))
-	mux.Handle("POST /gate/{stream}", p.streamCallback(func(ctx context.Context, stream *stream, raw []byte) (any, error) {
-		return nil, stream.gate(ctx, facts.Event(raw))
-	}))
+	mux.HandleFunc("POST /gate/{stream}", p.gate)
 	mux.Handle("POST /certificate/{stream}", p.streamCallback(p.certificate))
 	network := connectProxy(p.grants.Dial, p.limits)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -290,17 +288,44 @@ func (p *Process) callback(fn func(context.Context, *http.Request, []byte) (any,
 
 func (p *Process) streamCallback(fn func(context.Context, *stream, []byte) (any, error)) http.HandlerFunc {
 	return p.callback(func(ctx context.Context, r *http.Request, raw []byte) (any, error) {
-		p.mu.Lock()
-		stream := p.streams[r.PathValue("stream")]
-		p.mu.Unlock()
-		if stream == nil {
-			return nil, errors.New("stream is not admitted")
-		}
-		if err := stream.ctx.Err(); err != nil {
+		stream, err := p.stream(r)
+		if err != nil {
 			return nil, err
 		}
 		return fn(ctx, stream, raw)
 	})
+}
+
+func (p *Process) stream(r *http.Request) (*stream, error) {
+	p.mu.Lock()
+	stream := p.streams[r.PathValue("stream")]
+	p.mu.Unlock()
+	if stream == nil {
+		return nil, errors.New("stream is not admitted")
+	}
+	return stream, stream.ctx.Err()
+}
+
+// An allowed call stays open while its operation runs, which is as long as the gate's context lasts.
+func (p *Process) gate(w http.ResponseWriter, r *http.Request) {
+	raw, err := readRequest(w, r, p.limits.Read)
+	var s *stream
+	if err == nil {
+		s, err = p.stream(r)
+	}
+	if err == nil {
+		_, err = s.gate(r.Context(), raw)
+	}
+	if err != nil {
+		reply(w, nil, err)
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	http.NewResponseController(w).Flush()
+	select {
+	case <-r.Context().Done():
+	case <-s.ctx.Done():
+	}
 }
 
 func (p *Process) signHost(raw []byte) (*ssh.Signature, error) {

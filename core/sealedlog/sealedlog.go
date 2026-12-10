@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/rand"
+	"errors"
 	"io"
 	"maps"
 	"slices"
@@ -41,9 +42,10 @@ type Log struct {
 
 // A segment is named when it opens, so a line can be found before it is saved; a flush closes it to further lines.
 type segment struct {
-	key    string
-	data   []byte
-	closed bool
+	key   string
+	data  bytes.Buffer
+	zip   *gzip.Writer
+	plain int
 }
 
 func New(storage Storage, prefix string, limits Limits, seal func(name string, plain []byte) []byte, open func(name string, sealed []byte) ([]byte, error), failed func(error)) *Log {
@@ -54,12 +56,16 @@ func New(storage Storage, prefix string, limits Limits, seal func(name string, p
 func (l *Log) Append(line []byte) string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.unsaved) == 0 || l.unsaved[len(l.unsaved)-1].closed || len(l.unsaved[len(l.unsaved)-1].data) >= l.limits.SegmentBytes {
-		l.unsaved = append(l.unsaved, &segment{key: l.prefix + time.Now().UTC().Format(segmentTimeFormat) + "-" + rand.Text()})
+	if len(l.unsaved) == 0 || l.unsaved[len(l.unsaved)-1].zip == nil || l.unsaved[len(l.unsaved)-1].plain >= l.limits.SegmentBytes {
+		s := &segment{key: l.prefix + time.Now().UTC().Format(segmentTimeFormat) + "-" + rand.Text()}
+		s.zip = gzip.NewWriter(&s.data)
+		l.unsaved = append(l.unsaved, s)
 	}
 	s := l.unsaved[len(l.unsaved)-1]
-	s.data = append(append(s.data, line...), '\n')
-	if len(s.data) >= l.limits.SegmentBytes {
+	s.zip.Write(line)
+	s.zip.Write([]byte{'\n'})
+	s.plain += len(line) + 1
+	if s.plain >= l.limits.SegmentBytes {
 		go l.Flush()
 	}
 	return strings.TrimPrefix(s.key, l.prefix)
@@ -70,7 +76,7 @@ func (l *Log) Backlogged() bool {
 	defer l.mu.Unlock()
 	backlog := 0
 	for _, s := range l.unsaved {
-		backlog += len(s.data)
+		backlog += s.data.Len()
 	}
 	return backlog >= l.limits.MaxBacklog
 }
@@ -82,16 +88,15 @@ func (l *Log) Flush() {
 	l.mu.Lock()
 	segments := slices.Clone(l.unsaved)
 	for _, s := range segments {
-		s.closed = true
+		if s.zip != nil {
+			s.zip.Close()
+			s.zip = nil
+		}
 	}
 	l.mu.Unlock()
 	for _, s := range segments {
-		var compressed bytes.Buffer
-		w := gzip.NewWriter(&compressed)
-		w.Write(s.data)
-		w.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), l.limits.WriteTimeout)
-		err := l.storage.Write(ctx, s.key, l.seal(s.key, compressed.Bytes()))
+		err := l.storage.Write(ctx, s.key, l.seal(s.key, s.data.Bytes()))
 		cancel()
 		if err != nil {
 			l.failed(err)
@@ -103,14 +108,28 @@ func (l *Log) Flush() {
 	}
 }
 
-func (l *Log) unsavedLines() map[string][][]byte {
+func (l *Log) unsavedLines() (map[string][][]byte, error) {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	lines := make(map[string][][]byte, len(l.unsaved))
+	compressed := make(map[string][]byte, len(l.unsaved))
 	for _, s := range l.unsaved {
-		lines[s.key] = splitLines(s.data)
+		compressed[s.key] = s.snapshot()
 	}
-	return lines
+	l.mu.Unlock()
+	lines := make(map[string][][]byte, len(compressed))
+	for key, data := range compressed {
+		var err error
+		if lines[key], err = gunzipLines(data); err != nil {
+			return nil, err
+		}
+	}
+	return lines, nil
+}
+
+func (s *segment) snapshot() []byte {
+	if s.zip != nil {
+		s.zip.Flush()
+	}
+	return bytes.Clone(s.data.Bytes())
 }
 
 func (l *Log) Run(ctx context.Context) {
@@ -129,7 +148,10 @@ func (l *Log) Run(ctx context.Context) {
 
 func (l *Log) Page(ctx context.Context, before string, visit func(segment string, line []byte) bool) (string, error) {
 	before = l.prefix + before
-	unsaved := l.unsavedLines()
+	unsaved, err := l.unsavedLines()
+	if err != nil {
+		return "", err
+	}
 	next, kept := "", 0
 	page := func(key string, read func() ([][]byte, error)) (full bool, err error) {
 		if kept >= l.limits.PageRecords {
@@ -186,11 +208,11 @@ func (l *Log) Read(ctx context.Context, name string) ([][]byte, error) {
 	i := slices.IndexFunc(l.unsaved, func(s *segment) bool { return s.key == key })
 	var data []byte
 	if i >= 0 {
-		data = l.unsaved[i].data
+		data = l.unsaved[i].snapshot()
 	}
 	l.mu.Unlock()
 	if i >= 0 {
-		return splitLines(data), nil
+		return gunzipLines(data)
 	}
 	return l.readObject(ctx, key)
 }
@@ -200,16 +222,20 @@ func (l *Log) readObject(ctx context.Context, key string) ([][]byte, error) {
 	if err == nil {
 		raw, err = l.open(key, raw)
 	}
-	var plain *gzip.Reader
-	if err == nil {
-		plain, err = gzip.NewReader(bytes.NewReader(raw))
-	}
 	if err != nil {
 		return nil, err
 	}
-	defer plain.Close()
-	records, err := io.ReadAll(plain)
+	return gunzipLines(raw)
+}
+
+// An open segment ends at a flush, before the gzip footer; a saved one is whole, as opening its seal proves.
+func gunzipLines(data []byte) ([][]byte, error) {
+	plain, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
+		return nil, err
+	}
+	records, err := io.ReadAll(plain)
+	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return nil, err
 	}
 	return splitLines(records), nil

@@ -1,7 +1,6 @@
 package web
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/url"
 
@@ -38,11 +37,11 @@ type Details struct {
 	GraphQL *GraphQLFacts `json:"graphql,omitempty"`
 }
 
+// WebSocket reads decoded details, as an event carries them.
 func WebSocket(o facts.Observation) (websocket bool, method string) {
-	var details struct {
-		HTTP HTTPFacts `json:"http"`
-	}
-	raw, _ := json.Marshal(o.Details)
-	json.Unmarshal(raw, &details)
-	return details.HTTP.WebSocket, details.HTTP.Method
+	details, _ := o.Details.(map[string]any)
+	layer, _ := details["http"].(map[string]any)
+	websocket, _ = layer["websocket"].(bool)
+	method, _ = layer["method"].(string)
+	return websocket, method
 }
