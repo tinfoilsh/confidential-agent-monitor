@@ -134,6 +134,16 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 		go func() { defer close(pumped); io.Copy(s, replies); cancel(); s.Close() }()
 		defer func() { cancel(); s.Close(); <-pumped }()
 		commands := bufio.NewReader(s)
+		forward := func(tag, line string, command *IMAPFacts) error {
+			op, done := context.WithCancel(ctx)
+			defer done()
+			dst := io.Writer(up)
+			if err := gate(op, facts.Capture(command.Describe(), nil)); err != nil {
+				fmt.Fprintf(s, "%s NO %v\r\n", tag, err)
+				dst = io.Discard
+			}
+			return forwardIMAP(dst, commands, line)
+		}
 		mailbox := ""
 		for {
 			line, err := commands.ReadString('\n')
@@ -162,15 +172,7 @@ func (r *IMAP) Preauthenticated(dial func(ctx context.Context, network, address 
 			case "SELECT", "EXAMINE":
 				mailbox = strings.Trim(args, `"`)
 			}
-			dst := io.Writer(up)
-			done, err := gate(ctx, facts.Capture((&IMAPFacts{Command: command, Args: args, Mailbox: mailbox}).Describe(), nil))
-			if err != nil {
-				fmt.Fprintf(s, "%s NO %v\r\n", tag, err)
-				dst = io.Discard
-			}
-			err = forwardIMAP(dst, commands, line)
-			done()
-			if err != nil {
+			if forward(tag, line, &IMAPFacts{Command: command, Args: args, Mailbox: mailbox}) != nil {
 				return
 			}
 		}

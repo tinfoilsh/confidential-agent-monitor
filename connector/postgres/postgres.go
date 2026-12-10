@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -151,11 +153,15 @@ func (r *Postgres) connect(ctx context.Context, dial func(context.Context, strin
 func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend *pgproto3.Backend, up *pgconn.HijackedConn) {
 	var status atomic.Uint32
 	status.Store(uint32(up.TxStatus))
+	// What each Query or Sync retires is released at the first idle ReadyForQuery after it, when no portal or open transaction can still use it.
+	var mu sync.Mutex
+	var answers [][]func()
 	pumped := make(chan struct{})
 	defer func() { end(); <-pumped }()
 	go func() {
 		defer close(pumped)
 		defer end()
+		var held []func()
 		for {
 			msg, err := up.Frontend.Receive()
 			if err != nil {
@@ -163,6 +169,18 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 			if ready, ok := msg.(*pgproto3.ReadyForQuery); ok {
 				status.Store(uint32(ready.TxStatus))
+				mu.Lock()
+				if len(answers) > 0 {
+					held = append(held, answers[0]...)
+					answers = answers[1:]
+				}
+				mu.Unlock()
+				if ready.TxStatus == 'I' {
+					for _, release := range held {
+						release()
+					}
+					held = nil
+				}
 			}
 			backend.Send(msg)
 			if err := backend.Flush(); err != nil {
@@ -170,15 +188,17 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			}
 		}
 	}()
-	// A statement stays tracked until the next one arrives, since a client waits for each to finish.
-	finish := func() {}
-	defer func() { finish() }()
+	statements, retired := map[string][]func(){}, []func(){}
+	retire := func(name string) {
+		retired = append(retired, statements[name]...)
+		delete(statements, name)
+	}
 	for {
 		msg, err := backend.Receive()
 		if err != nil {
 			return
 		}
-		sql := ""
+		sql, finish := "", func() {}
 		switch msg := msg.(type) {
 		case *pgproto3.Query:
 			sql = msg.String
@@ -188,10 +208,12 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 			err = errors.New("fast-path function calls are not supported")
 		}
 		if sql != "" {
-			finish()
-			finish, err = gate(ctx, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
+			op, cancel := context.WithCancel(ctx)
+			finish = cancel
+			err = gate(op, facts.Capture((&PostgresFacts{SQL: sql}).Describe(), nil))
 		}
 		if err != nil {
+			finish()
 			backend.Send(&pgproto3.ErrorResponse{Severity: "ERROR", Code: "42501", Message: err.Error()})
 			if _, extended := msg.(*pgproto3.Parse); !extended {
 				backend.Send(&pgproto3.ReadyForQuery{TxStatus: byte(status.Load())})
@@ -200,6 +222,32 @@ func relayQueries(ctx context.Context, end func(), gate connector.Gate, backend 
 				return
 			}
 			continue
+		}
+		names, all := deallocated(sql)
+		if all {
+			names = slices.Collect(maps.Keys(statements))
+		}
+		for _, name := range names {
+			retire(name)
+		}
+		switch msg := msg.(type) {
+		case *pgproto3.Parse:
+			if msg.Name == "" {
+				retire("")
+			}
+			statements[msg.Name] = append(statements[msg.Name], finish)
+		case *pgproto3.Close:
+			if msg.ObjectType == 'S' {
+				retire(msg.Name)
+			}
+		case *pgproto3.Query, *pgproto3.Sync:
+			if _, simple := msg.(*pgproto3.Query); simple {
+				retire("")
+			}
+			mu.Lock()
+			answers = append(answers, append(retired, finish))
+			mu.Unlock()
+			retired = nil
 		}
 		up.Frontend.Send(msg)
 		if err := up.Frontend.Flush(); err != nil {
@@ -258,6 +306,29 @@ func plainRead(sql string) bool {
 		tokens = tokens[min(end+1, len(tokens)):]
 	}
 	return ok
+}
+
+func deallocated(sql string) (names []string, all bool) {
+	tokens, _ := sqlTokens(sql)
+	for i, t := range tokens {
+		if t != "deallocate" || i > 0 && tokens[i-1] != ";" {
+			continue
+		}
+		rest := tokens[i+1:]
+		if len(rest) > 1 && rest[0] == "prepare" {
+			rest = rest[1:]
+		}
+		switch {
+		case len(rest) == 0:
+		case rest[0] == "all":
+			all = true
+		case quoted(rest[0]):
+			names = append(names, strings.ReplaceAll(rest[0][1:len(rest[0])-1], `""`, `"`))
+		default:
+			names = append(names, rest[0])
+		}
+	}
+	return names, all
 }
 
 func sqlTokens(sql string) ([]string, bool) {

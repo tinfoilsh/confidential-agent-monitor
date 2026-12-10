@@ -207,11 +207,13 @@ func (t *SSH) Handler(dial func(ctx context.Context, network, address string) (n
 			op, done := context.WithCancel(s.ctx)
 			defer done()
 			relayChannel(up, nc, func(r *ssh.Request) error {
-				end, err := s.gate(op, facts.Capture(eventForSSH(r).Describe(t.Host), nil))
-				if !slices.Contains(programRequests, r.Type) {
-					end()
+				event := facts.Capture(eventForSSH(r).Describe(t.Host), nil)
+				if slices.Contains(programRequests, r.Type) {
+					return s.gate(op, event)
 				}
-				return err
+				request, end := context.WithCancel(op)
+				defer end()
+				return s.gate(request, event)
 			})
 		})
 	}
@@ -350,7 +352,7 @@ func argv(command string) []string {
 			return nil
 		}
 	}
-	args, err := expand.Fields(nil, call.Args...)
+	args, err := expand.Fields(&expand.Config{}, call.Args...)
 	if err != nil {
 		return nil
 	}

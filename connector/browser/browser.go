@@ -231,7 +231,7 @@ func (b *Session) handle(gate connector.Gate, command string, do func(context.Co
 		if req.slot != "" {
 			layer.Secrets = []string{req.slot}
 		}
-		if _, err := gate(r.Context(), facts.Capture(layer.Describe(), nil)); err != nil {
+		if err := gate(r.Context(), facts.Capture(layer.Describe(), nil)); err != nil {
 			http.Error(w, err.Error(), http.StatusForbidden)
 			return
 		}

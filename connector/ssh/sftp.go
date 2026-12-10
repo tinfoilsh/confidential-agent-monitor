@@ -112,12 +112,10 @@ func (t *SFTP) serveSFTP(s *stream, host ssh.Signer, u upstream, limits SFTPLimi
 				r.Reply(true, nil)
 			}
 			go ssh.DiscardRequests(requests)
-			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(r *SFTPFacts) error {
-				done, err := s.gate(s.ctx, facts.Capture(r.Describe(), nil))
-				done()
-				return err
+			p := sftpProxy{up: reader, out: writer, limits: limits, check: func(op context.Context, r *SFTPFacts) error {
+				return s.gate(op, facts.Capture(r.Describe(), nil))
 			}, handles: map[string]*sftpHandle{}}
-			p.serve(ch, cmp.Or(t.Root, "/"))
+			p.serve(s.ctx, ch, cmp.Or(t.Root, "/"))
 			return
 		}
 	})
@@ -133,7 +131,7 @@ type sftpProxy struct {
 	limits  SFTPLimits
 	up      io.Reader
 	out     io.Writer
-	check   func(*SFTPFacts) error
+	check   func(context.Context, *SFTPFacts) error
 	root    string
 	handles map[string]*sftpHandle
 	next    uint64
@@ -259,7 +257,7 @@ func (p *sftpProxy) realpath(name string) (string, error) {
 	return path.Clean(v), nil
 }
 
-func (p *sftpProxy) serve(client io.ReadWriter, root string) error {
+func (p *sftpProxy) serve(ctx context.Context, client io.ReadWriter, root string) error {
 	init, err := sftpRead(client, p.limits.Packet)
 	if err != nil {
 		return err
@@ -296,18 +294,24 @@ func (p *sftpProxy) serve(client io.ReadWriter, root string) error {
 		if len(b) < 5 {
 			return errors.New("short SFTP request")
 		}
-		id := binary.BigEndian.Uint32(b[1:5])
-		out, err := p.request(b)
-		if p.broken {
-			return errors.New("SFTP upstream disconnected")
-		}
-		if err != nil {
-			out = sftpStatus(id, fxPermissionDenied, "SFTP operation refused")
-		}
-		if err := sftpWrite(client, out); err != nil {
+		if err := p.answer(ctx, client, b); err != nil {
 			return err
 		}
 	}
+}
+
+// Each request is its own operation, which ends once its response is written.
+func (p *sftpProxy) answer(ctx context.Context, client io.Writer, b []byte) error {
+	op, done := context.WithCancel(ctx)
+	defer done()
+	out, err := p.request(op, b)
+	if p.broken {
+		return errors.New("SFTP upstream disconnected")
+	}
+	if err != nil {
+		out = sftpStatus(binary.BigEndian.Uint32(b[1:5]), fxPermissionDenied, "SFTP operation refused")
+	}
+	return sftpWrite(client, out)
 }
 
 func (p *sftpProxy) resolve(name string, entry, create bool) (string, error) {
@@ -396,7 +400,7 @@ func (p *sftpProxy) virtual(name string) string {
 	return "/" + strings.TrimPrefix(strings.TrimPrefix(name, p.root), "/")
 }
 
-func (p *sftpProxy) request(b []byte) ([]byte, error) {
+func (p *sftpProxy) request(op context.Context, b []byte) ([]byte, error) {
 	id := binary.BigEndian.Uint32(b[1:5])
 	d := sftpDecoder{b: b[5:]}
 	e := SFTPFacts{}
@@ -470,7 +474,7 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 		if target != "" {
 			e.Target = path.Clean("/" + target)
 		}
-		if err := p.check(&e); err != nil {
+		if err := p.check(op, &e); err != nil {
 			return nil, err
 		}
 		var err error
@@ -490,7 +494,7 @@ func (p *sftpProxy) request(b []byte) ([]byte, error) {
 		e.Target = p.virtual(target)
 	}
 	if e.Command != "close" {
-		if err := p.check(&e); err != nil {
+		if err := p.check(op, &e); err != nil {
 			return nil, err
 		}
 	}

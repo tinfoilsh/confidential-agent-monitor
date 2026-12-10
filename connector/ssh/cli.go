@@ -62,9 +62,9 @@ func (t *CLI) session(s *stream, nc ssh.NewChannel, secret func(context.Context,
 			e.Payload = gitObject(stdin)
 		}
 		status := exitRefused
-		done, err := s.gate(s.ctx, facts.Capture(e.Describe(""), nil))
+		op, done := context.WithCancel(s.ctx)
 		defer done()
-		if err != nil {
+		if err := s.gate(op, facts.Capture(e.Describe(""), nil)); err != nil {
 			fmt.Fprintf(ch.Stderr(), "%s: %v\n", name, err)
 		} else {
 			status = t.execute(s.ctx, secret, limits.WaitDelay, e.Command.Argv, io.MultiReader(bytes.NewReader(stdin), ch), ch)
