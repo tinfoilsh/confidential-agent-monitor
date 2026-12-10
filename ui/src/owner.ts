@@ -271,8 +271,7 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
-  // An admin's unlock replies with nothing; read the overview after it.
-  unlock(generation?: number, signal?: AbortSignal): Promise<View | null>;
+  unlock(generation?: number, signal?: AbortSignal): Promise<View>;
   onboard(
     view: View,
     choices: OnboardingChoices,
@@ -611,15 +610,15 @@ export function ownerApi(
   return {
     async read(signal) {
       const path = "/requests";
-      const load = () =>
-        Promise.all([
-          snapshot("GET", "/", undefined, signal),
-          get<RequestRecord[] | null>(path, signal),
-        ]);
-      const [view, requests] = await load().catch(async (err) => {
+      const [view, requests] = await Promise.all([
+        snapshot("GET", "/", undefined, signal),
+        get<RequestRecord[] | null>(path, signal),
+      ]).catch(async (err) => {
         if (err.status !== 423 || minimum === undefined) throw err;
-        await unlock(minimum, signal);
-        return load();
+        return [
+          await unlock(minimum, signal),
+          await get<RequestRecord[] | null>(path, signal),
+        ] as const;
       });
       return { view: checked(view), requests: requests ?? [] };
     },

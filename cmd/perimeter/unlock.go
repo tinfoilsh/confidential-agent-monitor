@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"maps"
 	"net/http"
@@ -101,7 +102,7 @@ func (u *unlockSlot) admitted(doc format.Document, cfg *config.Config) bool {
 	return doc.UnlockSlots[u.fingerprint] == u.name && isAdmin(cfg, u.fingerprint)
 }
 
-// Anyone may try an unlock key: while locked it unlocks through the key's slot, and once unlocked it enrolls that slot.
+// Anyone may try an unlock key: while locked it unlocks through the key's slot, and once unlocked it enrolls that slot if the key is an admin's.
 func (s *state) unlockAs(ctx context.Context, fingerprint string, in unlockInput) error {
 	defer clear(in.StorageKey)
 	if len(in.StorageKey) != sealedlog.KeyBytes {
@@ -144,16 +145,15 @@ func (s *state) enrollUnlock(ctx context.Context, slot *unlockSlot) error {
 			return
 		}
 		p, _ := st.Config.Principal(slot.fingerprint)
-		if !mayUnlock(p.Attributes) {
-			err = errNotAdmin
+		previous := h.doc.UnlockSlots[slot.fingerprint]
+		if !mayUnlock(p.Attributes) || previous == slot.name {
 			return
 		}
-		previous := h.doc.UnlockSlots[slot.fingerprint]
-		if previous != "" && previous != slot.name {
+		if previous != "" {
 			err = errUnlockEnrolled
 			return
 		}
-		if err = slot.write(ctx, h.bucket, h.storageKey); err != nil || previous == slot.name {
+		if err = slot.write(ctx, h.bucket, h.storageKey); err != nil {
 			return
 		}
 		next := h.doc
@@ -179,20 +179,30 @@ func (s held) deleteUnlockSlots(ctx context.Context, names ...string) {
 // A locked Perimeter knows no identity, so a member's session serves only /unlock until it does.
 func (s *state) memberAPI(ctx context.Context, end func(), fingerprint string) http.Handler {
 	admin := sync.OnceValue(func() http.Handler { return s.identityAdmin(ctx, end, fingerprint, "", true) })
-	unlock := jsonHandler(maxDocumentBytes, func(r *http.Request, in unlockInput) (any, error) {
-		if r.Method == http.MethodGet {
-			var enrolled bool
-			s.locked(func(h held) { _, enrolled = h.doc.UnlockSlots[fingerprint] })
-			return enrolled, nil
+	// An unlock answers with the overview this key may read, as the owner's does.
+	unlock := func(w http.ResponseWriter, r *http.Request) {
+		var in unlockInput
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxDocumentBytes))
+		if err == nil {
+			err = json.Unmarshal(raw, &in)
 		}
-		return nil, s.unlockAs(r.Context(), fingerprint, in)
-	})
+		if err == nil {
+			err = s.unlockAs(r.Context(), fingerprint, in)
+		}
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		read := r.Clone(r.Context())
+		read.Method, read.URL.Path, read.URL.RawPath, read.Body = http.MethodGet, "/", "", http.NoBody
+		admin().ServeHTTP(w, read)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !s.admitsMember(fingerprint):
 			end()
 			fail(w, errNotMember)
-		case r.URL.Path == "/unlock":
+		case r.URL.Path == "/unlock" && r.Method == http.MethodPost:
 			unlock(w, r)
 		case s.settings.Load() == nil:
 			fail(w, errLocked)
