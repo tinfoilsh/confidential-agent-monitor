@@ -24,6 +24,7 @@ import * as owner from "./owner.js";
 import {
   Copy,
   CopyField,
+  askConfirm,
   askText,
   ConnectorIcon,
   Disclosure,
@@ -1312,10 +1313,11 @@ function MemberAccess(props: { name: string }) {
   const identities = () => m.view()!.config.identities ?? {};
   const holder = (key: string) =>
     Object.keys(identities()).find((name) => identities()[name].key === key);
-  const admin = (name = "") =>
-    typeof (
-      owner.identityData(m.view()!, name) as Record<string, owner.Json>
-    )?.[props.name] === "object";
+  const record = (name = "") =>
+    (owner.identityData(m.view()!, name) as Record<string, owner.Json>)?.[
+      props.name
+    ];
+  const admin = (name?: string) => typeof record(name) === "object";
   const candidates = () =>
     Object.keys(identities()).filter(
       (name) =>
@@ -1338,6 +1340,35 @@ function MemberAccess(props: { name: string }) {
         )
       )
         setAdding(false);
+    } catch (cause) {
+      m.report(cause);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const remove = async (key: string) => {
+    const name = holder(key);
+    if (
+      !(await askConfirm({
+        title: `Remove ${name ?? "this key"} from ${props.name}?`,
+        description: admin(name)
+          ? "They can no longer open or unlock this bunker. They keep the disk key they were given."
+          : "They can no longer open this bunker.",
+        confirmLabel: "Remove member",
+        destructive: true,
+      }))
+    )
+      return;
+    setSaving(true);
+    try {
+      // The bunker's list offers the removal again if only the record was dropped.
+      if (
+        record(name) === undefined ||
+        (await m.edit(owner.edits.removeBunker(m.view()!, name!, props.name)))
+      ) {
+        await m.membersFor(props.name)!.remove(key);
+        void refresh(listed);
+      }
     } catch (cause) {
       m.report(cause);
     } finally {
@@ -1413,6 +1444,16 @@ function MemberAccess(props: { name: string }) {
                           .label
                       }
                     </span>
+                    <button
+                      type="button"
+                      class="icon-button ghost"
+                      aria-label={`Remove ${holder(key) ?? "this key"}`}
+                      title="Remove"
+                      disabled={saving() || m.busy()}
+                      onClick={() => void remove(key)}
+                    >
+                      <Icon name="close" />
+                    </button>
                   </div>
                 </div>
               )}
