@@ -59,6 +59,13 @@ const SANDBOX_CVM_BUILDS = new Map([
     "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
   ],
 ]);
+// CVM builds a running Perimeter may still pin, each checked against the template that replaced its own.
+const MONITOR_CVM_BUILDS = new Map([
+  [
+    "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
+    "0.15.8@sha256:d1855b33bd0c386abe61693a579f19ecdbada2f052bfa9ebc0cd116b5005f9f4",
+  ],
+]);
 // Sizes a sandbox chooses for itself; its host bounds them.
 const SANDBOX_RESOURCES = ["cpus", "memory", "gpus"];
 const GPU_CONTAINER = { runtime: "nvidia", gpus: "all" };
@@ -302,9 +309,14 @@ export const monitorDigest = (
   config: Uint8Array,
   expect: { owner: string },
 ) =>
-  check(imagePattern("monitor"), pinned(templates, config), config, {
-    MONITOR_OWNER_PUBLIC_KEY: (v) => OWNER_KEY.test(v) && v === expect.owner,
-  });
+  check(
+    imagePattern("monitor"),
+    pinned(templates, config, MONITOR_CVM_BUILDS),
+    config,
+    {
+      MONITOR_OWNER_PUBLIC_KEY: (v) => OWNER_KEY.test(v) && v === expect.owner,
+    },
+  );
 
 export const sandboxImage = (
   templates: string[],
