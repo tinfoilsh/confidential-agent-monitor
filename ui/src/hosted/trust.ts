@@ -47,6 +47,14 @@ export const OWNER_SOCKET = "/owner/ws";
 // the template of the build it stands in for.
 const SANDBOX_CVM_BUILDS = new Map([
   [
+    "0.15.8+gpu@sha256:5f328fdbb69cb1430e15bcc0f4ca11ecffd9afd85301fe27691a147b81511883",
+    "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
+  ],
+  [
+    "0.15.8@sha256:d1855b33bd0c386abe61693a579f19ecdbada2f052bfa9ebc0cd116b5005f9f4",
+    "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
+  ],
+  [
     "0.15.5-rc.3+gpu@sha256:430c9e9bdcb9e9a8d5559127c4e23b2b9f0c9569f8bba9b61a9ae6dc141e0d35",
     "0.15.5-rc.3@sha256:2aec25a363b4eedc87d0d813d4cdf63885d2efbe13cbef87499afe2ab4d09454",
   ],
