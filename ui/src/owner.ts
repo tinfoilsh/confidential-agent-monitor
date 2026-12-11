@@ -1261,10 +1261,14 @@ export const levelsOf = (c?: Connection) =>
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
 // Model calls pay for their usage, so this effect decides them apart from other payments.
 export const MODEL_USAGE = "pay.metered";
+// A parent effect decides its children, as pay decides pay.metered.
 const setByEffect = (s: Setting, key: string) =>
-  s.from.endsWith(
-    `.effects.${/^[\w-]+$/.test(key) ? key : JSON.stringify(key)}`,
-  );
+  key
+    .split(".")
+    .map((_, i, parts) => parts.slice(0, i + 1).join("."))
+    .some((e) =>
+      s.from.endsWith(`.effects.${/^[\w-]+$/.test(e) ? e : JSON.stringify(e)}`),
+    );
 // One row per effect the connection's operations carry.
 function effectRows(r: Resolved, tree: ResolvedNode[]): EffectRow[] {
   const nodes = flatten(tree),
