@@ -625,8 +625,11 @@ async function grantedSandbox(
     status &&
     (unlock || status.monitor_identity) &&
     connectPlan(status, agentKey(resource), hostKey, true, false).sandbox
-  )
+  ) {
+    // The bunker lets an admin enroll only once its unlocked volume lists the admin as a member.
+    if (status.volume !== "unlocked") await sandbox.unlock(false, signal);
     await sandbox.enroll(hostKey, false, signal);
+  }
 }
 
 // The member's entry only locates the bunker; its endorsement, signed by the inviter, is what is trusted.
