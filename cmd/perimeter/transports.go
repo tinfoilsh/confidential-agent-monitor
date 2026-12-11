@@ -102,7 +102,6 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 
 	handler := http.NewServeMux()
 	handler.Handle("GET /healthz", api)
-	(&keySyncs{pending: map[string]keySync{}}).register(handler)
 	if o == nil {
 		handler.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 			token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
