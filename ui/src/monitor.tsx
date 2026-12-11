@@ -55,8 +55,9 @@ export type MonitorOptions = {
   perimeter?: string;
 };
 export type TinfoilApiKey = { name: string; key: string };
-// Adds or removes one key that may log in to the bunker besides its owner's; members find the bunker by its record.
+// Lists the keys that may log in to the bunker besides its owner's, and adds or removes one; members find the bunker by its record.
 export type BunkerMembers = {
+  list: () => Promise<string[]>;
   record: (key: string, unlock: boolean) => Promise<owner.Json>;
   add: (key: string) => Promise<void>;
   remove: (key: string) => Promise<void>;
