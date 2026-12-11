@@ -533,14 +533,15 @@ export function bunkerMembers(
     endorse(identity, ownerKey(row)!, unb64u(monitor.resource.owner_seed));
   return {
     list: async () => {
-      const found = await resolve(monitor, row.id, false);
-      if (!found) return [];
-      const sandbox = await sandboxClient(
-        viaPerimeter(monitor, found.binding.instance_id!),
-        found.row,
-        found.resource,
-        found.binding,
-        monitor.scope.signal,
+      const found = (await resolve(monitor, row.id, true))!;
+      const sandbox = await approving(name, () =>
+        sandboxClient(
+          viaPerimeter(monitor, found.binding.instance_id!),
+          found.row,
+          found.resource,
+          found.binding,
+          monitor.scope.signal,
+        ),
       );
       return sandbox.members();
     },
