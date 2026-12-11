@@ -2047,6 +2047,15 @@ export const edits = {
     }),
     ...recordType(type, name, { value: data }),
   ],
+  addBunker: (
+    view: View,
+    name: string,
+    bunker: string,
+    record: Json,
+  ): Change[] =>
+    recordType(identityType(view, name), name, {
+      value: { ...(identityData(view, name) as object), [bunker]: record },
+    }),
   removeAgent: (view: View, name: string): Change[] => [
     { path: ["identities", name], delete: true },
     ...forgetType(view, name),

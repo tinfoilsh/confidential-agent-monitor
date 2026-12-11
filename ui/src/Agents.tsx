@@ -363,6 +363,17 @@ function AgentMenu(props: { name: string }) {
   const m = useMonitor();
   const type = () => owner.identityType(m.view()!, props.name),
     kind = () => owner.IDENTITY_TYPES[type()].label.toLowerCase();
+  const leaveBunkers = () => {
+    const view = m.view()!,
+      key = view.config.identities![props.name].key,
+      joined = Object.keys(owner.identityData(view, props.name) ?? {}).flatMap(
+        (bunker) => m.membersFor(bunker) ?? [],
+      );
+    return () =>
+      Promise.all(
+        joined.map((members) => members.remove(key!).catch(m.report)),
+      );
+  };
   return (
     <RowMenu name={props.name}>
       <RenameItem
@@ -384,6 +395,7 @@ function AgentMenu(props: { name: string }) {
             : "The Perimeter forgets this bunker, along with its access and rules."
         }
         changes={() => owner.edits.removeAgent(m.view()!, props.name)}
+        cleanup={leaveBunkers}
         href="#agents"
       />
     </RowMenu>
@@ -465,6 +477,13 @@ export function AddAgent() {
             ? "This name is already in use."
             : "This key is already in use.",
         );
+      const unlock = admins() && admin();
+      const records = await Promise.all(
+        members.map(
+          async (added) =>
+            [added.bunker, await added.record(pub, !!unlock)] as const,
+        ),
+      );
       if (
         await m.edit(
           owner.edits.addIdentity(
@@ -472,10 +491,8 @@ export function AddAgent() {
             pub,
             kind(),
             bunker ? undefined : draft(),
-            Object.fromEntries(
-              members.map((added) => [added.bunker, added.id]),
-            ),
-            admins() && admin(),
+            Object.fromEntries(records),
+            unlock,
           ),
           href("agents", name),
         )
@@ -584,7 +601,9 @@ export function AddAgent() {
                   <label class="row">
                     <span class="access-toggle">
                       <Icon name="key" />
-                      <b class="truncate">Admin: unlocks with their own key</b>
+                      <b class="truncate">
+                        Admin: unlocks this Perimeter and their bunkers
+                      </b>
                     </span>
                     <input
                       type="checkbox"
@@ -1259,6 +1278,58 @@ function IdentityPolicy(props: { name: string }) {
     </>
   );
 }
+function MemberBunkers(props: { name: string }) {
+  const m = useMonitor();
+  const identity = () => m.view()!.config.identities![props.name];
+  const added = () =>
+    (owner.identityData(m.view()!, props.name) ?? {}) as Record<
+      string,
+      owner.Json
+    >;
+  const open = () =>
+    owner
+      .sandboxNames(m.view()!)
+      .filter(
+        (bunker) =>
+          m.membersFor(bunker) &&
+          (identity().unlock
+            ? typeof added()[bunker] !== "object"
+            : !added()[bunker]),
+      );
+  const add = async (bunker: string) => {
+    const { key, unlock } = identity();
+    const members = m.membersFor(bunker)!;
+    try {
+      const record = await members.record(key!, !!unlock);
+      // The record hides this button, so it is saved only once the bunker has the key.
+      await members.add(key!);
+      await m.edit(
+        owner.edits.addBunker(m.view()!, props.name, bunker, record),
+      );
+    } catch (cause) {
+      m.report(cause);
+    }
+  };
+  return (
+    <Show when={identity().key && open().length}>
+      <div class="setting-row">
+        <span>
+          Bunkers
+          <small>Opens shells in a bunker; an admin can also unlock it.</small>
+        </span>
+        <span class="agent-advanced-actions">
+          <For each={open()}>
+            {(bunker) => (
+              <button disabled={m.busy()} onClick={() => void add(bunker)}>
+                Add to {bunker}
+              </button>
+            )}
+          </For>
+        </span>
+      </div>
+    </Show>
+  );
+}
 function AgentSettings(props: { name: string }) {
   const m = useMonitor();
   return (
@@ -1268,6 +1339,7 @@ function AgentSettings(props: { name: string }) {
         <div class="agent-settings">
           <section>
             <SandboxAccess name={props.name} />
+            <MemberBunkers name={props.name} />
             <IdentityPolicy name={props.name} />
           </section>
         </div>
