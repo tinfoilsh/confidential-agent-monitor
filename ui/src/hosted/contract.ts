@@ -144,7 +144,10 @@ export const endorsed = (
     return (
       type === SSH_P384_TYPE &&
       equalBytes(raw.subarray(0, SSH_P384.length), SSH_P384) &&
-      p384.verify(unb64u(signature), message, raw.subarray(SSH_P384.length))
+      // A signature's two equivalent S values are both the owner's, and signers other than this one emit either.
+      p384.verify(unb64u(signature), message, raw.subarray(SSH_P384.length), {
+        lowS: false,
+      })
     );
   } catch {
     return false;
