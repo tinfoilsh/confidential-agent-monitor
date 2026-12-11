@@ -1261,11 +1261,23 @@ export const levelsOf = (c?: Connection) =>
 const UNRESOLVED: Resolved = { reaches: false, level: "off", effects: {} };
 // Model calls pay for their usage, so this effect decides them apart from other payments.
 export const MODEL_USAGE = "pay.metered";
+const setByEffect = (s: Setting, key: string) =>
+  s.from.endsWith(
+    `.effects.${/^[\w-]+$/.test(key) ? key : JSON.stringify(key)}`,
+  );
 // One row per effect the connection's operations carry.
 function effectRows(r: Resolved, tree: ResolvedNode[]): EffectRow[] {
   const nodes = flatten(tree),
     carried = new Set(nodes.flatMap((node) => node.effects ?? []));
   const keys = Object.keys(r.effects).filter((key) => carried.has(key));
+  // A request is judged on all its effects at once, so if every operation carries the same ones, rows the level set only split one decision.
+  if (
+    nodes.every(
+      (node) => !node.effects?.length || node.effects.length === carried.size,
+    ) &&
+    !keys.some((key) => setByEffect(r.effects[key], key))
+  )
+    return [];
   return keys.sort().map((key) => ({
     key,
     title:
