@@ -8,7 +8,6 @@ import {
   confirmationCode,
   confirmationCodeMatches,
   keySyncCallbackURL,
-  keySyncRelayURL,
   parseKeySyncCompletion,
   parseKeySyncLaunch,
   sealKeySyncEnvelope,
@@ -18,12 +17,7 @@ import { Header } from "./Header";
 import * as keys from "./keys";
 import { KeyGate } from "./KeyPanel";
 import { PRODUCT } from "./product";
-import {
-  MONITOR_REPO,
-  type Container,
-  type Scope,
-  type Session,
-} from "./session";
+import { type Session } from "./session";
 import "./console.css";
 
 const LAUNCH = "tinfoil.cli.key-sync";
@@ -56,28 +50,6 @@ export function capture() {
     launchError = cause instanceof Error ? cause.message : String(cause);
   }
   if (location.hash || location.search) history.replaceState(null, "", at);
-}
-
-async function relay(
-  scope: Scope,
-  perimeter: string,
-  request: string,
-  payload: string,
-) {
-  const row = (await scope.api(`/api/containers/${perimeter}`)) as Container;
-  if (row.id !== perimeter || row.repo !== MONITOR_REPO || !row.domain)
-    throw new Error(
-      "This key-sync request names a Perimeter outside this account.",
-    );
-  const response = await fetch(keySyncRelayURL(row.domain, request), {
-    method: "POST",
-    body: payload,
-    signal: scope.signal,
-  });
-  if (!response.ok)
-    throw new Error(
-      `Perimeter ${row.name} did not accept your keys (${response.status}). Update it, then run tinfoil login --remote --sync again.`,
-    );
 }
 
 function stored(): KeySyncRequest | undefined {
@@ -165,8 +137,11 @@ export default function Cli(props: { session: Session }) {
         throw new Error(
           "Your account changed or the request expired. Run tinfoil login --sync again.",
         );
-      if (launch.perimeter) {
-        await relay(scope, launch.perimeter, launch.request, payload);
+      if (launch.relay) {
+        await scope.api(`/api/sandboxes/owner-key/sync/${launch.request}`, {
+          method: "PUT",
+          body: { payload },
+        });
         sessionStorage.removeItem(LAUNCH);
         return setSent(true);
       }

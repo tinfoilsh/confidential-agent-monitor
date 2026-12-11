@@ -12,8 +12,6 @@ shim:
     - /healthz
     # Owner sessions are Noise handshakes to owner-session, signed by the measured owner key.
     - /owner/ws
-    # Unauthenticated: CLI key sync passes only payloads sealed to the CLI's request key.
-    - /key-sync
   origins:
     - https://console.tinfoil.sh
     - https://terminal.tinfoil.sh

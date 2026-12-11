@@ -443,7 +443,7 @@ export type KeySyncRequest = {
   user: string;
   account: string;
   expires: number;
-  perimeter?: string;
+  relay?: true;
 };
 
 function fragment(hash: string, keys: string[]): Record<string, string> {
@@ -462,7 +462,7 @@ export function parseKeySyncLaunch(
   hash: string,
   nowSeconds: number,
 ): KeySyncRequest {
-  const relayed = new URLSearchParams(hash.replace(/^#/, "")).has("perimeter");
+  const relayed = new URLSearchParams(hash.replace(/^#/, "")).has("relay");
   const f = fragment(hash, [
     "v",
     "hpke_pubkey",
@@ -470,7 +470,7 @@ export function parseKeySyncLaunch(
     "user",
     "account",
     "expires",
-    ...(relayed ? ["perimeter"] : []),
+    ...(relayed ? ["relay"] : []),
   ]);
   const expires = Number(f.expires);
   if (
@@ -480,7 +480,7 @@ export function parseKeySyncLaunch(
     expires - nowSeconds > 600 ||
     !USER.test(f.user) ||
     !ACCOUNT.test(f.account) ||
-    (relayed && !UUID.test(f.perimeter))
+    (relayed && f.relay !== "1")
   )
     fail("This key-sync request has expired or is not valid.");
   unb64u(f.request, 32);
@@ -490,7 +490,7 @@ export function parseKeySyncLaunch(
     user: f.user,
     account: f.account,
     expires,
-    ...(relayed && { perimeter: f.perimeter }),
+    ...(relayed && { relay: true as const }),
   };
 }
 
@@ -505,7 +505,7 @@ export function canonicalKeySyncRequest(
     `user=${r.user}`,
     `account=${r.account}`,
     `expires=${r.expires}`,
-    ...(r.perimeter ? [`perimeter=${r.perimeter}`] : []),
+    ...(r.relay ? ["relay=1"] : []),
     `api_origin=${t.api_origin}`,
     `callback=${t.callback}`,
     `completion=${t.completion}`,
@@ -595,9 +595,6 @@ export async function sealKeySyncEnvelope(
 
 export const keySyncCallbackURL = (t: KeySyncTargets, payload: string) =>
   `${t.callback}?payload=${payload}`;
-
-export const keySyncRelayURL = (domain: string, request: string) =>
-  `https://${domain}/key-sync/${request}`;
 
 export function parseKeySyncCompletion(hash: string) {
   const f = fragment(hash, ["v", "request", "user", "account"]);

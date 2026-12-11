@@ -43,7 +43,7 @@ const PERIMETERLESS_INBOUND_PORTS = [22];
 // Perimeterless sandboxes that have not been updated still measure this TLS mode.
 const PERIMETERLESS_TLS_MODE = "cert-proxy";
 export const OWNER_SOCKET = "/owner/ws";
-// Perimeters released before CLI key sync measure the shim without its path.
+// Perimeters released with the CLI key-sync relay still measure its shim path.
 const KEY_SYNC_PATH = "/key-sync";
 // CVM builds a sandbox may pin besides a template's own, each checked against
 // the template of the build it stands in for.
@@ -299,10 +299,8 @@ export const monitorDigest = (
   const expected = pinned(templates, config);
   const paths = (attested(config)?.shim as { paths?: unknown } | undefined)
     ?.paths;
-  if (!Array.isArray(paths) || !paths.includes(KEY_SYNC_PATH))
-    expected.shim.paths = expected.shim.paths.filter(
-      (path: string) => path !== KEY_SYNC_PATH,
-    );
+  if (Array.isArray(paths) && paths.includes(KEY_SYNC_PATH))
+    expected.shim.paths = [...expected.shim.paths, KEY_SYNC_PATH];
   return check(imagePattern("monitor"), expected, config, {
     MONITOR_OWNER_PUBLIC_KEY: (v) => OWNER_KEY.test(v) && v === expect.owner,
   });
