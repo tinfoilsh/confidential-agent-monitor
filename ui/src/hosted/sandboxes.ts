@@ -190,7 +190,7 @@ export async function sandboxClient(
   resource: MKResource,
   binding: MKBinding,
   signal: AbortSignal,
-  admin?: { owner: string; unlock: string },
+  admin?: { owner: string; grant: string },
 ) {
   const seed = unb64u(resource.owner_seed);
   const instance_id = binding.instance_id!;
@@ -203,7 +203,7 @@ export async function sandboxClient(
     signal,
   );
   const call = rpcChannel(
-    () => connect({ open: "rpc", unlock: admin?.unlock }),
+    () => connect({ open: "rpc", grant: admin?.grant }),
     async () => (await route.refresh?.(), secure.reverify()),
   );
 
@@ -624,7 +624,7 @@ async function grantedSandbox(
     resource,
     { ...monitor.resource.binding!, instance_id },
     signal,
-    { owner, unlock: grant.unlock },
+    { owner, grant: grant.unlock },
   );
   const status = await sandbox.status(signal).catch(() => undefined);
   const hostKey = monitor.hostKey();
