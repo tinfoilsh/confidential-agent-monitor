@@ -363,6 +363,17 @@ function AgentMenu(props: { name: string }) {
   const m = useMonitor();
   const type = () => owner.identityType(m.view()!, props.name),
     kind = () => owner.IDENTITY_TYPES[type()].label.toLowerCase();
+  const leaveBunkers = () => {
+    const view = m.view()!,
+      key = view.config.identities![props.name].key,
+      joined = Object.keys(owner.identityData(view, props.name) ?? {}).flatMap(
+        (bunker) => m.membersFor(bunker) ?? [],
+      );
+    return () =>
+      Promise.all(
+        joined.map((members) => members.remove(key!).catch(m.report)),
+      );
+  };
   return (
     <RowMenu name={props.name}>
       <RenameItem
@@ -384,6 +395,7 @@ function AgentMenu(props: { name: string }) {
             : "The Perimeter forgets this bunker, along with its access and rules."
         }
         changes={() => owner.edits.removeAgent(m.view()!, props.name)}
+        cleanup={leaveBunkers}
         href="#agents"
       />
     </RowMenu>

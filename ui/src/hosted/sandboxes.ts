@@ -247,6 +247,7 @@ export async function sandboxClient(
       ) as Promise<SandboxStatus>,
     addMember: (key: string, endorsement: string) =>
       call("POST", "/members/add", { key, endorsement }, 0),
+    removeMember: (key: string) => call("POST", "/members/remove", { key }, 0),
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -562,6 +563,12 @@ export function bunkerMembers(
         connectSandbox({ monitor, id: row.id }),
       );
       await sandbox.addMember(key, endorsement());
+    },
+    remove: async (key) => {
+      const sandbox = await approving(name, () =>
+        connectSandbox({ monitor, id: row.id }),
+      );
+      await sandbox.removeMember(key);
     },
   };
 }

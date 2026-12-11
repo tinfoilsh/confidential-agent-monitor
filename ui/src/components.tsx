@@ -900,6 +900,8 @@ export function RemoveItem(props: {
   kind: string;
   description: string;
   changes: () => owner.Change[];
+  // Called before the edit; what it returns runs once the edit is saved.
+  cleanup?: () => () => Promise<unknown>;
   href?: string;
 }) {
   const m = useMonitor();
@@ -915,8 +917,10 @@ export function RemoveItem(props: {
             confirmLabel: `Remove ${props.kind}`,
             destructive: true,
           })
-        )
-          await m.edit(props.changes(), props.href);
+        ) {
+          const cleanup = props.cleanup?.();
+          if (await m.edit(props.changes(), props.href)) await cleanup?.();
+        }
       }}
     >
       Remove {props.kind}
