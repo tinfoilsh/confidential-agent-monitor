@@ -1301,13 +1301,11 @@ function MemberBunkers(props: { name: string }) {
     const members = m.membersFor(bunker)!;
     try {
       const record = await members.record(key!, !!unlock);
-      const change = owner.edits.addBunker(
-        m.view()!,
-        props.name,
-        bunker,
-        record,
+      // The record hides this button, so it is saved only once the bunker has the key.
+      await members.add(key!);
+      await m.edit(
+        owner.edits.addBunker(m.view()!, props.name, bunker, record),
       );
-      if (await m.edit(change)) await members.add(key!);
     } catch (cause) {
       m.report(cause);
     }
