@@ -23,6 +23,7 @@ require (
 	github.com/tinfoilsh/confidential-agent-monitor/connector/redis v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/slots v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/ssh v0.0.0
+	github.com/tinfoilsh/confidential-agent-monitor/connector/teleport v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/connector/web v0.0.0
 	github.com/tinfoilsh/confidential-agent-monitor/core/tomledit v0.0.0
@@ -188,6 +189,7 @@ replace (
 	github.com/tinfoilsh/confidential-agent-monitor/connector/redis => ../../connector/redis
 	github.com/tinfoilsh/confidential-agent-monitor/connector/slots => ../../connector/slots
 	github.com/tinfoilsh/confidential-agent-monitor/connector/ssh => ../../connector/ssh
+	github.com/tinfoilsh/confidential-agent-monitor/connector/teleport => ../../connector/teleport
 	github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil => ../../connector/tinfoil
 	github.com/tinfoilsh/confidential-agent-monitor/connector/web => ../../connector/web
 	github.com/tinfoilsh/confidential-agent-monitor/core/tomledit => ../../core/tomledit

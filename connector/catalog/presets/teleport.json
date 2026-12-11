@@ -1,0 +1,17 @@
+{
+  "title": "Teleport node",
+  "catalog": {
+    "group": "protocol",
+    "warning": "Lets a bunker run a Teleport SSH node in this cluster. The Perimeter sees the node join, but not the sessions people open over its tunnel; Teleport's roles and audit log govern those.",
+    "actions": {
+      "join": {"title": "Join the cluster as a node", "effects": ["admin"]},
+      "discover": {"title": "Read the proxy's settings", "effects": ["read"]},
+      "tunnel": {"title": "Keep the node's reverse tunnel open", "effects": ["read", "send"]}
+    },
+    "connection": {"teleport": {"proxy": "{proxy}"}},
+    "fields": [
+      {"key": "proxy", "label": "Proxy address", "hint": "teleport.example.com:443", "help": "The cluster's public proxy address. Leave out the port to use 443.", "path": ["teleport", "proxy"]},
+      {"key": "token", "label": "Node join token", "hint": "tctl tokens add --type=node", "credential": true, "secret": true}
+    ]
+  }
+}
