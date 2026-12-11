@@ -1,12 +1,15 @@
 import {
   For,
+  Match,
   Show,
+  Switch,
   createEffect,
   createMemo,
   createOptimistic,
   createSignal,
   createUniqueId,
   onSettled,
+  refresh,
   untrack,
 } from "solid-js";
 import {
@@ -27,6 +30,8 @@ import {
   Empty,
   DisclosureHeading,
   Icon,
+  Loading,
+  Modal,
   PiSpinner,
   RemoveItem,
   RemoveRule,
@@ -1278,56 +1283,189 @@ function IdentityPolicy(props: { name: string }) {
     </>
   );
 }
-function MemberBunkers(props: { name: string }) {
-  const m = useMonitor();
-  const identity = () => m.view()!.config.identities![props.name];
-  const added = () =>
-    (owner.identityData(m.view()!, props.name) ?? {}) as Record<
-      string,
-      owner.Json
-    >;
-  const open = () =>
-    owner
-      .sandboxNames(m.view()!)
-      .filter(
-        (bunker) =>
-          m.membersFor(bunker) &&
-          (identity().unlock
-            ? typeof added()[bunker] !== "object"
-            : !added()[bunker]),
-      );
-  const add = async (bunker: string) => {
-    const { key, unlock } = identity();
-    const members = m.membersFor(bunker)!;
+const MEMBER_ROLES = {
+  member: { label: "Member", description: "Opens shells in this bunker." },
+  admin: {
+    label: "Administrator",
+    description: "Opens shells in this bunker and can unlock it.",
+  },
+};
+type MemberRole = keyof typeof MEMBER_ROLES;
+type BunkerKeys = { keys?: string[]; error?: string };
+function MemberAccess(props: { name: string }) {
+  const m = useMonitor(),
+    [adding, setAdding] = createSignal(false),
+    [saving, setSaving] = createSignal(false),
+    [who, setWho] = createSignal(""),
+    [role, setRole] = createSignal<MemberRole>("member");
+  // Untracked, so the bunker is asked on opening and after an add, not on every inventory refresh.
+  const listed = createMemo(
+    () =>
+      untrack(() => m.membersFor(props.name)!)
+        .list()
+        .then(
+          (keys): BunkerKeys => ({ keys }),
+          (cause): BunkerKeys => ({ error: cause?.message ?? String(cause) }),
+        ),
+    { loadingValue: undefined },
+  );
+  const identities = () => m.view()!.config.identities ?? {};
+  const holder = (key: string) =>
+    Object.keys(identities()).find((name) => identities()[name].key === key);
+  const admin = (name = "") =>
+    typeof (
+      owner.identityData(m.view()!, name) as Record<string, owner.Json>
+    )?.[props.name] === "object";
+  const candidates = () =>
+    Object.keys(identities()).filter(
+      (name) =>
+        owner.identityType(m.view()!, name) !== "bunker" &&
+        identities()[name].key &&
+        !admin(name),
+    );
+  const add = async (event: SubmitEvent) => {
+    event.preventDefault();
+    const members = m.membersFor(props.name)!,
+      key = identities()[who()].key!;
+    setSaving(true);
     try {
-      const record = await members.record(key!, !!unlock);
-      // The record hides this button, so it is saved only once the bunker has the key.
-      await members.add(key!);
-      await m.edit(
-        owner.edits.addBunker(m.view()!, props.name, bunker, record),
-      );
+      const record = await members.record(key, role() === "admin");
+      await members.add(key);
+      void refresh(listed);
+      if (
+        await m.edit(
+          owner.edits.addBunker(m.view()!, who(), props.name, record),
+        )
+      )
+        setAdding(false);
     } catch (cause) {
       m.report(cause);
+    } finally {
+      setSaving(false);
     }
   };
   return (
-    <Show when={identity().key && open().length}>
+    <section>
       <div class="setting-row">
         <span>
-          Bunkers
-          <small>Opens shells in a bunker; an admin can also unlock it.</small>
+          Member access
+          <small>Who may open this bunker besides you.</small>
         </span>
-        <span class="agent-advanced-actions">
-          <For each={open()}>
-            {(bunker) => (
-              <button disabled={m.busy()} onClick={() => void add(bunker)}>
-                Add to {bunker}
-              </button>
-            )}
-          </For>
-        </span>
+        <button
+          disabled={!candidates().length}
+          title={
+            candidates().length
+              ? undefined
+              : "Add a member or trusted device to this Perimeter first"
+          }
+          onClick={() => {
+            setWho(candidates()[0]);
+            setRole("member");
+            setAdding(true);
+          }}
+        >
+          <Icon name="plus" />
+          Add member
+        </button>
       </div>
-    </Show>
+      <div class="agent-access">
+        <Switch>
+          <Match when={!listed()}>
+            <div class="acct">
+              <Loading label="Asking the bunker for its members…" />
+            </div>
+          </Match>
+          <Match when={listed()?.error}>
+            {(error) => (
+              <div class="acct">
+                <div class="row">
+                  <span role="alert">{error()}</span>
+                  <button
+                    type="button"
+                    class="link"
+                    onClick={() => void refresh(listed)}
+                  >
+                    Try again
+                  </button>
+                </div>
+              </div>
+            )}
+          </Match>
+          <Match when={!listed()?.keys?.length}>
+            <div class="acct">
+              <span class="collection-description">No members yet.</span>
+            </div>
+          </Match>
+          <Match when={true}>
+            <For each={listed()?.keys}>
+              {(key) => (
+                <div class="acct">
+                  <div class="row">
+                    <span class="access-toggle">
+                      <Icon name={holder(key) ? "person" : "key"} />
+                      <b class="truncate" title={key}>
+                        {holder(key) ?? key}
+                      </b>
+                    </span>
+                    <span class="count">
+                      {
+                        MEMBER_ROLES[admin(holder(key)) ? "admin" : "member"]
+                          .label
+                      }
+                    </span>
+                  </div>
+                </div>
+              )}
+            </For>
+          </Match>
+        </Switch>
+      </div>
+      <Modal
+        class="dialog-panel"
+        title={`Add a member to ${props.name}`}
+        description="They reach it through this Perimeter with their own key."
+        notice={m.message()}
+        open={adding()}
+        onClose={() => setAdding(false)}
+      >
+        <div class="dialog-body">
+          <form onSubmit={add} class="form-fields">
+            <label>
+              Identity
+              <select
+                value={who()}
+                onChange={(e) => setWho(e.currentTarget.value)}
+              >
+                <For each={candidates()}>
+                  {(name) => <option>{name}</option>}
+                </For>
+              </select>
+            </label>
+            <div class="network-options" role="radiogroup" aria-label="Role">
+              <For each={Object.keys(MEMBER_ROLES) as MemberRole[]}>
+                {(value) => (
+                  <label class="network-option">
+                    <input
+                      type="radio"
+                      name="role"
+                      checked={role() === value}
+                      onChange={() => setRole(value)}
+                    />
+                    <span>
+                      <strong>{MEMBER_ROLES[value].label}</strong>
+                      <small>{MEMBER_ROLES[value].description}</small>
+                    </span>
+                  </label>
+                )}
+              </For>
+            </div>
+            <button class="primary" disabled={saving() || m.busy()}>
+              Add member
+            </button>
+          </form>
+        </div>
+      </Modal>
+    </section>
   );
 }
 function AgentSettings(props: { name: string }) {
@@ -1339,7 +1477,6 @@ function AgentSettings(props: { name: string }) {
         <div class="agent-settings">
           <section>
             <SandboxAccess name={props.name} />
-            <MemberBunkers name={props.name} />
             <IdentityPolicy name={props.name} />
           </section>
         </div>
@@ -1371,6 +1508,9 @@ function BunkerSettings(props: { name: string }) {
         </div>
         <IdentityPolicy name={props.name} />
       </section>
+      <Show when={m.membersFor(props.name)}>
+        <MemberAccess name={props.name} />
+      </Show>
       <Show when={identity()}>
         <Disclosure
           class="resource-disclosure section-disclosure agent-maintenance"

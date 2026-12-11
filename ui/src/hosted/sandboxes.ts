@@ -248,6 +248,7 @@ export async function sandboxClient(
     addMember: (key: string, endorsement: string) =>
       call("POST", "/members/add", { key, endorsement }, 0),
     removeMember: (key: string) => call("POST", "/members/remove", { key }, 0),
+    members: () => call("GET", "/members", undefined, 0) as Promise<string[]>,
     shell: (size: ShellOpen, signal: AbortSignal) =>
       connect({ open: "shell", ...size }, signal),
   };
@@ -531,6 +532,19 @@ export function bunkerMembers(
   const endorsement = () =>
     endorse(identity, ownerKey(row)!, unb64u(monitor.resource.owner_seed));
   return {
+    list: async () => {
+      const found = (await resolve(monitor, row.id, true))!;
+      const sandbox = await approving(name, () =>
+        sandboxClient(
+          viaPerimeter(monitor, found.binding.instance_id!),
+          found.row,
+          found.resource,
+          found.binding,
+          monitor.scope.signal,
+        ),
+      );
+      return sandbox.members();
+    },
     record: async (key, unlock) => {
       if (!unlock) return row.id;
       const resource = monitor.scope
