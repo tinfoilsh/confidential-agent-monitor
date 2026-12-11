@@ -2031,7 +2031,6 @@ export const edits = {
     }),
     ...recordType(type, name, { value: data }),
   ],
-  // Records a bunker a member or device was added to.
   addBunker: (
     view: View,
     name: string,

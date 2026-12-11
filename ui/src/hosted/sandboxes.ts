@@ -190,7 +190,6 @@ export async function sandboxClient(
   resource: MKResource,
   binding: MKBinding,
   signal: AbortSignal,
-  // An admin signs with its own seed and shows the owner's signature for its key.
   admin?: { owner: string; unlock: string },
 ) {
   const seed = unb64u(resource.owner_seed);
@@ -531,7 +530,6 @@ export function bunkerMembers(
   const endorsement = () =>
     endorse(identity, ownerKey(row)!, unb64u(monitor.resource.owner_seed));
   return {
-    // An admin's record also holds the bunker's keys, sealed to its key, and the owner's signature for it.
     record: async (key, unlock) => {
       if (!unlock) return row.id;
       const resource = monitor.scope
@@ -568,7 +566,6 @@ export function bunkerMembers(
   };
 }
 
-// What a member's entry holds for a bunker it was added to: the bunker's ID, or for an admin a grant.
 type Grant = { id: string; endorsement: string; unlock: string; keys: string };
 const memberBunkers = (monitor: OpenedMonitor, view: View) => {
   const own = ownerSSHKey(unb64u(monitor.resource.owner_seed));
@@ -581,8 +578,7 @@ const memberBunkers = (monitor: OpenedMonitor, view: View) => {
   >;
 };
 
-// Re-links a bunker with the keys its owner sealed to this admin, and with unlock also opens its
-// workspace. A bunker too old to know admins is left as it is.
+// A bunker too old to know admins is left as it is.
 async function grantedSandbox(
   monitor: OpenedMonitor,
   name: string,

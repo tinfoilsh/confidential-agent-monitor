@@ -42,7 +42,6 @@ const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 const BUNKER_GRANT = "tinfoil-bunker-grant-v1";
-// The encapsulated P-384 point that begins a grant's sealed keys.
 const P384_POINT_BYTES = 97;
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
@@ -151,7 +150,7 @@ export const endorsed = (
     return false;
   }
 };
-// What a bunker's owner signs so a locked bunker lets key enroll and unlock it; it also binds the keys sealed to key.
+// Both the owner's signature and the HPKE info, so the grant also binds the sealed keys.
 const grantMessage = (instance_id: string, key: string) =>
   utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));
 const grantSuite = () =>
@@ -161,7 +160,6 @@ const grantSuite = () =>
     AEAD_AES_256_GCM,
   );
 type BunkerKeys = { monitor_identity_seed: string; disk_key: string };
-// Seals a bunker's keys to a member's P-384 key and signs for that key with the bunker's owner seed.
 export async function sealGrant(
   keys: BunkerKeys,
   instance_id: string,

@@ -1266,7 +1266,6 @@ function IdentityPolicy(props: { name: string }) {
     </>
   );
 }
-// Adds a member to bunkers after it joined; an admin also gets each bunker's keys.
 function MemberBunkers(props: { name: string }) {
   const m = useMonitor();
   const identity = () => m.view()!.config.identities![props.name];
