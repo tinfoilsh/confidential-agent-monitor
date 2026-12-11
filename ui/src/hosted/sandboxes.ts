@@ -15,8 +15,10 @@ import {
   UUID,
   endorse,
   endorsed,
+  openGrant,
   ownerPublicKey,
   ownerSSHKey,
+  sealGrant,
   sshPublicKey,
   unb64u,
   type MKBinding,
@@ -188,19 +190,21 @@ export async function sandboxClient(
   resource: MKResource,
   binding: MKBinding,
   signal: AbortSignal,
+  // An admin signs with its own seed and shows the owner's signature for its key.
+  admin?: { owner: string; unlock: string },
 ) {
   const seed = unb64u(resource.owner_seed);
   const instance_id = binding.instance_id!;
   const { secure, connect } = await bunkerChannel(
     route,
     row,
-    ownerPublicKey(seed),
+    admin?.owner ?? ownerPublicKey(seed),
     seed,
     instance_id,
     signal,
   );
   const call = rpcChannel(
-    () => connect({ open: "rpc" }),
+    () => connect({ open: "rpc", unlock: admin?.unlock }),
     async () => (await route.refresh?.(), secure.reverify()),
   );
 
@@ -433,7 +437,8 @@ export async function relinkSandboxes(
   const hostKey = monitor.hostKey();
   checkHostKey(view.host_key, hostKey);
   const identities = Object.values(view.config.identities ?? {});
-  const rows = (await monitor.scope.fresh()).filter(
+  const all = await monitor.scope.fresh();
+  const rows = all.filter(
     (row) => routed(monitor, row) && row.status === "running",
   );
   let volumes: Promise<unknown> | undefined;
@@ -464,6 +469,20 @@ export async function relinkSandboxes(
           `${row.name}: ${cause instanceof Error ? cause.message : cause}`,
         );
       }
+    }),
+  );
+  await Promise.all(
+    Object.entries(memberBunkers(monitor, view)).map(async ([name, grant]) => {
+      if (
+        typeof grant !== "object" ||
+        !all.some((row) => row.id === grant.id && row.status === "running")
+      )
+        return;
+      await grantedSandbox(monitor, name, grant, false).catch((cause) =>
+        failures.push(
+          `${name}: ${cause instanceof Error ? cause.message : cause}`,
+        ),
+      );
     }),
   );
   return failures;
@@ -509,20 +528,109 @@ export function bunkerMembers(
   const perimeterOwner =
     monitor.resource.owner_public_key === ownerKey(monitor.row);
   if (!row || !routed(monitor, row) || !perimeterOwner) return undefined;
+  const endorsement = () =>
+    endorse(identity, ownerKey(row)!, unb64u(monitor.resource.owner_seed));
   return {
-    id: row.id,
+    // An admin's record also holds the bunker's keys, sealed to its key, and the owner's signature for it.
+    record: async (key, unlock) => {
+      if (!unlock) return row.id;
+      const resource = monitor.scope
+        .unlocked()
+        ?.payload.resources.find(
+          (r) => r.kind === "sandbox" && r.owner_public_key === ownerKey(row),
+        );
+      const instance_id = resource?.binding?.instance_id;
+      if (!resource?.monitor_identity_seed || !instance_id)
+        throw new Error(
+          "Your saved keys do not include this bunker's owner key.",
+        );
+      const keys = {
+        monitor_identity_seed: resource.monitor_identity_seed,
+        disk_key: resource.storage_key,
+      };
+      return {
+        id: row.id,
+        endorsement: endorsement(),
+        ...(await sealGrant(
+          keys,
+          instance_id,
+          key,
+          unb64u(resource.owner_seed),
+        )),
+      };
+    },
     add: async (key) => {
       const sandbox = await approving(name, () =>
         connectSandbox({ monitor, id: row.id }),
       );
-      const endorsement = endorse(
-        identity,
-        ownerKey(row)!,
-        unb64u(monitor.resource.owner_seed),
-      );
-      await sandbox.addMember(key, endorsement);
+      await sandbox.addMember(key, endorsement());
     },
   };
+}
+
+// What a member's entry holds for a bunker it was added to: the bunker's ID, or for an admin a grant.
+type Grant = { id: string; endorsement: string; unlock: string; keys: string };
+const memberBunkers = (monitor: OpenedMonitor, view: View) => {
+  const own = ownerSSHKey(unb64u(monitor.resource.owner_seed));
+  const self = Object.entries(view.config.identities ?? {}).find(
+    ([, identity]) => identity.key === own,
+  )?.[0];
+  return ((self && identityData(view, self)) || {}) as Record<
+    string,
+    string | Grant | undefined
+  >;
+};
+
+// Re-links a bunker with the keys its owner sealed to this admin, and with unlock also opens its
+// workspace. A bunker too old to know admins is left as it is.
+async function grantedSandbox(
+  monitor: OpenedMonitor,
+  name: string,
+  grant: Grant,
+  unlock: boolean,
+  signal = monitor.scope.signal,
+) {
+  const row = (await monitor.scope.api(
+    `/api/containers/${grant.id}`,
+  )) as Container;
+  const owner = ownerKey(row);
+  const inviter = monitor.resource.binding?.owner ?? "";
+  if (
+    row.id !== grant.id ||
+    !isSandbox(row) ||
+    !owner ||
+    !endorsed(grant.endorsement, name, owner, inviter)
+  )
+    throw new Error(
+      "This bunker was not shared with you by the Perimeter's owner.",
+    );
+  const instance_id = measuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
+  const { monitor_identity_seed, disk_key } = await openGrant(
+    grant.keys,
+    instance_id,
+    unb64u(monitor.resource.owner_seed),
+  );
+  const resource = {
+    ...monitor.resource,
+    monitor_identity_seed,
+    storage_key: disk_key,
+  };
+  const sandbox = await sandboxClient(
+    viaPerimeter(monitor, instance_id),
+    row,
+    resource,
+    { ...monitor.resource.binding!, instance_id },
+    signal,
+    { owner, unlock: grant.unlock },
+  );
+  const status = await sandbox.status(signal).catch(() => undefined);
+  const hostKey = monitor.hostKey();
+  if (
+    status &&
+    (unlock || status.monitor_identity) &&
+    connectPlan(status, agentKey(resource), hostKey, true, false).sandbox
+  )
+    await sandbox.enroll(hostKey, false, signal);
 }
 
 // The member's entry only locates the bunker; its endorsement, signed by the inviter, is what is trusted.
@@ -532,17 +640,15 @@ export function memberShell(
   name: string,
 ): ShellOpener | undefined {
   const seed = unb64u(monitor.resource.owner_seed);
-  const own = ownerSSHKey(seed);
-  const self = Object.entries(view.config.identities ?? {}).find(
-    ([, identity]) => identity.key === own,
-  )?.[0];
-  const id =
-    self &&
-    (identityData(view, self) as Record<string, unknown> | undefined)?.[name];
+  const record = memberBunkers(monitor, view)[name];
+  const grant = typeof record === "object" ? record : undefined;
+  const id = grant?.id ?? record;
   const inviter = monitor.resource.binding?.owner;
   if (typeof id !== "string" || !UUID.test(id) || !inviter) return undefined;
   return async (size, handlers, signal) => {
     signal = AbortSignal.any([signal, monitor.scope.signal]);
+    // A locked bunker knows no member, so an admin first unlocks it.
+    if (grant) await grantedSandbox(monitor, name, grant, true, signal);
     const row = (await monitor.scope.api(`/api/containers/${id}`)) as Container;
     const owner = ownerKey(row);
     if (row.id !== id || !isSandbox(row) || !owner)

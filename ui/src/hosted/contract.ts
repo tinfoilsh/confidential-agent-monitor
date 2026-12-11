@@ -5,7 +5,13 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
 import type { PasskeyKeyProfile } from "@tinfoilsh/passkey-kit";
-import { AEAD_AES_256_GCM, CipherSuite, KDF_HKDF_SHA256 } from "hpke";
+import {
+  AEAD_AES_256_GCM,
+  CipherSuite,
+  KDF_HKDF_SHA256,
+  KDF_HKDF_SHA384,
+  KEM_DHKEM_P384_HKDF_SHA384,
+} from "hpke";
 
 // Wire formats shared with the CLI and Dashboard.
 
@@ -35,6 +41,9 @@ const MANUAL_WRAPPED_CHARS = 86;
 const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
+const BUNKER_GRANT = "tinfoil-bunker-grant-v1";
+// The encapsulated P-384 point that begins a grant's sealed keys.
+const P384_POINT_BYTES = 97;
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -142,6 +151,54 @@ export const endorsed = (
     return false;
   }
 };
+// What a bunker's owner signs so a locked bunker lets key enroll and unlock it; it also binds the keys sealed to key.
+const grantMessage = (instance_id: string, key: string) =>
+  utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));
+const grantSuite = () =>
+  new CipherSuite(
+    KEM_DHKEM_P384_HKDF_SHA384,
+    KDF_HKDF_SHA384,
+    AEAD_AES_256_GCM,
+  );
+type BunkerKeys = { monitor_identity_seed: string; disk_key: string };
+// Seals a bunker's keys to a member's P-384 key and signs for that key with the bunker's owner seed.
+export async function sealGrant(
+  keys: BunkerKeys,
+  instance_id: string,
+  key: string,
+  seed: Uint8Array,
+) {
+  const [type, encoded = ""] = key.split(" ");
+  const raw = Uint8Array.fromBase64(encoded);
+  if (type !== SSH_P384_TYPE)
+    fail("Only a key made in the console can unlock bunkers.");
+  const suite = grantSuite();
+  const info = grantMessage(instance_id, `${type} ${raw.toBase64()}`);
+  const { encapsulatedSecret, ciphertext } = await suite.Seal(
+    await suite.DeserializePublicKey(raw.subarray(SSH_P384.length)),
+    utf8ToBytes(JSON.stringify(keys)),
+    { info },
+  );
+  return {
+    unlock: ownerSign(info, seed).toBase64(),
+    keys: b64u(concatBytes(encapsulatedSecret, ciphertext)),
+  };
+}
+export async function openGrant(
+  sealed: unknown,
+  instance_id: string,
+  seed: Uint8Array,
+): Promise<BunkerKeys> {
+  const suite = grantSuite();
+  const bytes = unb64u(sealed);
+  const plain = await suite.Open(
+    await suite.DeserializePrivateKey(seed),
+    bytes.subarray(0, P384_POINT_BYTES),
+    bytes.subarray(P384_POINT_BYTES),
+    { info: grantMessage(instance_id, ownerSSHKey(seed)) },
+  );
+  return JSON.parse(new TextDecoder().decode(plain));
+}
 export const isID16 = (value: unknown) => {
   try {
     return unb64u(value, 16).length === 16;
