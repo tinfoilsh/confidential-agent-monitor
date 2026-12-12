@@ -68,10 +68,30 @@ Tinfoil-hosted Perimeters are convenient for a number of reasons:
 - Zero-data **exposure**, instead of zero-data retention (fully confidential, with an attested image)
 - Runs a specialized workload that only runs an attested Perimeter, making for a *much smaller attack surface* than a workstation computer
 
-For a Tinfoil-hosted Perimeter, run `perimeter setup --tinfoil NAME` instead, which performs full attestation against your key and registers your CLI to use the remote endpoint.
-You will need the [Tinfoil CLI](https://github.com/tinfoilsh/tinfoil-cli/releases) to perform the attestation.
-
 A Tinfoil-hosted perimeter has a WebUI that can be opened via `tinfoil perimeter open my-perimeter`
+
+#### Use a hosted Perimeter from your terminal
+
+On a Mac or Linux computer, install the [Tinfoil CLI](https://github.com/tinfoilsh/tinfoil-cli/releases) and the `perimeter` CLI (Python 3.11 or newer and OpenSSH; no daemon is needed):
+
+```sh
+curl -fsSL https://github.com/tinfoilsh/tinfoil-cli/raw/main/install.sh | sh
+tinfoil login --sync # Sign in and sync your keys to this computer
+
+git clone https://github.com/tinfoilsh/confidential-agent-monitor
+confidential-agent-monitor/install.sh # Install the perimeter CLI, and optionally its agent skill
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Then run `perimeter setup --tinfoil NAME`, which performs full attestation against your key through the Tinfoil CLI, registers your CLI to use the remote endpoint, and adds this computer to the Perimeter as an identity. Give it access under **Bunkers**, then use it:
+
+```sh
+perimeter setup --tinfoil my-perimeter
+perimeter connections # List connections and whether they are ready
+perimeter run -- claude # Run a command through the Perimeter
+```
+
+Tinfoil Terminal, the hosted web UI, shows these steps with your Perimeter's name filled in under **Use it from your terminal** on its **Bunkers** page and when you add a trusted device.
 
 ## How to edit Perimeter policy
 
