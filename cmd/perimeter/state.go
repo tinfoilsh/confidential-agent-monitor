@@ -240,6 +240,7 @@ func (s *state) unlock(ctx context.Context, key []byte, minimum uint64, slot *un
 		return false, err
 	}
 	s.table.Start()
+	go s.watchConnections()
 	return initialized, nil
 }
 
