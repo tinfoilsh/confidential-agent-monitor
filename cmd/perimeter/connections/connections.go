@@ -293,7 +293,12 @@ func parseTinfoil(spec config.ConnectionSpec, p *Setup) error {
 	if err != nil {
 		return err
 	}
-	set, err := slots.New([]slots.Slot{t.Slot()}, httpSlots)
+	// Clients that read the placeholder from the environment also send it to the private host.
+	private := t.Slot()
+	private.Origin = "https://" + spec.Name + DomainSuffix
+	apiKey := private
+	apiKey.Header, apiKey.Prefix = "X-Api-Key", ""
+	set, err := slots.New([]slots.Slot{t.Slot(), private, apiKey}, httpSlots)
 	if err != nil {
 		return err
 	}
