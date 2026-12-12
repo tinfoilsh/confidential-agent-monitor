@@ -125,6 +125,23 @@ func encodeGrant(grant Grant) json.RawMessage {
 	return raw
 }
 
+// Rescope returns a stored OAuth credential that asks for scope at its next
+// sign-in. A stored grant keeps the scopes it was last given, so without this a
+// preset that gains scopes would never be granted them. Any other credential,
+// or an empty scope, comes back unchanged.
+func Rescope(credential json.RawMessage, scope string, required []string) json.RawMessage {
+	c, err := decode(credential)
+	if err != nil || c.oauth == nil || scope == "" {
+		return credential
+	}
+	g, err := DecodeGrant(c.oauth)
+	if err != nil {
+		return credential
+	}
+	g.Scope, g.RequiredScopes = scope, required
+	return encodeOAuth(encodeGrant(*g))
+}
+
 func snapshot(grant Grant) (*Grant, error) {
 	raw, err := json.Marshal(grant)
 	if err != nil {

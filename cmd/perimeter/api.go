@@ -19,6 +19,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/sandbox"
+	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/credential"
 	"github.com/tinfoilsh/confidential-agent-monitor/core"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -605,6 +606,9 @@ func (s *state) startSignIn(r *http.Request, req signInInput) (any, error) {
 	}
 	if req.Credential != nil {
 		raw = req.Credential
+	} else {
+		scope, required := presetScopes(s.settings.Load().Preset(r.PathValue("connection")), req.Name)
+		raw = credential.Rescope(raw, scope, required)
 	}
 	from, _ := callerFrom(r.Context())
 	sign, err := s.signIns.Start(r.Context(), s.settings.Load().guardedClient(), raw, req.Redirect, from.Session, save)
@@ -618,6 +622,27 @@ func (s *state) startSignIn(r *http.Request, req signInInput) (any, error) {
 		return map[string]any{"url": sign.URL, "state": sign.State, "user_code": sign.UserCode, "expires": sign.Expires}, nil
 	}
 	return map[string]string{"url": sign.URL}, nil
+}
+
+// presetScopes reports the OAuth scopes a preset asks for on one of its credentials now.
+func presetScopes(p *catalog.Preset, name string) (string, []string) {
+	if p == nil || p.Catalog == nil {
+		return "", nil
+	}
+	for _, raw := range p.Catalog.Fields {
+		var f struct {
+			Key   string `json:"key"`
+			OAuth *struct {
+				Scope          string   `json:"scope"`
+				RequiredScopes []string `json:"required_scopes"`
+			} `json:"oauth"`
+		}
+		// A scope still holding a {value} placeholder is filled by the console, not here.
+		if json.Unmarshal(raw, &f) == nil && f.Key == name && f.OAuth != nil && !strings.Contains(f.OAuth.Scope, "{") {
+			return f.OAuth.Scope, f.OAuth.RequiredScopes
+		}
+	}
+	return "", nil
 }
 
 func (m adminMount) finishSignIn(r *http.Request, req credential.SignInResult) (any, error) {
