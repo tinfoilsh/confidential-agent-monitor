@@ -286,8 +286,9 @@ export type OwnerApi = {
     view: View,
     config: string,
     knownHosts: string,
+    key: SSHImportKey,
     signal?: AbortSignal,
-  ): Promise<View>;
+  ): Promise<{ view: View; created: string[] }>;
   decide(
     id: string,
     decision: Choice,
@@ -653,18 +654,22 @@ export function ownerApi(
         { changes, credentials, revision },
         signal,
       ),
-    async importSSHConfig(view, config, knownHosts, signal) {
+    async importSSHConfig(view, config, knownHosts, key, signal) {
       const { servers } = await post<{ servers: { [alias: string]: Json } }>(
         "/ssh-config",
         { config, known_hosts: knownHosts },
         signal,
       );
-      return snapshot(
-        "POST",
-        "/policy/edits",
-        { ...edits.importSSH(view, servers), revision },
-        signal,
-      );
+      const edit = edits.importSSH(view, servers, key);
+      return {
+        view: await snapshot(
+          "POST",
+          "/policy/edits",
+          { ...edit, revision },
+          signal,
+        ),
+        created: Object.keys(edit.credentials),
+      };
     },
     decide: (id, decision, gaps, minutes, signal) =>
       snapshot(
@@ -879,6 +884,13 @@ export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
 export const SSH_PRESET = "ssh";
 const SHARED_SSH_KEY = "ssh-config";
+export type SSHImportKey =
+  { generate: string } | { copy: string } | { paste: string };
+// The Perimeter shows a public key only for an SSH key it stores as text, the kind it can copy.
+export const sshPublicKey = (view: View, name: string) =>
+  view.fields[name]?.find((f) => f.name === "key")?.public_key;
+export const sshKeyConnections = (view: View) =>
+  Object.keys(view.fields).filter((name) => sshPublicKey(view, name));
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));
 const ROUTES_PUBLISH = "routes.publish";
@@ -2277,9 +2289,20 @@ export const edits = {
   importSSH(
     view: View,
     servers: { [alias: string]: Json },
+    choice: SSHImportKey,
   ): { changes: Change[]; credentials: { [connection: string]: Credentials } } {
     const preset = view.presets[SSH_PRESET],
       key = setupFields(view, SSH_PRESET).find((f) => f.generate)!;
+    if ("paste" in choice && !choice.paste.trim())
+      throw new Error("Paste the private key for the new servers.");
+    if ("copy" in choice && !choice.copy)
+      throw new Error("Choose the connection whose key the new servers use.");
+    const value: Json =
+      "paste" in choice
+        ? choice.paste
+        : "copy" in choice
+          ? choice
+          : { ...choice, share: SHARED_SSH_KEY };
     const changes: Change[] = [],
       credentials: { [connection: string]: Credentials } = {};
     for (const [alias, ssh] of Object.entries(servers)) {
@@ -2297,9 +2320,7 @@ export const edits = {
             },
           }),
         );
-        credentials[name] = {
-          [key.key]: { generate: key.generate![0], share: SHARED_SSH_KEY },
-        };
+        credentials[name] = { [key.key]: value };
       } else if (existing.preset === SSH_PRESET)
         changes.push({ path: ["connections", name, "ssh"], value: ssh });
       else

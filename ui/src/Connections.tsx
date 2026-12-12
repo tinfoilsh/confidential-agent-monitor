@@ -1,6 +1,8 @@
 import {
   For,
+  Match,
   Show,
+  Switch,
   children,
   createDeferred,
   createMemo,
@@ -985,46 +987,161 @@ const authorizeKeyCommand = (key: string) =>
   `(umask 077; mkdir -p ~/.ssh && echo '${AUTHORIZED_KEY_OPTIONS} ${key.replaceAll("'", "'\\''")}' >> ~/.ssh/authorized_keys)`;
 function ImportSSHConfig() {
   const m = useMonitor();
+  const types = owner
+    .setupFields(m.view()!, owner.SSH_PRESET)
+    .find((f) => f.generate)!.generate!;
   const [config, setConfig] = createSignal(""),
-    [knownHosts, setKnownHosts] = createSignal("");
+    [knownHosts, setKnownHosts] = createSignal(""),
+    [source, setSource] = createSignal<"generate" | "copy" | "paste">(
+      "generate",
+    ),
+    [keyType, setKeyType] = createSignal(types[0]),
+    [copyFrom, setCopyFrom] = createSignal(""),
+    [pasted, setPasted] = createSignal(""),
+    [created, setCreated] = createSignal<string[]>([]);
+  const sources = () => owner.sshKeyConnections(m.view()!);
+  const key = (): owner.SSHImportKey =>
+    source() === "copy"
+      ? { copy: copyFrom() || sources()[0] }
+      : source() === "paste"
+        ? { paste: pasted() }
+        : { generate: keyType() };
+  const publicKey = () => owner.sshPublicKey(m.view()!, created()[0]);
   return (
-    <form
-      class="form-fields"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (
-          await m.perform((client) =>
-            client.importSSHConfig(m.view()!, config(), knownHosts()),
-          )
-        )
-          location.hash = href("connections");
-      }}
+    <Show
+      when={created().length}
+      fallback={
+        <form
+          class="form-fields"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            let imported: string[] = [];
+            if (
+              !(await m.perform(async (client) => {
+                const result = await client.importSSHConfig(
+                  m.view()!,
+                  config(),
+                  knownHosts(),
+                  key(),
+                );
+                imported = result.created;
+                return result.view;
+              }))
+            )
+              return;
+            setPasted("");
+            if (imported.length) setCreated(imported);
+            else location.hash = href("connections");
+          }}
+        >
+          <SectionHeading
+            title="Import from an SSH config"
+            description="Each host the config names becomes an SSH server, reached through its ProxyJump hosts. New servers share one key."
+          />
+          <Field
+            field={{ key: "config", label: "SSH config", multiline: true }}
+            value={config()}
+            onInput={setConfig}
+          />
+          <Field
+            field={{
+              key: "known_hosts",
+              label: "Known hosts",
+              multiline: true,
+              hint: "ssh-keyscan output for each host",
+            }}
+            value={knownHosts()}
+            onInput={setKnownHosts}
+          />
+          <label>
+            Key for new servers
+            <select
+              value={source()}
+              onChange={(e) =>
+                setSource(e.currentTarget.value as ReturnType<typeof source>)
+              }
+            >
+              <option value="generate">Generate a new key</option>
+              <option value="copy" disabled={!sources().length}>
+                Use the key of an existing connection
+              </option>
+              <option value="paste">Paste a private key</option>
+            </select>
+          </label>
+          <Switch>
+            <Match when={source() === "generate"}>
+              <label>
+                Key type
+                <select
+                  value={keyType()}
+                  onChange={(e) => setKeyType(e.currentTarget.value)}
+                >
+                  <For each={types}>{(type) => <option>{type}</option>}</For>
+                </select>
+              </label>
+            </Match>
+            <Match when={source() === "copy"}>
+              <label>
+                Connection
+                <select
+                  value={copyFrom() || sources()[0]}
+                  onChange={(e) => setCopyFrom(e.currentTarget.value)}
+                >
+                  <For each={sources()}>
+                    {(name) => <option>{name}</option>}
+                  </For>
+                </select>
+              </label>
+            </Match>
+            <Match when={source() === "paste"}>
+              <Field
+                field={{
+                  key: "private_key",
+                  label: "Private key",
+                  multiline: true,
+                  secret: true,
+                }}
+                value={pasted()}
+                onInput={setPasted}
+                help="The Perimeter keeps it and never shows it again."
+              />
+            </Match>
+          </Switch>
+          <div class="form-actions">
+            <button class="primary" disabled={m.busy()}>
+              Import servers
+            </button>
+          </div>
+        </form>
+      }
     >
-      <SectionHeading
-        title="Import from an SSH config"
-        description="Each host the config names becomes an SSH server, reached through its ProxyJump hosts. New servers share one generated key."
-      />
-      <Field
-        field={{ key: "config", label: "SSH config", multiline: true }}
-        value={config()}
-        onInput={setConfig}
-      />
-      <Field
-        field={{
-          key: "known_hosts",
-          label: "Known hosts",
-          multiline: true,
-          hint: "ssh-keyscan output for each host",
-        }}
-        value={knownHosts()}
-        onInput={setKnownHosts}
-      />
-      <div class="form-actions">
-        <button class="primary" disabled={m.busy()}>
-          Import servers
-        </button>
+      <div class="form-fields">
+        <SectionHeading
+          title="Authorize the key"
+          description={`Imported ${created().length} new ${created().length === 1 ? "server" : "servers"}.`}
+        />
+        <Show when={publicKey()}>
+          <CopyField
+            label="Public key"
+            value={publicKey()!}
+            copyLabel="Copy public key for the imported servers"
+          />
+          <p class="muted field-help">
+            Add this line to ~/.ssh/authorized_keys on each server. The private
+            key stays in the Perimeter.
+          </p>
+        </Show>
+        <div class="form-actions">
+          <button
+            type="button"
+            class="primary"
+            onClick={() => (location.hash = href("connections"))}
+          >
+            Done
+          </button>
+        </div>
       </div>
-    </form>
+    </Show>
   );
 }
 function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
