@@ -1518,7 +1518,7 @@ export function grantTemplate(
 }
 
 // Kinds are connector/credential.Describe's: unset, static, oauth and oauth-required.
-// A stored grant keeps its client and endpoints for sign-in unless client values are entered; unset or static values use the template.
+// Sign-in starts from the preset's template, so it asks for the current scopes; a stored grant is reused when the template is incomplete or names a registered client, unless client values are entered.
 export function credentialFields(
   view: View,
   name: string,
@@ -1552,10 +1552,12 @@ export function credentialFields(
       const oauth = meta.kind.startsWith("oauth"),
         stored = meta.kind !== "unset",
         ready = stored && meta.kind !== "oauth-required";
+      const template = grantTemplate(view, name, field, client) as
+        { [key: string]: Json } | undefined;
       const grant =
-        oauth && !entered
+        oauth && !entered && template?.callback_registration
           ? undefined
-          : grantTemplate(view, name, field, client);
+          : template;
       return {
         ...field,
         status: !stored
