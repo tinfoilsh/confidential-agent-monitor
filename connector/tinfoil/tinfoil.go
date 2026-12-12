@@ -86,6 +86,9 @@ func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domai
 			named.Hosts = []string{privateHost}
 			handler.Setup = &named
 		}
+		if privateHost != "" {
+			handler.Admit = func(r *http.Request) { dropOwnPlaceholder(r.Header, t.Slot(), h.Placeholder(tinfoilKey)) }
+		}
 		handler.Prepare = func(r *http.Request, original *web.HTTPFacts) (http.RoundTripper, error) {
 			if privateHost != "" && r.URL.Host == privateHost {
 				slot := t.Slot()
@@ -110,6 +113,22 @@ func (t *Setup) Open(ctx context.Context, setup *web.Setup, h worker.Host, domai
 		base.CloseIdleConnections()
 		return nil
 	}}, nil
+}
+
+// dropOwnPlaceholder removes the key a client sent to the private host when it is
+// this connection's own placeholder. A client that reads its key from the
+// environment sends it there too, and Prepare places it again.
+func dropOwnPlaceholder(header http.Header, slot slots.Slot, placeholder string) {
+	if placeholder == "" {
+		return
+	}
+	if v := header.Values(slot.Header); len(v) == 1 && len(v[0]) == len(slot.Prefix)+len(placeholder) &&
+		strings.EqualFold(v[0][:len(slot.Prefix)], slot.Prefix) && v[0][len(slot.Prefix):] == placeholder {
+		header.Del(slot.Header)
+	}
+	if v := header.Values("X-Api-Key"); len(v) == 1 && v[0] == placeholder {
+		header.Del("X-Api-Key")
+	}
 }
 
 type apiTransport struct {

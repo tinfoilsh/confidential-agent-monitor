@@ -71,8 +71,10 @@ type Handler struct {
 	Placeholder func(name string) string
 	Secret      func(ctx context.Context, name string) (string, error)
 	Prepare     PrepareRequest
-	MaxBody     int64
-	ParseLimit  int64
+	// Admit, when set, edits a request before it is read, for a form the connection's slots do not describe.
+	Admit      func(*http.Request)
+	MaxBody    int64
+	ParseLimit int64
 	// Parsing, when set, bounds the body bytes being parsed and decided at once.
 	Parsing Budget
 	// Holding, when set, bounds the bytes of bodies over ParseLimit held until sent; it is required to filter them.
@@ -99,6 +101,9 @@ func (h Handler) Serve(ctx context.Context, conn net.Conn, _ string, target conn
 			return
 		}
 		defer sent()
+		if h.Admit != nil {
+			h.Admit(r)
+		}
 		request := h.parseRequest(r, target.Host, target.Port)
 		upstreamTransport := h.Transport
 		if h.Prepare != nil && request.Invalid == "" {
