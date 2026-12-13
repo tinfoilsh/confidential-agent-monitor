@@ -116,6 +116,12 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	if c, _ := callerFrom(ctx); c.Name != config.OwnerName && !maps.Equal(adminKeys(current.Config), adminKeys(cfg)) {
 		return errUnlockOwner
 	}
+	if c, _ := callerFrom(ctx); c.Name != config.OwnerName {
+		p, _ := s.identities.Lookup(c.Key)
+		if err := config.Exceeds(current.Config, cfg, p); err != nil {
+			return httpError{err, http.StatusForbidden}
+		}
+	}
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
 	if err != nil {
 		return err

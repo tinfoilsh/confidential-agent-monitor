@@ -354,6 +354,43 @@ func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool
 	return covers
 }
 
+// Exceeds names an access the after policy gives an identity or group beyond both what it had and what p had before.
+func Exceeds(before, after *Config, p facts.Principal) error {
+	for _, connection := range after.connectionNames() {
+		access := func(c *Config, identity string, groups []string) tiers {
+			return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
+		}
+		own, nodes := access(before, p.Name, p.Groups), after.trees[connection]
+		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
+			if key := widened(access(before, name, before.Identities[name].Groups), access(after, name, after.Identities[name].Groups), own, nodes); key != "" {
+				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(after.Groups)) {
+			if key := widened(access(before, "", []string{name}), access(after, "", []string{name}), own, nodes); key != "" {
+				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
+			}
+		}
+	}
+	return nil
+}
+
+func widened(was, now, own tiers, nodes []ActionNode) string {
+	for _, n := range nodes {
+		lineage := catalog.Lineage(n.Key)
+		had, held := was.modes(lineage, n.Effects), own.modes(lineage, n.Effects)
+		for e, s := range now.modes(lineage, n.Effects) {
+			if rank := modeRank[s.Mode]; rank > modeRank[had[e].Mode] && rank > modeRank[held[e].Mode] {
+				return n.Key
+			}
+		}
+		if key := widened(was, now, own, n.Children); key != "" {
+			return key
+		}
+	}
+	return ""
+}
+
 func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
