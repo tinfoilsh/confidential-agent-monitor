@@ -34,7 +34,7 @@ const MAX_PROOF_BYTES = 4 << 20;
 const MAX_BUNDLES = 16;
 // One SSH public key line, perhaps with a comment, or the spelling older resources measure.
 const OWNER_KEY =
-  /^([a-z0-9@.-]+ AAAA[A-Za-z0-9+/]+={0,2}( .*)?|ed25519:[A-Za-z0-9+/]{43}=)$/;
+  /^([a-z0-9@.-]+ AAAA[A-Za-z0-9+/]+={0,2}([ \t].*)?|ed25519:[A-Za-z0-9+/]{43}=)$/;
 const PRIVATE_REGISTRY =
   /^https:\/\/registry\.tinfoil\.sh\/scopes\/[0-9a-f]{32}$/;
 const CONFIG_NAME = /^\/([^/]+\/[^/]+)\/([^/]+)$/;
