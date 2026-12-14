@@ -186,7 +186,7 @@ func main() {
 		o = new(owner)
 		var valid bool
 		if o.publicKey, valid = noisetransport.ParseSigner(*ownerPublicKey); !valid {
-			log.Fatal("owner public key must be one SSH public key without options or a comment")
+			log.Fatal("owner public key must be one SSH public key without options")
 		}
 		o.fingerprint = ssh.FingerprintSHA256(o.publicKey)
 		if o.sessionKey, err = noisetransport.LoadKey(*ownerSessionKey); err != nil {

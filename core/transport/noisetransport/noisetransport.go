@@ -82,7 +82,7 @@ func LoadKey(path string) (noise.DHKey, error) {
 	return noise.DHKey{Private: private.Bytes(), Public: private.PublicKey().Bytes()}, nil
 }
 
-// ParseSigner reads one SSH public key in canonical authorized_keys form, or the "ed25519:" spelling older resources measure.
+// ParseSigner reads one SSH public key in authorized_keys form, or the "ed25519:" spelling older resources measure.
 func ParseSigner(value string) (ssh.PublicKey, bool) {
 	var key ssh.PublicKey
 	if encoded, legacy := strings.CutPrefix(value, signerPrefix); legacy {
@@ -91,7 +91,7 @@ func ParseSigner(value string) (ssh.PublicKey, bool) {
 			return nil, false
 		}
 		key, _ = ssh.NewPublicKey(ed25519.PublicKey(raw))
-	} else if parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(value)); err == nil && strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(parsed)), "\n") == value {
+	} else if parsed, _, options, rest, err := ssh.ParseAuthorizedKey([]byte(value)); err == nil && len(options) == 0 && len(bytes.TrimSpace(rest)) == 0 {
 		key = parsed
 	} else {
 		return nil, false
