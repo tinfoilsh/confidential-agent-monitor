@@ -334,6 +334,14 @@ function Inventory(props: { session: Session }) {
     (read().value ?? []).filter(
       (r) => isSandbox(r) && monitorOf(r) === monitor.id,
     );
+  // A Perimeter whose keys stay with the CLI opens here for a key that joined it.
+  const opens = (monitor: Container) =>
+    monitor.owner_key_mode === "tmk" ||
+    !!props.session
+      .unlocked()
+      ?.payload.resources.some(
+        (r) => r.kind === "monitor" && r.binding?.container_id === monitor.id,
+      );
   return (
     <>
       <Show when={read().loading && !read().value}>
@@ -367,11 +375,7 @@ function Inventory(props: { session: Session }) {
               class="start-key-choice"
               data-status={busy() ? "busy" : monitor.status}
               link
-              href={
-                monitor.owner_key_mode === "tmk"
-                  ? monitorURL(monitor.id)
-                  : undefined
-              }
+              href={opens(monitor) ? monitorURL(monitor.id) : undefined}
             >
               <span class="start-status" aria-hidden="true">
                 <Show when={busy()} fallback={<span class="start-status-dot" />}>
@@ -393,7 +397,7 @@ function Inventory(props: { session: Session }) {
                   </p>
                 </Show>
               </div>
-              <Show when={monitor.owner_key_mode === "tmk"}>
+              <Show when={opens(monitor)}>
                 <Icon name="arrow" />
               </Show>
             </a>
