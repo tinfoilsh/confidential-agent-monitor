@@ -10,6 +10,7 @@ import {
   PiSpinner,
 } from "../components";
 import {
+  SSH_KEY_FIELDS,
   parseStartRequest,
   sshStrings,
   startErrorURL,
@@ -79,16 +80,21 @@ function startRequest(): StartRequest | "invalid" | undefined {
   return saved === "invalid" ? "invalid" : JSON.parse(saved);
 }
 
-// An OpenSSH public key in the measured owner key form, without its comment.
+// An OpenSSH public key, of a type the console can check, in the measured owner key form without its comment.
 function ownerKeyFromSSH(line: string): string {
   const [type, blob] = line.trim().split(/\s+/);
   try {
     const wire = Uint8Array.fromBase64(blob);
-    const [[named]] = sshStrings(wire, 1);
-    if (new TextDecoder().decode(named) === type)
+    const [[named, ...fields]] = sshStrings(wire);
+    if (
+      new TextDecoder().decode(named) === type &&
+      SSH_KEY_FIELDS[type] === fields.length
+    )
       return `${type} ${wire.toBase64()}`;
   } catch {}
-  throw new Error("Paste an SSH public key.");
+  throw new Error(
+    "Paste an Ed25519, ECDSA, RSA or security key SSH public key.",
+  );
 }
 
 function roleKeys(

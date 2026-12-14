@@ -164,6 +164,16 @@ const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const endorse = (name: string, owner: string, seed: Uint8Array) =>
   b64u(ownerSign(endorsementMessage(name, owner), seed));
+// The OpenSSH key types endorsed checks, by how many fields follow the type in their wire form.
+export const SSH_KEY_FIELDS: Record<string, number> = {
+  "ssh-ed25519": 1,
+  "sk-ssh-ed25519@openssh.com": 2,
+  "ecdsa-sha2-nistp256": 2,
+  "ecdsa-sha2-nistp384": 2,
+  "ecdsa-sha2-nistp521": 2,
+  "sk-ecdsa-sha2-nistp256@openssh.com": 3,
+  "ssh-rsa": 2,
+};
 const ECDSA_CURVES: Record<string, typeof p256> = {
   nistp256: p256,
   nistp384: p384,
