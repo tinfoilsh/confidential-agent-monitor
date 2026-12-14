@@ -10,9 +10,8 @@ import {
   PiSpinner,
 } from "../components";
 import {
-  SSH_ED25519,
   parseStartRequest,
-  sshPublicKey,
+  sshStrings,
   startErrorURL,
   startReturnURL,
   type MKResource,
@@ -79,19 +78,16 @@ function startRequest(): StartRequest | "invalid" | undefined {
   return saved === "invalid" ? "invalid" : JSON.parse(saved);
 }
 
-// An OpenSSH Ed25519 public key in the measured owner key form.
+// An OpenSSH public key in the measured owner key form, without its comment.
 function ownerKeyFromSSH(line: string): string {
   const [type, blob] = line.trim().split(/\s+/);
   try {
     const wire = Uint8Array.fromBase64(blob);
-    if (
-      type === "ssh-ed25519" &&
-      wire.length === SSH_ED25519.length + 32 &&
-      SSH_ED25519.every((byte, i) => wire[i] === byte)
-    )
-      return sshPublicKey(wire.subarray(SSH_ED25519.length));
+    const [[named]] = sshStrings(wire, 1);
+    if (new TextDecoder().decode(named) === type)
+      return `${type} ${wire.toBase64()}`;
   } catch {}
-  throw new Error("Paste an ssh-ed25519 public key.");
+  throw new Error("Paste an SSH public key.");
 }
 
 function roleKeys(
