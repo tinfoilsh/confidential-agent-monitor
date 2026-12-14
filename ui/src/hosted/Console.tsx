@@ -37,6 +37,7 @@ import {
   STARTING,
   isSandbox,
   monitorOf,
+  ownerKey,
   type Container,
   type Session,
 } from "./session";
@@ -336,7 +337,10 @@ function Inventory(props: { session: Session }) {
     !!props.session
       .unlocked()
       ?.payload.resources.some(
-        (r) => r.kind === "monitor" && r.binding?.container_id === monitor.id,
+        (r) =>
+          r.kind === "monitor" &&
+          r.binding?.container_id === monitor.id &&
+          r.binding.owner === ownerKey(monitor),
       );
   return (
     <>
