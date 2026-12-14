@@ -128,7 +128,7 @@ export const endorse = (name: string, owner: string, seed: Uint8Array) => {
     isP384(seed) ? p384.sign(message, seed) : ed25519.sign(message, seed),
   );
 };
-// Checks endorse's signature against a key in ownerPublicKey's spelling; anything malformed fails.
+// Checks endorse's signature against a key in ownerPublicKey's spelling or a CLI owner's SSH Ed25519 line; anything malformed fails.
 export const endorsed = (
   signature: unknown,
   name: string,
@@ -141,6 +141,15 @@ export const endorsed = (
     const raw = Uint8Array.fromBase64(encoded);
     if (type === "ed25519")
       return ed25519.verify(unb64u(signature), message, raw);
+    if (type === "ssh-ed25519")
+      return (
+        equalBytes(raw.subarray(0, SSH_ED25519.length), SSH_ED25519) &&
+        ed25519.verify(
+          unb64u(signature),
+          message,
+          raw.subarray(SSH_ED25519.length),
+        )
+      );
     return (
       type === SSH_P384_TYPE &&
       equalBytes(raw.subarray(0, SSH_P384.length), SSH_P384) &&
