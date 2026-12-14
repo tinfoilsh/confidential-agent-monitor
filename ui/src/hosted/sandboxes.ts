@@ -616,7 +616,7 @@ async function grantedSandbox(
     row.id !== grant.id ||
     !isSandbox(row) ||
     !owner ||
-    !endorsed(grant.endorsement, name, owner, inviter)
+    !(await endorsed(grant.endorsement, name, owner, inviter))
   )
     throw new Error(
       "This bunker was not shared with you by the Perimeter's owner.",
@@ -691,7 +691,7 @@ export function memberShell(
       () => admitted({ open: "rpc" }),
       async () => (await route.refresh?.(), secure.reverify()),
     )("GET", "/endorsement", undefined, 0, signal);
-    if (!endorsed(endorsement, name, owner, inviter))
+    if (!(await endorsed(endorsement, name, owner, inviter)))
       throw new Error(
         "This bunker was not shared with you by the Perimeter's owner.",
       );

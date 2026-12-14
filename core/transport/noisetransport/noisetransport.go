@@ -112,10 +112,11 @@ func Signed(signer ssh.PublicKey, prefix string) func(channelBinding, first []by
 		var signed struct {
 			Signature []byte `json:"signature"`
 		}
-		if json.Unmarshal(first, &signed) != nil {
+		var signature ssh.Signature
+		if json.Unmarshal(first, &signed) != nil || ssh.Unmarshal(signed.Signature, &signature) != nil {
 			return ErrMalformed
 		}
-		if signer.Verify(append([]byte(prefix), binding...), &ssh.Signature{Format: signer.Type(), Blob: signed.Signature}) != nil {
+		if signer.Verify(append([]byte(prefix), binding...), &signature) != nil {
 			return errSignature
 		}
 		return nil
