@@ -14,7 +14,6 @@ import {
 import {
   UUID,
   endorse,
-  endorsed,
   openGrant,
   ownerPublicKey,
   ownerSSHKey,
@@ -121,6 +120,21 @@ const agentKey = (resource: MKResource) =>
   sshPublicKey(
     ed25519.getPublicKey(unb64u(resource.monitor_identity_seed, 32)),
   );
+
+// The Perimeter checks its owner's endorsements, whatever type of SSH key that owner has.
+const endorsed = async (
+  monitor: OpenedMonitor,
+  endorsement: unknown,
+  name: string,
+  owner: string,
+  signal?: AbortSignal,
+) =>
+  (await monitor.client.call(
+    "POST",
+    "/endorsed",
+    { endorsement, name, owner },
+    signal,
+  )) === true;
 
 const viaPerimeter = (monitor: OpenedMonitor, instance_id: string): Route => ({
   mode: "perimeter",
@@ -611,12 +625,11 @@ async function grantedSandbox(
     `/api/containers/${grant.id}`,
   )) as Container;
   const owner = ownerKey(row);
-  const inviter = monitor.resource.binding?.owner ?? "";
   if (
     row.id !== grant.id ||
     !isSandbox(row) ||
     !owner ||
-    !(await endorsed(grant.endorsement, name, owner, inviter))
+    !(await endorsed(monitor, grant.endorsement, name, owner, signal))
   )
     throw new Error(
       "This bunker was not shared with you by the Perimeter's owner.",
@@ -691,7 +704,7 @@ export function memberShell(
       () => admitted({ open: "rpc" }),
       async () => (await route.refresh?.(), secure.reverify()),
     )("GET", "/endorsement", undefined, 0, signal);
-    if (!(await endorsed(endorsement, name, owner, inviter)))
+    if (!(await endorsed(monitor, endorsement, name, owner, signal)))
       throw new Error(
         "This bunker was not shared with you by the Perimeter's owner.",
       );

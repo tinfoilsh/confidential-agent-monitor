@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { p256, p384, p521 } from "@noble/curves/nist.js";
+import { p384 } from "@noble/curves/nist.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -108,11 +108,11 @@ const sshString = (bytes: Uint8Array) => {
   out.set(bytes, 4);
   return out;
 };
-// The first count SSH strings in bytes, then the bytes after them.
-export function sshStrings(bytes: Uint8Array, count = Infinity) {
+// The SSH strings that make up bytes.
+export function sshStrings(bytes: Uint8Array) {
   const strings: Uint8Array[] = [];
   let at = 0;
-  while (strings.length < count && at < bytes.length) {
+  while (at < bytes.length) {
     const end =
       at +
       4 +
@@ -121,7 +121,7 @@ export function sshStrings(bytes: Uint8Array, count = Infinity) {
     strings.push(bytes.subarray(at + 4, end));
     at = end;
   }
-  return [strings, bytes.subarray(at)] as const;
+  return strings;
 }
 const magnitude = (value: Uint8Array) =>
   value.subarray(
@@ -134,12 +134,6 @@ const magnitude = (value: Uint8Array) =>
 const mpint = (value: Uint8Array) => {
   const body = concatBytes(Uint8Array.of(0), magnitude(value));
   return sshString(body.subarray(body[1] & 0x80 ? 0 : 1));
-};
-// A magnitude as exactly size big-endian bytes.
-const fixed = (value: Uint8Array, size: number) => {
-  const digits = magnitude(value);
-  if (digits.length > size) fail();
-  return concatBytes(new Uint8Array(size - digits.length), digits);
 };
 // The SSH signature, in wire form, of message by the seed's key.
 export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
@@ -164,104 +158,6 @@ const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const endorse = (name: string, owner: string, seed: Uint8Array) =>
   b64u(ownerSign(endorsementMessage(name, owner), seed));
-// The OpenSSH key types endorsed checks, by how many fields follow the type in their wire form.
-export const SSH_KEY_FIELDS: Record<string, number> = {
-  "ssh-ed25519": 1,
-  "sk-ssh-ed25519@openssh.com": 2,
-  "ecdsa-sha2-nistp256": 2,
-  "ecdsa-sha2-nistp384": 2,
-  "ecdsa-sha2-nistp521": 2,
-  "sk-ecdsa-sha2-nistp256@openssh.com": 3,
-  "ssh-rsa": 2,
-};
-const ECDSA_CURVES: Record<string, typeof p256> = {
-  nistp256: p256,
-  nistp384: p384,
-  nistp521: p521,
-};
-const RSA_HASHES: Record<string, string> = {
-  "rsa-sha2-256": "SHA-256",
-  "rsa-sha2-512": "SHA-512",
-};
-const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-// Checks endorse's signature, or any OpenSSH key's, against key in authorized_keys form or ownerPublicKey's older spelling; anything malformed fails.
-export async function endorsed(
-  signature: unknown,
-  name: string,
-  owner: string,
-  key: string,
-) {
-  try {
-    const [spelled, encoded = ""] = key.trim().split(/[\s:]+/);
-    const legacy = spelled === "ed25519";
-    const raw = Uint8Array.fromBase64(encoded);
-    const [[type, ...fields]] = sshStrings(
-      legacy
-        ? concatBytes(sshString(utf8ToBytes("ssh-ed25519")), sshString(raw))
-        : raw,
-    );
-    const algorithm = text(type);
-    const [[format, blob], rest] = sshStrings(unb64u(signature), 2);
-    const security = algorithm.startsWith("sk-");
-    if (
-      (!legacy && spelled !== algorithm) ||
-      rest.length !== (security ? 5 : 0)
-    )
-      return false;
-    const message = endorsementMessage(name, owner);
-    // A security key signs digests of its application and the message around its flags and counter.
-    const signed = security
-      ? concatBytes(sha256(fields.at(-1)!), rest, sha256(message))
-      : message;
-    if (
-      algorithm === "ssh-ed25519" ||
-      algorithm === "sk-ssh-ed25519@openssh.com"
-    )
-      return (
-        text(format) === algorithm && ed25519.verify(blob, signed, fields[0])
-      );
-    if (algorithm === "ssh-rsa") {
-      const [e, n] = fields.map((field) => b64u(magnitude(field)));
-      const hash = {
-        name: "RSASSA-PKCS1-v1_5",
-        hash: RSA_HASHES[text(format)],
-      };
-      const verifier = await crypto.subtle.importKey(
-        "jwk",
-        { kty: "RSA", e, n },
-        hash,
-        false,
-        ["verify"],
-      );
-      return await crypto.subtle.verify(
-        hash,
-        verifier,
-        new Uint8Array(blob),
-        signed,
-      );
-    }
-    const named = text(fields[0]);
-    const curve = ECDSA_CURVES[named];
-    const half = curve.lengths.signature! / 2;
-    const [[r, s]] = sshStrings(blob);
-    return (
-      text(format) === algorithm &&
-      (algorithm === `ecdsa-sha2-${named}` ||
-        algorithm === `sk-ecdsa-sha2-${named}@openssh.com`) &&
-      // A signature's two equivalent S values are both the owner's, and signers other than this one emit either.
-      curve.verify(
-        concatBytes(fixed(r, half), fixed(s, half)),
-        signed,
-        fields[1],
-        {
-          lowS: false,
-        },
-      )
-    );
-  } catch {
-    return false;
-  }
-}
 // Both the owner's signature and the HPKE info, so the grant also binds the sealed keys.
 const grantMessage = (instance_id: string, key: string) =>
   utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));
