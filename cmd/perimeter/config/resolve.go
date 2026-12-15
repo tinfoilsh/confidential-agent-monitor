@@ -494,6 +494,12 @@ func Reframes(before, after *Config) bool {
 		}
 		return f
 	}
+	for name, id := range before.Identities {
+		// A certificate outlives its identity, and its principal would get whatever its groups do.
+		if _, kept := after.Identities[name]; id.Certificate && !kept {
+			return true
+		}
+	}
 	return !same(frame(before, after), frame(after, before))
 }
 
