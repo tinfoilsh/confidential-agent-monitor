@@ -186,13 +186,7 @@ func (c *Config) ResolveAction(connection, action string) *facts.Operation {
 // A rule that allows is its identity's most specific access.
 func (c *Config) tiersFor(identity string, groups []string, connection string, rules map[string]Rule) tiers {
 	t := tiers{unset: c.accessPath(identity, connection)}
-	var grants []block
-	for id, r := range rules {
-		if r.Allow {
-			grants = append(grants, block{tomlPath("identities", identity, "rules", id), Access{Actions: map[string]Mode{r.Action: ModeAllow}}})
-		}
-	}
-	t.blocks = append(t.blocks, grants)
+	t.blocks = append(t.blocks, ruleBlocks(identity, rules))
 	if a, ok := c.Identities[identity].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("identities", identity, "connections", connection), a}})
 	}
@@ -214,6 +208,16 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 		t.reaches = t.reaches || s.Mode != ModeOff
 	}
 	return t
+}
+
+func ruleBlocks(identity string, rules map[string]Rule) []block {
+	var grants []block
+	for id, r := range rules {
+		if r.Allow {
+			grants = append(grants, block{tomlPath("identities", identity, "rules", id), Access{Actions: map[string]Mode{r.Action: ModeAllow}}})
+		}
+	}
+	return grants
 }
 
 func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
@@ -349,7 +353,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			return fmt.Errorf("%s would get %s on %s beyond your own access", who, key, connection)
 		}
 		// A certificate may combine a block with any groups, so it is judged alone, above what it leaves to them,
-		// and by its strictest entry, which caps unrecognized requests whatever it joins.
+		// and by its strictest entry, which caps unrecognized requests whatever it joins; any certificate identity's rule may answer its asks.
 		joinable := func(who string, had, has, was, now tiers) error {
 			if err := cmp.Or(beyond(who, was, now), beyond(who, had, has)); err != nil {
 				return err
@@ -379,12 +383,30 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			if err := beyond("identity "+name, before.tiersFor(name, was.Groups, connection, nil), standing); err != nil {
 				return err
 			}
+			if now.Certificate {
+				had, has := alone(tomlPath("identities", name), was.Connections, connection), alone(tomlPath("identities", name), now.Connections, connection)
+				has.blocks, has.waives = [][]block{ruleBlocks(name, granted), has.blocks[0]}, standing.waives
+				groups := anyGroup(after, connection)
+				if err := joinable("identity "+name, had, has, tiers{blocks: [][]block{had.blocks[0], groups}}, tiers{blocks: [][]block{has.blocks[1], groups}, waives: standing.waives}); err != nil {
+					return err
+				}
+			}
+		}
+		answered := map[string]Rule{}
+		for name, id := range after.Identities {
+			for rule, r := range id.Rules {
+				if id.Certificate {
+					answered[name+"/"+rule] = r
+				}
+			}
 		}
 		groups := maps.Collect(maps.All(before.Groups))
 		maps.Copy(groups, after.Groups)
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
 			had, has := alone(tomlPath("groups", name), before.Groups[name].Connections, connection), alone(tomlPath("groups", name), after.Groups[name].Connections, connection)
-			if err := joinable("group "+name, had, has, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)); err != nil {
+			wide := after.tiersFor("", []string{name}, connection, nil)
+			wide.waives, has.waives = waiver(answered, connection), waiver(answered, connection)
+			if err := joinable("group "+name, had, has, before.tiersFor("", []string{name}, connection, nil), wide); err != nil {
 				return err
 			}
 		}
@@ -400,6 +422,17 @@ func alone(path string, connections map[string]Access, connection string) tiers 
 	}
 	t.floor = floor(t.blocks)
 	return t
+}
+
+// Every group's block in one tier gives the most any mix of groups can.
+func anyGroup(c *Config, connection string) []block {
+	var blocks []block
+	for name, g := range c.Groups {
+		if a, ok := g.Connections[connection]; ok {
+			blocks = append(blocks, block{tomlPath("groups", name, "connections", connection), a})
+		}
+	}
+	return blocks
 }
 
 func loosened(was, now tiers, own Setting) bool {
