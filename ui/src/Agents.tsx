@@ -432,14 +432,15 @@ function AddSandbox(props: { class: string }) {
     </Show>
   );
 }
-// Adds a member or TRUSTED DEVICE by its key, named like the CLI names
-// devices (`device-<hash>`) so it sorts with the others. A local Perimeter
-// also adds bunkers here by name; a deployed one gets them from the dashboard.
+// Adds a member by name and key, or a TRUSTED DEVICE by its key, named like
+// the CLI names devices (`device-<hash>`) so it sorts with the others. A
+// local Perimeter also adds bunkers here by name; a deployed one gets them
+// from the dashboard.
 export function AddAgent() {
   const m = useMonitor(),
     [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
-    [bunkerName, setBunkerName] = createSignal(""),
+    [nameInput, setNameInput] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]),
     [admin, setAdmin] = createSignal(false);
@@ -449,7 +450,7 @@ export function AddAgent() {
     if (/^(ssh-|ecdsa-|sk-)/.test(type ?? "") && blob) return `${type} ${blob}`;
   };
   const target = () =>
-    kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");
+    kind() === "device" ? owner.deviceName(parsed() ?? "") : nameInput();
   const preset = () =>
     (Object.keys(owner.DEVICE_PRESETS) as owner.DevicePreset[]).find((p) =>
       owner.same(owner.devicePreset(m.view()!, p), draft()),
@@ -479,9 +480,9 @@ export function AddAgent() {
       if (!pub) throw new Error("Paste an SSH public key.");
       if (m.view()!.config.identities?.[name])
         throw new Error(
-          bunker
-            ? "This name is already in use."
-            : "This key is already in use.",
+          kind() === "device"
+            ? "This key is already in use."
+            : "This name is already in use.",
         );
       const unlock = admins() && admin();
       const records = await Promise.all(
@@ -552,16 +553,16 @@ export function AddAgent() {
             />
           )}
         </Show>
-        <Show when={kind() === "bunker"}>
+        <Show when={kind() !== "device"}>
           <label>
             Name
             <input
               required
               pattern="[a-z0-9][a-z0-9\-]{0,62}"
               title="Lowercase letters, digits and hyphens"
-              value={bunkerName()}
-              onInput={(e) => setBunkerName(e.currentTarget.value)}
-              placeholder="work"
+              value={nameInput()}
+              onInput={(e) => setNameInput(e.currentTarget.value)}
+              placeholder={kind() === "bunker" ? "work" : "alice"}
             />
           </label>
         </Show>
