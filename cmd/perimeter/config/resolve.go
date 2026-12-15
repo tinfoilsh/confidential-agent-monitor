@@ -490,12 +490,21 @@ func waiver(rules map[string]Rule, connection string) func([]string, string) boo
 
 // Reframes reports whether after changes anything besides what identities and groups are granted, which only the owner may.
 func Reframes(before, after *Config) bool {
-	frame := func(c *Config) Config {
+	frame := func(c, other *Config) Config {
 		f := *c
-		f.Identities, f.Groups = nil, nil
+		f.Identities, f.Groups = map[string]Identity{}, nil
+		for name, id := range c.Identities {
+			// Who signs in as an identity, and the groups a certificate adds to, decide whom its grants reach.
+			if _, kept := other.Identities[name]; kept {
+				f.Identities[name] = Identity{Key: id.Key, Certificate: id.Certificate}
+				if id.Certificate {
+					f.Identities[name] = Identity{Certificate: true, Groups: slices.Sorted(slices.Values(id.Groups))}
+				}
+			}
+		}
 		return f
 	}
-	return !same(frame(before), frame(after))
+	return !same(frame(before, after), frame(after, before))
 }
 
 // Values compare as the policy encodes them, and one that does not encode compares unequal.
