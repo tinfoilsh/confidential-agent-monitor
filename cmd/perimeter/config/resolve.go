@@ -387,7 +387,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 						covered = []ActionNode{{Key: cover.Action}}
 					}
 					r.Cover, r.Allow = cover, true
-					if key := beyond(before.tiersFor("", nil, connection, nil), before.tiersFor("", nil, connection, map[string]Rule{id: r}), covered); key != "" {
+					if key := beyond(before.tiersFor(name, was.Groups, connection, nil), before.tiersFor(name, was.Groups, connection, map[string]Rule{id: r}), covered); key != "" {
 						return fmt.Errorf("rule %s would give identity %s %s on %s beyond your own access", id, name, key, connection)
 					}
 				}
