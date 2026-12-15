@@ -5,12 +5,7 @@ import { askText } from "../components";
 import type { BunkerMembers } from "../monitor";
 import type { ShellOpen, ShellOpener, View } from "../owner";
 import { identityData } from "../owner";
-import {
-  openShell,
-  rpcChannel,
-  type OwnerChannel,
-  type Session,
-} from "./channel";
+import { openShell, rpcChannel } from "./channel";
 import {
   UUID,
   endorse,
@@ -24,7 +19,12 @@ import {
   type MKResource,
 } from "./contract";
 import * as keys from "./keys";
-import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
+import {
+  attestedKey,
+  checkHostKey,
+  ownerRelay,
+  type OpenedMonitor,
+} from "./monitors";
 import {
   isSandbox,
   monitorOf,
@@ -35,7 +35,6 @@ import {
 import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
-  OWNER_SOCKET,
   imagePattern,
   measuredEnv,
   sandboxImage,
@@ -47,8 +46,6 @@ import {
 const PROTOCOL = "sandbox-owner-v1";
 // The bunker closes a session whose key it does not admit with this reason.
 const REFUSED_KEY = "invalid_signature";
-const ATTESTATION = "/.well-known/tinfoil-attestation";
-const OWNER_ATTESTATION = "/owner/attestation";
 const REGISTRY_ACCOUNT = "/api/config-registry/v2/account";
 const VOLUMES = "/api/volumes";
 const HOST = /^[a-z0-9.-]+$/;
@@ -60,13 +57,10 @@ export type SandboxStatus = {
   monitor_identity: string | null;
   monitor_host_key: string | null;
 };
-type RelayReply = { status: number; body: string };
 type Route = {
+  scope: Scope;
   mode: SandboxMode;
   registry: string;
-  attest: (nonce: string, signal?: AbortSignal) => Promise<Response>;
-  open: (session: Session, signal?: AbortSignal) => Promise<OwnerChannel>;
-  refresh?: () => Promise<unknown>;
 };
 
 // Sandbox identity that is not on its Monitor; only an explicit restore re-adds it.
@@ -136,27 +130,15 @@ const endorsed = async (
     signal,
   )) === true;
 
-const viaPerimeter = (monitor: OpenedMonitor, instance_id: string): Route => ({
+const perimeterRoute = (monitor: OpenedMonitor): Route => ({
+  scope: monitor.scope,
   mode: "perimeter",
   registry: monitor.registry,
-  attest: async (nonce, signal) => {
-    const reply = (await monitor.client.call(
-      "POST",
-      "/sandboxes/relay",
-      { instance_id, nonce },
-      signal,
-    )) as RelayReply;
-    return new Response(new Uint8Array(unb64u(reply.body)), {
-      status: reply.status,
-    });
-  },
-  open: (session, signal) => monitor.relay(instance_id, session, signal),
-  refresh: monitor.refresh,
 });
 
-// One sandbox measuring owner, reached through its Monitor's relay or directly.
+// One sandbox measuring owner, reached through Controlplane's relay.
 // Its sessions handshake with the attested owner-session key and are signed by
-// seed, the owner's or a member's, so Monitor carries only ciphertext.
+// seed, the owner's or a member's, so Controlplane carries only ciphertext.
 async function bunkerChannel(
   route: Route,
   row: Container,
@@ -178,22 +160,20 @@ async function bunkerChannel(
   else if (localStorage.getItem(approvedImage(owner)) !== image)
     throw new ApprovalRequired(owner, image);
   signal.throwIfAborted();
+  const relay = ownerRelay(route.scope, row.id);
   const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
     verifier: await Verifier.create(target.verifier),
-    attestationFetch: async (input, init) => {
-      const url = new URL(String(input));
-      const nonce = url.searchParams.get("nonce") ?? "";
-      if (url.pathname !== ATTESTATION || !/^[0-9a-f]{64}$/.test(nonce))
-        throw new Error("Refused bunker attestation request.");
-      return route.attest(nonce, init?.signal ?? undefined);
-    },
+    attestationFetch: relay.attestationFetch,
     signal,
   });
-  const connect = async (hello: object, signal?: AbortSignal) => {
-    await secure.ensureVerified({ signal });
+  const connect = async (hello: object, at?: AbortSignal) => {
+    await secure.ensureVerified({ signal: at });
     const serverKey = attestedKey(secure, "owner-session");
     hello = { key: ownerSSHKey(seed), ...hello };
-    return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, signal);
+    return relay.open(
+      [{ serverKey, prologue: PROTOCOL, seed, hello }],
+      at ? AbortSignal.any([signal, at]) : signal,
+    );
   };
   return { secure, connect };
 }
@@ -218,7 +198,7 @@ export async function sandboxClient(
   );
   const call = rpcChannel(
     () => connect({ open: "rpc", grant: admin?.grant }),
-    async () => (await route.refresh?.(), secure.reverify()),
+    () => secure.reverify(),
   );
 
   return {
@@ -388,7 +368,7 @@ export async function connectSandbox({
     : monitor.scope.signal;
   const { row, resource, binding } = (await resolve(monitor, id, true))!;
   const sandbox = await sandboxClient(
-    viaPerimeter(monitor, binding.instance_id!),
+    perimeterRoute(monitor),
     row,
     resource,
     binding,
@@ -423,18 +403,10 @@ export async function openBunker(
   signal = AbortSignal.any([signal, scope.signal]);
   const { row, resource, binding } = (await resolve({ scope }, id, true))!;
   const account = (await scope.api(REGISTRY_ACCOUNT)) as { scope: string };
-  const container = `/api/containers/${row.id}`;
   const route: Route = {
+    scope,
     mode: "perimeterless",
     registry: account.scope,
-    attest: (nonce, at) =>
-      scope.fetch(`${container}${OWNER_ATTESTATION}?nonce=${nonce}`, at),
-    open: (session, at) =>
-      scope.channel(
-        `${container}${OWNER_SOCKET}`,
-        [session],
-        at ? AbortSignal.any([signal, at]) : signal,
-      ),
   };
   const sandbox = await sandboxClient(route, row, resource, binding, signal);
   if ((await sandbox.status(signal)).volume !== "unlocked")
@@ -467,7 +439,7 @@ export async function relinkSandboxes(
         const agent = agentKey(resource);
         if (!identities.some((identity) => identity.key === agent)) return;
         const sandbox = await sandboxClient(
-          viaPerimeter(monitor, binding.instance_id!),
+          perimeterRoute(monitor),
           resolved.row,
           resource,
           binding,
@@ -550,7 +522,7 @@ export function bunkerMembers(
       const found = (await resolve(monitor, row.id, true))!;
       const sandbox = await approving(name, () =>
         sandboxClient(
-          viaPerimeter(monitor, found.binding.instance_id!),
+          perimeterRoute(monitor),
           found.row,
           found.resource,
           found.binding,
@@ -646,7 +618,7 @@ async function grantedSandbox(
     storage_key: disk_key,
   };
   const sandbox = await sandboxClient(
-    viaPerimeter(monitor, instance_id),
+    perimeterRoute(monitor),
     row,
     resource,
     { ...monitor.resource.binding!, instance_id },
@@ -684,9 +656,8 @@ export function memberShell(
     if (row.id !== id || !isSandbox(row) || !owner)
       throw new Error("This bunker changed since its owner added you.");
     const instance_id = measuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
-    const route = viaPerimeter(monitor, instance_id);
     const { secure, connect } = await bunkerChannel(
-      route,
+      perimeterRoute(monitor),
       row,
       owner,
       seed,
@@ -702,7 +673,7 @@ export function memberShell(
       });
     const endorsement = await rpcChannel(
       () => admitted({ open: "rpc" }),
-      async () => (await route.refresh?.(), secure.reverify()),
+      () => secure.reverify(),
     )("GET", "/endorsement", undefined, 0, signal);
     if (!(await endorsed(monitor, endorsement, name, owner, signal)))
       throw new Error(

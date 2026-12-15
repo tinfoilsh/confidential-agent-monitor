@@ -1,12 +1,13 @@
 import { Verifier } from "@tinfoilsh/verifier";
-import { EnclaveHTTPClient } from "tinfoil";
+import { EnclaveHTTPClient, type Fetch } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
-import { openChannel, rpcChannel, type Session } from "./channel";
+import { rpcChannel, type Session } from "./channel";
 import { ownerSSHKey, sshPublicKey, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
 import {
+  OWNER_SOCKET,
   monitorDigest,
   registryTarget,
   verifyImage,
@@ -15,6 +16,7 @@ import {
 
 const SPKI = "https://tinfoil.sh/key/spki/v1";
 const PROTOCOL = "monitor-owner-v1";
+const ATTESTATION = "/.well-known/tinfoil-attestation";
 const ED25519_SPKI = /^302a300506032b6570032100([0-9a-f]{64})$/;
 const X25519_SPKI = /^302a300506032b656e032100([0-9a-f]{64})$/;
 
@@ -33,24 +35,33 @@ export function attestedKey(
   return hex(key);
 }
 
+// Controlplane relays a Perimeter's or bunker's nonced attestation and owner sockets unchanged.
+export function ownerRelay(scope: Scope, id: string) {
+  const container = `/api/containers/${id}`;
+  const attestationFetch: Fetch = async (input, init) => {
+    const url = new URL(String(input));
+    const nonce = url.searchParams.get("nonce") ?? "";
+    if (url.pathname !== ATTESTATION || !/^[0-9a-f]{64}$/.test(nonce))
+      throw new Error("Refused attestation request.");
+    return scope.fetch(
+      `${container}/owner/attestation?nonce=${nonce}`,
+      init?.signal ?? undefined,
+    );
+  };
+  const open = (sessions: Session[], signal?: AbortSignal) =>
+    scope.channel(`${container}${OWNER_SOCKET}`, sessions, signal);
+  return { attestationFetch, open };
+}
+
 // The SDK owns attestation and its refresh; owner sessions use the attested owner-session key.
 export async function attestMonitor(
   { url, reference, registry }: RegistryTarget,
+  attestationFetch: Fetch,
   signal: AbortSignal,
 ) {
-  const relay =
-    import.meta.env.DEV && location.origin === "https://local.tinfoil.sh"
-      ? location.origin
-      : undefined;
   const client = await EnclaveHTTPClient.create(new URL(url).host, reference, {
     verifier: await Verifier.create({ configRegistryIDs: [registry] }),
-    attestationFetch: relay
-      ? (input, init) => {
-          const doc = new URL(String(input));
-          doc.searchParams.set("enclave", doc.host);
-          return fetch(relay + doc.pathname + doc.search, init);
-        }
-      : undefined,
+    attestationFetch,
     signal,
   });
   signal.throwIfAborted();
@@ -146,6 +157,7 @@ const pin = ({ connections }: Container) =>
   `${connections?.production?.url} ${connections?.production?.config_name} ${connections?.production?.config_digest}`;
 
 async function attach(
+  relay: ReturnType<typeof ownerRelay>,
   row: Container,
   owner: string,
   registry: string,
@@ -159,8 +171,7 @@ async function attach(
   const target = registryTarget(row, config, registry);
   return {
     pin: pin(row),
-    url: `wss://${row.domain}/owner/ws`,
-    ...(await attestMonitor(target, signal)),
+    ...(await attestMonitor(target, relay.attestationFetch, signal)),
   };
 }
 
@@ -190,12 +201,13 @@ export async function openMonitor({
     "/api/config-registry/v2/account",
   )) as { scope: string };
   signal.throwIfAborted();
-  let link = await attach(row, owner, registry, signal);
+  const relay = ownerRelay(scope, id);
+  let link = await attach(relay, row, owner, registry, signal);
   let reopening: Promise<void> | undefined;
   const reopen = async (stale: typeof link, cause: unknown) => {
     const next = await resolve(scope, id).catch(() => undefined);
     if (!next || pin(next.row) === stale.pin) throw cause;
-    const reopened = attach(next.row, owner, registry, signal).then(
+    const reopened = attach(relay, next.row, owner, registry, signal).then(
       (attached) => void (link = attached),
       () => {
         throw new Error("The Perimeter was updated. Reload to continue.");
@@ -221,16 +233,9 @@ export async function openMonitor({
     seed,
     hello: { key: resource.owner_public_key, ...hello },
   });
-  // A sandbox session runs inside a relay socket, so Monitor carries only its ciphertext.
-  const relay = async (instance_id: string, inner: Session, at?: AbortSignal) =>
-    openChannel(
-      link.url,
-      [await session({ open: "relay", instance_id }, at), inner],
-      AbortSignal.any(at ? [signal, at] : [signal]),
-    );
   let floor = resource.min_generation!;
   const call = rpcChannel(
-    async () => openChannel(link.url, [await session({ open: "rpc" })], signal),
+    async () => relay.open([await session({ open: "rpc" })], signal),
     refresh,
   );
   const storageKey = unb64u(resource.storage_key, 32).toBase64();
@@ -286,7 +291,6 @@ export async function openMonitor({
     client,
     snapshot,
     hostKey,
-    relay,
     refresh,
     scope,
     registry,
