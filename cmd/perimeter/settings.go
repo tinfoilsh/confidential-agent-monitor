@@ -72,6 +72,7 @@ type settingsWrite struct {
 var (
 	errPolicyConflict = httpError{errors.New("policy changed; reload it and review a new diff before applying"), http.StatusConflict}
 	errPolicyFile     = httpError{errors.New("the policy is loaded from a file; change it there"), http.StatusForbidden}
+	errOwnerFrame     = httpError{errors.New("only the owner changes anything in a policy besides what identities and groups are granted"), http.StatusForbidden}
 )
 
 var errCredentialChanged = errors.New("credential changed; start again")
@@ -117,6 +118,9 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 		return errUnlockOwner
 	}
 	if c, _ := callerFrom(ctx); c.Name != config.OwnerName {
+		if config.Reframes(current.Config, cfg) {
+			return errOwnerFrame
+		}
 		p, _ := s.identities.Lookup(c.Key)
 		if err := config.Exceeds(current.Config, cfg, p); err != nil {
 			return httpError{err, http.StatusForbidden}

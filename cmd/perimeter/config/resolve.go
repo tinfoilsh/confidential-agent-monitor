@@ -424,6 +424,16 @@ func raised(was, now, own tiers, lineage, effects []string) bool {
 	return false
 }
 
+// Reframes reports whether after changes anything besides what identities and groups are granted, which only the owner may.
+func Reframes(before, after *Config) bool {
+	frame := func(c *Config) Config {
+		f := *c
+		f.Identities, f.Groups, f.NameByFingerprint, f.Presets, f.operations, f.specs, f.trees = nil, nil, nil, nil, nil, nil, nil
+		return f
+	}
+	return !reflect.DeepEqual(frame(before), frame(after))
+}
+
 func (c *Config) staleRules() map[string]map[string]string {
 	stale := map[string]map[string]string{}
 	for name, id := range c.Identities {
