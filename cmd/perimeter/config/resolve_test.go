@@ -22,6 +22,7 @@ const (
 	boundConnection  = "c"
 	boundWriter      = "writer"
 	boundStranger    = "stranger"
+	boundCertified   = "certified"
 	boundPreset      = `{"title":"T","catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
@@ -34,7 +35,7 @@ var (
 	boundEffects   = []string{"read", "write", "delete", "send", "session", EffectUnknown}
 	boundActions   = []string{"doc", "doc.read", "doc.write", "doc.write.force", "mail.send"}
 	boundGroups    = []string{"g1", "g2"}
-	boundNames     = []string{boundWriter, "x", "y"}
+	boundNames     = []string{boundWriter, "x", "y", boundCertified}
 	boundParams    = []map[string]any{nil, {"repo": "r1"}, {"repo": "r2"}}
 	boundGroupSets = [][]string{nil, {"g1"}, {"g2"}, {"g1", "g2"}}
 	boundRuleIDs   = []string{"r1", "r2", "r3"}
@@ -51,7 +52,7 @@ type boundRequest struct {
 	kind   string
 }
 
-// Whatever policy write Exceeds accepts, no principal resolves any request higher than before or than the writer's standing access does.
+// Whatever policy write Reframes and Exceeds accept, no principal resolves any request higher than before or than the writer's standing access does.
 func TestExceedsBoundsAccess(t *testing.T) {
 	preset, err := catalog.Decode([]byte(boundPreset))
 	if err != nil {
@@ -59,6 +60,9 @@ func TestExceedsBoundsAccess(t *testing.T) {
 	}
 	keys := map[string]string{}
 	for i, name := range boundNames {
+		if name == boundCertified {
+			continue
+		}
 		key, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{byte(i + 1)}, ed25519.SeedSize)).Public())
 		if err != nil {
 			t.Fatal(err)
@@ -71,13 +75,20 @@ func TestExceedsBoundsAccess(t *testing.T) {
 		drawn := drawPolicy(r, keys, nil)
 		before, after := boundConfig(t, preset, drawn), boundConfig(t, preset, drawPolicy(r, keys, &drawn))
 		writer := before.Identities[boundWriter].Groups
-		if Exceeds(before, after, facts.Principal{Name: boundWriter, Groups: writer}) != nil {
+		if Reframes(before, after) || Exceeds(before, after, facts.Principal{Name: boundWriter, Groups: writer}) != nil {
 			continue
 		}
 		accepted++
 		principals := [][3]any{}
 		for _, name := range boundNames {
 			principals = append(principals, [3]any{name, before.Identities[name].Groups, after.Identities[name].Groups})
+		}
+		// A certificate adds the groups it names to those its identity declares.
+		for _, groups := range boundGroupSets {
+			union := func(declared []string) []string {
+				return slices.Compact(slices.Sorted(slices.Values(slices.Concat(declared, groups))))
+			}
+			principals = append(principals, [3]any{boundCertified, union(before.Identities[boundCertified].Groups), union(after.Identities[boundCertified].Groups)})
 		}
 		for _, groups := range boundGroupSets {
 			principals = append(principals, [3]any{boundStranger, groups, groups})
@@ -87,10 +98,6 @@ func TestExceedsBoundsAccess(t *testing.T) {
 			for _, p := range principals {
 				name, was, now := p[0].(string), p[1].([]string), p[2].([]string)
 				had := grade(before, name, was, q, true)
-				// Sessions and unrecognized requests resolve across a principal's whole mix of groups, which Exceeds does not enumerate.
-				if len(now) > 1 && q.op == nil {
-					continue
-				}
 				for effect, got := range grade(after, name, now, q, true) {
 					if got > max(had[effect], own[effect]) {
 						t.Fatalf("seed %d: %s in %v gets %s at %d on %+v with %v (%s); it had %d and the writer holds %d",
@@ -110,7 +117,7 @@ func drawPolicy(r *rand.Rand, keys map[string]string, base *boundPolicy) boundPo
 	keep := func() bool { return base != nil && r.IntN(boundKeepOdds) != 0 }
 	p := boundPolicy{map[string]Identity{}, map[string]Group{}}
 	for _, name := range boundNames {
-		id := Identity{Key: keys[name], Connections: map[string]Access{}, Rules: map[string]Rule{}}
+		id := Identity{Key: keys[name], Certificate: keys[name] == "", Connections: map[string]Access{}, Rules: map[string]Rule{}}
 		if keep() {
 			id.Groups = base.identities[name].Groups
 		} else {
