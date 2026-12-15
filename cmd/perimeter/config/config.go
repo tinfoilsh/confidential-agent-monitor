@@ -253,6 +253,9 @@ func (c *Config) validate(operations OperationLister) error {
 	}
 	c.NameByFingerprint = map[string]string{}
 	for name, id := range c.Identities {
+		if name == "" {
+			return errors.New("an identity needs a name")
+		}
 		if name == OwnerName {
 			return fmt.Errorf("identity name %s is reserved for the owner", name)
 		}
