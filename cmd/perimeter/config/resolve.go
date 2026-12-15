@@ -361,13 +361,19 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
 		}
 		own, nodes := access(before, p.Name, p.Groups), after.trees[connection]
+		beyond := func(was, now tiers) string {
+			if raised(was, now, own, nil, []string{"session", EffectUnknown}) {
+				return "sessions or unrecognized requests"
+			}
+			return widened(was, now, own, nodes)
+		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
-			if key := widened(access(before, name, before.Identities[name].Groups), access(after, name, after.Identities[name].Groups), own, nodes); key != "" {
+			if key := beyond(access(before, name, before.Identities[name].Groups), access(after, name, after.Identities[name].Groups)); key != "" {
 				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Groups)) {
-			if key := widened(access(before, "", []string{name}), access(after, "", []string{name}), own, nodes); key != "" {
+			if key := beyond(access(before, "", []string{name}), access(after, "", []string{name})); key != "" {
 				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
 			}
 		}
@@ -377,18 +383,24 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 
 func widened(was, now, own tiers, nodes []ActionNode) string {
 	for _, n := range nodes {
-		lineage := catalog.Lineage(n.Key)
-		had, held := was.modes(lineage, n.Effects), own.modes(lineage, n.Effects)
-		for e, s := range now.modes(lineage, n.Effects) {
-			if rank := modeRank[s.Mode]; rank > modeRank[had[e].Mode] && rank > modeRank[held[e].Mode] {
-				return n.Key
-			}
+		if raised(was, now, own, catalog.Lineage(n.Key), n.Effects) {
+			return n.Key
 		}
 		if key := widened(was, now, own, n.Children); key != "" {
 			return key
 		}
 	}
 	return ""
+}
+
+func raised(was, now, own tiers, lineage, effects []string) bool {
+	had, held := was.modes(lineage, effects), own.modes(lineage, effects)
+	for e, s := range now.modes(lineage, effects) {
+		if rank := modeRank[s.Mode]; rank > modeRank[had[e].Mode] && rank > modeRank[held[e].Mode] {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *Config) staleRules() map[string]map[string]string {
