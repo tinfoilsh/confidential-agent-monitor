@@ -30,6 +30,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/slots"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/ssh"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tcp"
+	"github.com/tinfoilsh/confidential-agent-monitor/connector/teleport"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/tinfoil"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/udp"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/web"
@@ -87,6 +88,7 @@ var parsers = map[string]func(config.ConnectionSpec, *Setup) error{
 	"mqtt":        parseEndpoint,
 	"nats":        parseEndpoint,
 	"postgres":    parseEndpoint,
+	"teleport":    parseTeleport,
 }
 
 func Supported(protocol string, development bool) bool {
@@ -182,6 +184,20 @@ func parseTCP(spec config.ConnectionSpec, p *Setup) error {
 	p.Flow = func(facts.Observation) Flow { return opaqueFlow }
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		return connector.Instance{Serve: t.Handler(h.Dial, RelayDrain)}, nil
+	}
+	return nil
+}
+
+func parseTeleport(spec config.ConnectionSpec, p *Setup) error {
+	t, err := teleport.Parse(spec.Config)
+	if err != nil {
+		return err
+	}
+	p.Claim, p.Hosts, p.Discovery = t.Claim, []string{t.Host()}, []string{t.Address()}
+	p.SecretNames, p.ListsPlaceholders = []string{"token"}, true
+	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
+		return connector.Instance{Serve: t.Handler(teleport.Host{Dial: h.Dial, TLS: h.TLS, Placeholder: h.Placeholder("token"), Drain: RelayDrain,
+			Token: func(ctx context.Context) (string, error) { return h.Secret(ctx, "token") }})}, nil
 	}
 	return nil
 }
