@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
@@ -354,26 +355,46 @@ func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool
 	return covers
 }
 
-// Exceeds names an access the after policy gives an identity or group beyond both what it had and what p had before.
+// Exceeds names an access the after policy gives an identity or group beyond both what it had and what p holds without rules.
+// A rule it adds or changes is judged as granting everything it covers, as an approval it waives may.
 func Exceeds(before, after *Config, p facts.Principal) error {
 	for _, connection := range after.connectionNames() {
-		access := func(c *Config, identity string, groups []string) tiers {
-			return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
-		}
-		own, nodes := access(before, p.Name, p.Groups), after.trees[connection]
-		beyond := func(was, now tiers) string {
+		own, nodes := before.tiersFor(p.Name, p.Groups, connection, nil), after.trees[connection]
+		beyond := func(was, now tiers, nodes []ActionNode) string {
 			if raised(was, now, own, nil, []string{"session", EffectUnknown}) {
 				return "sessions or unrecognized requests"
 			}
 			return widened(was, now, own, nodes)
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
-			if key := beyond(access(before, name, before.Identities[name].Groups), access(after, name, after.Identities[name].Groups)); key != "" {
+			was, now := before.Identities[name], after.Identities[name]
+			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, nil), nodes); key != "" {
 				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
+			}
+			for _, id := range slices.Sorted(maps.Keys(now.Rules)) {
+				r := now.Rules[id]
+				if old, kept := was.Rules[id]; kept && reflect.DeepEqual(old, r) {
+					continue
+				}
+				for _, cover := range r.Grants {
+					if cover.Connection != connection {
+						continue
+					}
+					covered := find(nodes, cover.Action)
+					if op := after.ruleOperation(cover); cover.Operation != "" && op != nil {
+						covered = []ActionNode{{Key: op.Action, Effects: op.Effects}}
+					} else if covered == nil {
+						covered = []ActionNode{{Key: cover.Action}}
+					}
+					r.Cover, r.Allow = cover, true
+					if key := beyond(before.tiersFor("", nil, connection, nil), before.tiersFor("", nil, connection, map[string]Rule{id: r}), covered); key != "" {
+						return fmt.Errorf("rule %s would give identity %s %s on %s beyond your own access", id, name, key, connection)
+					}
+				}
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Groups)) {
-			if key := beyond(access(before, "", []string{name}), access(after, "", []string{name})); key != "" {
+			if key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), nodes); key != "" {
 				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
 			}
 		}

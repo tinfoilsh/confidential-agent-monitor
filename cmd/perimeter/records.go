@@ -40,7 +40,6 @@ var (
 	errRecordGone  = httpError{errors.New("this request is no longer in the activity log"), http.StatusNotFound}
 	errNoAgent     = httpError{errRemoved, http.StatusForbidden}
 	errAnswerStale = httpError{errors.New("the request changed; review it again"), http.StatusConflict}
-	errSaveBeyond  = httpError{errors.New("only what your own access allows outright can be saved as a rule"), http.StatusForbidden}
 )
 
 type Answer struct {
@@ -237,7 +236,7 @@ func (r *record) restore() error {
 	return err
 }
 
-func (s held) ruleChange(r *record, scope map[string]any, minutes int, by caller) ([]tomledit.Change, error) {
+func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomledit.Change, error) {
 	f := r.summaryFacts()
 	if f.Kind == config.KindAdmission {
 		return nil, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
@@ -248,14 +247,6 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int, by caller
 	p, exists := s.identities.Lookup(f.Principal.Key)
 	if !exists || p.Name != f.Principal.Name {
 		return nil, errors.New("the requesting identity was revoked or replaced")
-	}
-	if st := s.settings.Load(); by.Name != config.OwnerName {
-		saver, _ := s.identities.Lookup(by.Key)
-		for _, m := range st.EffectModes(saver.Name, saver.Groups, f.Connection, f.Operation, config.KindOperation, st.LiveRules(saver.Name, f.Connection)) {
-			if m.Mode != config.ModeAllow {
-				return nil, errSaveBeyond
-			}
-		}
 	}
 	identity, declared := s.settings.Load().Identities[p.Name]
 	if !declared {
@@ -388,7 +379,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			if r.facts != nil {
 				scope = r.facts.scope()
 			}
-			return h.ruleChange(r, scope, input.Minutes, c)
+			return h.ruleChange(r, scope, input.Minutes)
 		}, check: func(h held) error {
 			current, err := h.findAnswerable(id, input, revision)
 			if err == nil && current != saved.record {
