@@ -107,12 +107,10 @@ func (b block) cover(lineage []string, effect string) (Setting, bool) {
 }
 
 type tiers struct {
-	blocks  [][]block
-	actions map[string]Setting
-	unset   string
-	reaches bool
+	blocks [][]block
+	unset  string
 	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest entry of the access.
-	floor *Setting
+	floored bool
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -120,7 +118,10 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	if len(effects) == 0 {
 		effects = []string{EffectUnknown}
 	}
-	capped := t.floor != nil && unmatched(lineage, effects)
+	var ceiling *Setting
+	if t.floored && unmatched(lineage, effects) {
+		ceiling = floor(t.blocks)
+	}
 	modes := map[string]Setting{}
 	for _, e := range effects {
 		s, covered := Setting{ModeOff, t.unset}, false
@@ -135,8 +136,8 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 				break
 			}
 		}
-		if capped && modeRank[t.floor.Mode] < modeRank[s.Mode] {
-			s = *t.floor
+		if ceiling != nil && modeRank[ceiling.Mode] < modeRank[s.Mode] {
+			s = *ceiling
 		}
 		modes[e] = s
 	}
@@ -198,13 +199,7 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 	if a, ok := c.Groups[GlobalGroup].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("groups", GlobalGroup, "connections", connection), a}})
 	}
-	t.actions, t.floor = c.actionSettings(t, connection), floor(t.blocks)
-	for e := range Vocabulary {
-		t.reaches = t.reaches || t.modes(nil, []string{e})[e].Mode != ModeOff
-	}
-	for _, s := range t.actions {
-		t.reaches = t.reaches || s.Mode != ModeOff
-	}
+	t.floored = true
 	return t
 }
 
@@ -219,6 +214,8 @@ func ruleBlocks(identity string, rules map[string]Rule) []block {
 }
 
 func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
+	// A configured action lists its own setting, whatever caps an unrecognized request.
+	t.floored = false
 	actions := map[string]Setting{}
 	for _, b := range slices.Concat(t.blocks...) {
 		for a := range b.access.Actions {
@@ -240,7 +237,7 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
 	t := c.tiersFor(identity, groups, connection, nil)
-	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
+	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: c.actionSettings(t, connection)}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
 	}
@@ -262,7 +259,12 @@ func (t tiers) level() Level {
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
-	return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).reaches
+	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
+	settings := slices.Collect(maps.Values(c.actionSettings(t, connection)))
+	for e := range Vocabulary {
+		settings = append(settings, t.modes(nil, []string{e})[e])
+	}
+	return slices.ContainsFunc(settings, func(s Setting) bool { return s.Mode != ModeOff })
 }
 
 // A session opens on any live rule that allows; each request in it needs the rules that cover it.
@@ -416,7 +418,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 
 // Tiers with nothing beneath them, as when another of a principal's groups decides what they leave out.
 func alone(stack ...[]block) tiers {
-	return tiers{blocks: stack, floor: floor(stack)}
+	return tiers{blocks: stack, floored: true}
 }
 
 func loosened(was, now, writer tiers) bool {
@@ -426,7 +428,7 @@ func loosened(was, now, writer tiers) bool {
 		}
 		return modeRank[s.Mode]
 	}
-	return rank(now.floor) > max(rank(was.floor), modeRank[writer.modes(nil, []string{EffectUnknown})[EffectUnknown].Mode])
+	return rank(floor(now.blocks)) > max(rank(floor(was.blocks)), modeRank[writer.modes(nil, []string{EffectUnknown})[EffectUnknown].Mode])
 }
 
 // One stack of a principal's blocks before and after a write, held against the writer's own.
