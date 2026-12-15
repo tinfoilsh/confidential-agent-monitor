@@ -349,10 +349,6 @@ export const sandboxImage = (
   if (expect.mode === "perimeterless") {
     expected["cvm-network"] = { "inbound-ports": PERIMETERLESS_INBOUND_PORTS };
   }
-  // Sandbox releases without the owner socket are still running; their shim.paths lacks it.
-  const withoutSocket = JSON.stringify(
-    expected.shim.paths.filter((path: string) => path !== OWNER_SOCKET),
-  );
   return check(
     SANDBOX_IMAGE,
     expected,
@@ -378,11 +374,11 @@ export const sandboxImage = (
         );
         return false;
       }
-      return expect.mode === "perimeter"
-        ? path.join(".") === "shim.paths" &&
-            JSON.stringify(value) === withoutSocket
-        : path.join(".") === "shim.tls-mode" &&
-            value === PERIMETERLESS_TLS_MODE;
+      return (
+        expect.mode === "perimeterless" &&
+        path.join(".") === "shim.tls-mode" &&
+        value === PERIMETERLESS_TLS_MODE
+      );
     },
   );
 };

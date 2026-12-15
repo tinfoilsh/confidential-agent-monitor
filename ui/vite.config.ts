@@ -2,7 +2,6 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import solid from "@solidjs/vite-plugin";
 import sri from "vite-plugin-sri-gen";
-import monitorRelay from "./dev/relay";
 
 // Hosted and detached builds get their own outputs, so neither can replace the embedded ui/dist.
 const builds: Record<string, { base: string; outDir: string }> = {
@@ -21,7 +20,6 @@ export default defineConfig(({ mode }) => ({
   // links for every chunk, and one stylesheet carries all CSS.
   plugins: [
     solid(),
-    mode === "hosted" && monitorRelay(),
     mode === "hosted" &&
       sri({ importMapIntegrity: false, runtimePatchDynamicLinks: false }),
   ],
