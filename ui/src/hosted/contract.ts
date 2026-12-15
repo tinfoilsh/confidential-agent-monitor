@@ -1,6 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { p384 } from "@noble/curves/nist.js";
-import { equalBytes } from "@noble/curves/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { KEM_DHKEM_X25519_HKDF_SHA256 } from "@panva/hpke-noble";
@@ -102,57 +101,63 @@ export const ownerPublicKey = (seed: Uint8Array) =>
   isP384(seed)
     ? ownerSSHKey(seed)
     : "ed25519:" + ed25519.getPublicKey(seed).toBase64();
+// An SSH string: its length, then its bytes.
+const sshString = (bytes: Uint8Array) => {
+  const out = new Uint8Array(4 + bytes.length);
+  new DataView(out.buffer).setUint32(0, bytes.length);
+  out.set(bytes, 4);
+  return out;
+};
+// The SSH strings that make up bytes.
+export function sshStrings(bytes: Uint8Array) {
+  const strings: Uint8Array[] = [];
+  let at = 0;
+  while (at < bytes.length) {
+    const end =
+      at +
+      4 +
+      new DataView(bytes.buffer, bytes.byteOffset + at, 4).getUint32(0);
+    if (end > bytes.length) fail();
+    strings.push(bytes.subarray(at + 4, end));
+    at = end;
+  }
+  return strings;
+}
+const magnitude = (value: Uint8Array) =>
+  value.subarray(
+    Math.max(
+      0,
+      value.findIndex((byte) => byte !== 0),
+    ),
+  );
 // An SSH mpint: a length, then the magnitude with no spare zeros and a clear sign bit.
 const mpint = (value: Uint8Array) => {
-  let at = 0;
-  while (value[at] === 0) at++;
-  const body = concatBytes(Uint8Array.of(0), value.subarray(at));
-  const digits = body.subarray(body[1] & 0x80 ? 0 : 1);
-  return concatBytes(Uint8Array.of(0, 0, 0, digits.length), digits);
+  const body = concatBytes(Uint8Array.of(0), magnitude(value));
+  return sshString(body.subarray(body[1] & 0x80 ? 0 : 1));
 };
-// The signature blob SSH defines for the seed's key type.
+// The SSH signature, in wire form, of message by the seed's key.
 export const ownerSign = (message: Uint8Array, seed: Uint8Array) => {
-  if (!isP384(seed)) return ed25519.sign(message, seed);
+  if (!isP384(seed))
+    return concatBytes(
+      sshString(utf8ToBytes("ssh-ed25519")),
+      sshString(ed25519.sign(message, seed)),
+    );
   const signature = p384.sign(message, seed);
   const half = signature.length / 2;
   return concatBytes(
-    mpint(signature.subarray(0, half)),
-    mpint(signature.subarray(half)),
+    sshString(utf8ToBytes(SSH_P384_TYPE)),
+    sshString(
+      concatBytes(
+        mpint(signature.subarray(0, half)),
+        mpint(signature.subarray(half)),
+      ),
+    ),
   );
 };
 const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
-export const endorse = (name: string, owner: string, seed: Uint8Array) => {
-  const message = endorsementMessage(name, owner);
-  return b64u(
-    isP384(seed) ? p384.sign(message, seed) : ed25519.sign(message, seed),
-  );
-};
-// Checks endorse's signature against a key in ownerPublicKey's spelling; anything malformed fails.
-export const endorsed = (
-  signature: unknown,
-  name: string,
-  owner: string,
-  key: string,
-) => {
-  const message = endorsementMessage(name, owner);
-  const [type, encoded = ""] = key.split(/[ :]/);
-  try {
-    const raw = Uint8Array.fromBase64(encoded);
-    if (type === "ed25519")
-      return ed25519.verify(unb64u(signature), message, raw);
-    return (
-      type === SSH_P384_TYPE &&
-      equalBytes(raw.subarray(0, SSH_P384.length), SSH_P384) &&
-      // A signature's two equivalent S values are both the owner's, and signers other than this one emit either.
-      p384.verify(unb64u(signature), message, raw.subarray(SSH_P384.length), {
-        lowS: false,
-      })
-    );
-  } catch {
-    return false;
-  }
-};
+export const endorse = (name: string, owner: string, seed: Uint8Array) =>
+  b64u(ownerSign(endorsementMessage(name, owner), seed));
 // Both the owner's signature and the HPKE info, so the grant also binds the sealed keys.
 const grantMessage = (instance_id: string, key: string) =>
   utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));

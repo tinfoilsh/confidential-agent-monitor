@@ -10,9 +10,8 @@ import {
   PiSpinner,
 } from "../components";
 import {
-  SSH_ED25519,
   parseStartRequest,
-  sshPublicKey,
+  sshStrings,
   startErrorURL,
   startReturnURL,
   type MKResource,
@@ -38,6 +37,7 @@ import {
   STARTING,
   isSandbox,
   monitorOf,
+  ownerKey,
   type Container,
   type Session,
 } from "./session";
@@ -79,19 +79,16 @@ function startRequest(): StartRequest | "invalid" | undefined {
   return saved === "invalid" ? "invalid" : JSON.parse(saved);
 }
 
-// An OpenSSH Ed25519 public key in the measured owner key form.
+// An OpenSSH public key in the measured owner key form without its comment.
 function ownerKeyFromSSH(line: string): string {
   const [type, blob] = line.trim().split(/\s+/);
   try {
     const wire = Uint8Array.fromBase64(blob);
-    if (
-      type === "ssh-ed25519" &&
-      wire.length === SSH_ED25519.length + 32 &&
-      SSH_ED25519.every((byte, i) => wire[i] === byte)
-    )
-      return sshPublicKey(wire.subarray(SSH_ED25519.length));
+    const [named, ...fields] = sshStrings(wire);
+    if (new TextDecoder().decode(named) === type && fields.length > 0)
+      return `${type} ${wire.toBase64()}`;
   } catch {}
-  throw new Error("Paste an ssh-ed25519 public key.");
+  throw new Error("Paste an SSH public key.");
 }
 
 function roleKeys(
@@ -334,6 +331,17 @@ function Inventory(props: { session: Session }) {
     (read().value ?? []).filter(
       (r) => isSandbox(r) && monitorOf(r) === monitor.id,
     );
+  // A Perimeter whose keys stay with the CLI opens here for a key that joined it.
+  const opens = (monitor: Container) =>
+    monitor.owner_key_mode === "tmk" ||
+    !!props.session
+      .unlocked()
+      ?.payload.resources.some(
+        (r) =>
+          r.kind === "monitor" &&
+          r.binding?.container_id === monitor.id &&
+          r.binding.owner === ownerKey(monitor),
+      );
   return (
     <>
       <Show when={read().loading && !read().value}>
@@ -367,11 +375,7 @@ function Inventory(props: { session: Session }) {
               class="start-key-choice"
               data-status={busy() ? "busy" : monitor.status}
               link
-              href={
-                monitor.owner_key_mode === "tmk"
-                  ? monitorURL(monitor.id)
-                  : undefined
-              }
+              href={opens(monitor) ? monitorURL(monitor.id) : undefined}
             >
               <span class="start-status" aria-hidden="true">
                 <Show when={busy()} fallback={<span class="start-status-dot" />}>
@@ -393,7 +397,7 @@ function Inventory(props: { session: Session }) {
                   </p>
                 </Show>
               </div>
-              <Show when={monitor.owner_key_mode === "tmk"}>
+              <Show when={opens(monitor)}>
                 <Icon name="arrow" />
               </Show>
             </a>

@@ -446,7 +446,7 @@ export function AddAgent() {
   const admins = () => kind() === "member" && m.options.admins;
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
-    if (/^(ssh-|ecdsa-)/.test(type ?? "") && blob) return `${type} ${blob}`;
+    if (/^(ssh-|ecdsa-|sk-)/.test(type ?? "") && blob) return `${type} ${blob}`;
   };
   const target = () =>
     kind() === "bunker" ? bunkerName() : owner.deviceName(parsed() ?? "");

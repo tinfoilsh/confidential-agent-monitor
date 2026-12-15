@@ -1,7 +1,7 @@
 import { concatBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Handshake, type Transport } from "@tinfoilsh/noise";
 import { OwnerError, type Shell, type ShellHandlers } from "../owner";
-import { ownerSign } from "./contract";
+import { ownerSign, sshStrings } from "./contract";
 
 const PROTOCOL = "Noise_NK_25519_ChaChaPoly_BLAKE2s";
 const SESSION_CONTEXT = "tinfoil owner session v1\0";
@@ -99,8 +99,17 @@ export async function openChannel(
       utf8ToBytes(SESSION_CONTEXT),
       transport.handshakeHash,
     );
-    const signature = ownerSign(signed, seed).toBase64();
-    send(utf8ToBytes(JSON.stringify({ signature, ...hello })));
+    const signature = ownerSign(signed, seed);
+    send(
+      utf8ToBytes(
+        JSON.stringify({
+          ssh_signature: signature.toBase64(),
+          // Perimeters and bunkers released before ssh_signature check only this bare blob; drop it once none run.
+          signature: sshStrings(signature)[1].toBase64(),
+          ...hello,
+        }),
+      ),
+    );
   }
   return {
     send,

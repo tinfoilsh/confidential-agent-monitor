@@ -76,10 +76,6 @@ async function resolve(scope: Scope, id: string) {
   const owner = ownerKey(detail);
   if (detail.id !== id || detail.repo !== MONITOR_REPO || !owner)
     throw new Error("This Perimeter changed. Refresh and try again.");
-  if (detail.owner_key_mode !== "tmk")
-    throw new Error(
-      "This Perimeter's keys stay with the CLI. Open it with `tinfoil perimeter open`.",
-    );
   // The measured owner key opens it as its owner; a key that joined this owner opens it as a member.
   const resources = scope.unlocked()?.payload.resources ?? [];
   const owned = resources.find(
@@ -95,7 +91,9 @@ async function resolve(scope: Scope, id: string) {
     );
   if (!resource)
     throw new Error(
-      "Your saved keys have no key for this Perimeter. Open the invite link its owner sent you.",
+      detail.owner_key_mode === "tmk"
+        ? "Your saved keys have no key for this Perimeter. Open the invite link its owner sent you."
+        : "This Perimeter's keys stay with the CLI. Open it with `tinfoil perimeter open`, or open the invite link its owner sent you.",
     );
   const binding: MKBinding = {
     account: scope.account,

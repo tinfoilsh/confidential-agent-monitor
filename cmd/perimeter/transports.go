@@ -55,6 +55,7 @@ const (
 	ownerProtocol          = "monitor-owner-v1"
 	ownerRPCSession        = "owner-rpc"
 	sessionSignaturePrefix = "tinfoil owner session v1\x00"
+	endorsementPrefix      = "tinfoil-bunker-endorsement-v1\x00"
 	sessionTimeout         = 10 * time.Second
 	maxCalls               = 4
 )
@@ -69,6 +70,25 @@ type owner struct {
 	publicKey   ssh.PublicKey
 	fingerprint string
 	sessionKey  noise.DHKey
+}
+
+type endorsementInput struct {
+	Endorsement string `json:"endorsement"`
+	Name        string `json:"name"`
+	Owner       string `json:"owner"`
+}
+
+// endorses answers whether the owner signed a bunker's name and owner key, so a console checks no SSH signature itself.
+func (o *owner) endorses(api http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("/", api)
+	mux.Handle("POST /endorsed", jsonHandler(maxDocumentBytes, func(_ *http.Request, in endorsementInput) (any, error) {
+		raw, err := base64.RawURLEncoding.DecodeString(in.Endorsement)
+		var signature ssh.Signature
+		return err == nil && ssh.Unmarshal(raw, &signature) == nil &&
+			o.publicKey.Verify([]byte(endorsementPrefix+in.Name+"\x00"+in.Owner), &signature) == nil, nil
+	}))
+	return mux
 }
 
 func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener, o *owner, ui http.Handler) error {
@@ -137,7 +157,7 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 				if !isOwner {
 					served = s.memberAPI(ctx, end, member)
 				}
-				rpc := s.ownerRPC(served, isOwner)
+				rpc := s.ownerRPC(o.endorses(served), isOwner)
 				if !isOwner {
 					rpc = s.memberRPC(end, member, rpc)
 				}
