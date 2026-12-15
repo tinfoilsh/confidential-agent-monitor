@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"reflect"
 	"slices"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
@@ -379,7 +378,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			}
 			for _, id := range slices.Sorted(maps.Keys(now.Rules)) {
 				r := now.Rules[id]
-				if old, kept := was.Rules[id]; kept && reflect.DeepEqual(old, r) {
+				if old, kept := was.Rules[id]; kept && same(old, r) {
 					continue
 				}
 				for _, cover := range r.Grants {
@@ -479,10 +478,17 @@ func waiver(rules map[string]Rule, connection string) func([]string, string) boo
 func Reframes(before, after *Config) bool {
 	frame := func(c *Config) Config {
 		f := *c
-		f.Identities, f.Groups, f.NameByFingerprint, f.Presets, f.operations, f.specs, f.trees = nil, nil, nil, nil, nil, nil, nil
+		f.Identities, f.Groups = nil, nil
 		return f
 	}
-	return !reflect.DeepEqual(frame(before), frame(after))
+	return !same(frame(before), frame(after))
+}
+
+// Values compare as the policy encodes them, and one that does not encode compares unequal.
+func same(a, b any) bool {
+	x, errA := facts.JSON[any](a)
+	y, errB := facts.JSON[any](b)
+	return errA == nil && errB == nil && facts.Equal(x, y)
 }
 
 func (c *Config) staleRules() map[string]map[string]string {
