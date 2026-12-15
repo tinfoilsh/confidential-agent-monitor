@@ -110,7 +110,7 @@ func ParseSigner(value string) (ssh.PublicKey, bool) {
 func Signed(signer ssh.PublicKey, prefix string) func(channelBinding, first []byte) error {
 	return func(binding, first []byte) error {
 		var signed struct {
-			Signature []byte `json:"signature"`
+			Signature []byte `json:"ssh_signature"`
 		}
 		var signature ssh.Signature
 		if json.Unmarshal(first, &signed) != nil || ssh.Unmarshal(signed.Signature, &signature) != nil {
