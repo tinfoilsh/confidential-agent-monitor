@@ -359,16 +359,18 @@ func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool
 // A rule it adds or changes is judged as granting everything it covers, as an approval it waives may.
 func Exceeds(before, after *Config, p facts.Principal) error {
 	for _, connection := range after.connectionNames() {
-		own, nodes := before.tiersFor(p.Name, p.Groups, connection, nil), after.trees[connection]
+		tree := after.trees[connection]
+		own := before.tiersFor(p.Name, p.Groups, connection, nil).capUnmatched(tree)
 		beyond := func(was, now tiers, nodes []ActionNode) string {
-			if raised(was, now, own, nil, []string{"session", EffectUnknown}) {
+			was, now = was.capUnmatched(tree), now.capUnmatched(tree)
+			if raised(was, now, own, nil, []string{"session"}) || raised(was, now, own, nil, []string{EffectUnknown}) {
 				return "sessions or unrecognized requests"
 			}
 			return widened(was, now, own, nodes)
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
 			was, now := before.Identities[name], after.Identities[name]
-			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, nil), nodes); key != "" {
+			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, nil), tree); key != "" {
 				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
 			}
 			for _, id := range slices.Sorted(maps.Keys(now.Rules)) {
@@ -380,7 +382,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 					if cover.Connection != connection {
 						continue
 					}
-					covered := find(nodes, cover.Action)
+					covered := find(tree, cover.Action)
 					if op := after.ruleOperation(cover); cover.Operation != "" && op != nil {
 						covered = []ActionNode{{Key: op.Action, Effects: op.Effects}}
 					} else if covered == nil {
@@ -394,7 +396,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Groups)) {
-			if key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), nodes); key != "" {
+			if key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), tree); key != "" {
 				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
 			}
 		}
