@@ -871,6 +871,10 @@ export const sandboxNames = (view: View) =>
   Object.keys(identities(view)).filter(
     (name) => identityType(view, name) === "bunker",
   );
+export const webTerminal = (view: View, name: string) =>
+  (view.config.data?.web_terminal as { [name: string]: Json } | undefined)?.[
+    name
+  ] !== false;
 export const onboarded = (view: View) =>
   (view.config.data?.onboarding as { completed?: Json } | undefined)
     ?.completed === true;
@@ -2094,6 +2098,11 @@ export const edits = {
       );
     return [{ path: ["connections", to], from: ["connections", from] }];
   },
+  setWebTerminal: (name: string, on: boolean): Change[] => [
+    on
+      ? { path: ["data", "web_terminal", name], delete: true }
+      : { path: ["data", "web_terminal", name], value: false },
+  ],
   setRoutes: (name: string, routes: boolean): Change[] =>
     edits.setAccess(name, PERIMETER, {
       actions: { [ROUTES_PUBLISH]: routes ? "allow" : null },

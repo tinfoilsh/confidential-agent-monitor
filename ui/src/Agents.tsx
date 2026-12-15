@@ -1236,6 +1236,32 @@ function SandboxAccess(props: { name: string }) {
     </div>
   );
 }
+function WebTerminal(props: { name: string }) {
+  const m = useMonitor(),
+    id = createUniqueId();
+  return (
+    <div class="setting-row">
+      <span>
+        <label for={id}>Web terminal</label>
+        <small id={`${id}-description`}>
+          Open shells in this bunker from the browser.
+        </small>
+      </span>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        aria-describedby={`${id}-description`}
+        checked={owner.webTerminal(m.view()!, props.name)}
+        onChange={async (e) => {
+          const on = e.currentTarget.checked;
+          if ((await m.edit(owner.edits.setWebTerminal(props.name, on))) && !on)
+            m.closeShell(props.name);
+        }}
+      />
+    </div>
+  );
+}
 function IdentityPolicy(props: { name: string }) {
   const m = useMonitor();
   const identity = () => m.view()!.config.identities?.[props.name];
@@ -1547,6 +1573,7 @@ function BunkerSettings(props: { name: string }) {
             <Copy icon text={address()} label="Copy address" />
           </span>
         </div>
+        <WebTerminal name={props.name} />
         <IdentityPolicy name={props.name} />
       </section>
       <Show when={m.membersFor(props.name)}>

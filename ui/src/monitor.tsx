@@ -630,7 +630,10 @@ function createMonitor(options: MonitorOptions) {
       setShells((open) => (open.includes(name) ? open : [...open, name])),
     closeShell: (name: string) =>
       setShells((open) => open.filter((n) => n !== name)),
-    shellFor: (name: string) => options.shell?.(sandboxName(name), view()!),
+    shellFor: (name: string) =>
+      owner.webTerminal(view()!, name)
+        ? options.shell?.(sandboxName(name), view()!)
+        : undefined,
     membersFor: (name: string) => options.members?.(sandboxName(name), name),
     sandboxesLoading: () => options.sandboxesLoading?.() ?? false,
     waiting,
