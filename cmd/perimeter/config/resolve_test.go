@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	boundCases       = 2000
+	boundCases       = 10000
 	boundMinAccepted = boundCases / 10
 	boundKeepOdds    = 6
 	boundConnection  = "c"
