@@ -357,76 +357,61 @@ func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool
 }
 
 // Exceeds names an access the after policy gives an identity or group beyond both what it had and what p holds without rules.
-// A rule it adds or changes is judged as granting everything it covers, as an approval it waives may.
 func Exceeds(before, after *Config, p facts.Principal) error {
 	for _, connection := range after.connectionNames() {
 		tree := after.trees[connection]
 		own := before.tiersFor(p.Name, p.Groups, connection, nil).capUnmatched(tree)
-		beyond := func(was, now tiers, nodes []ActionNode) string {
+		beyond := func(who string, was, now tiers) error {
 			was, now = was.capUnmatched(tree), now.capUnmatched(tree)
+			key := widened(was, now, own, tree)
 			if raised(was, now, own, nil, []string{"session"}) || raised(was, now, own, nil, []string{EffectUnknown}) {
-				return "sessions or unrecognized requests"
+				key = "sessions or unrecognized requests"
 			}
-			return widened(was, now, own, nodes)
+			if key == "" {
+				return nil
+			}
+			return fmt.Errorf("%s would get %s on %s beyond your own access", who, key, connection)
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
 			was, now := before.Identities[name], after.Identities[name]
-			standing := after.tiersFor(name, now.Groups, connection, nil)
-			standing.waives = waiver(now.Rules, connection)
-			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), standing, tree); key != "" {
-				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
-			}
-			for _, id := range slices.Sorted(maps.Keys(now.Rules)) {
-				r := now.Rules[id]
+			// A rule added or changed grants all of its actions, as an approval it waives may.
+			granted := map[string]Rule{}
+			for id, r := range now.Rules {
 				if old, kept := was.Rules[id]; kept && same(old, r) {
 					continue
 				}
-				for _, cover := range r.Grants {
-					if cover.Connection != connection {
-						continue
-					}
-					covered := find(tree, cover.Action)
-					if op := after.ruleOperation(cover); cover.Operation != "" && op != nil {
-						covered = []ActionNode{{Key: op.Action, Effects: op.Effects}}
-					} else if covered == nil {
-						covered = []ActionNode{{Key: cover.Action}}
-					}
-					r.Cover, r.Allow = cover, true
-					if key := beyond(before.tiersFor(name, was.Groups, connection, nil), before.tiersFor(name, was.Groups, connection, map[string]Rule{id: r}), covered); key != "" {
-						return fmt.Errorf("rule %s would give identity %s %s on %s beyond your own access", id, name, key, connection)
+				for i, cover := range r.Grants {
+					if cover.Connection == connection {
+						r.Cover, r.Allow = cover, true
+						granted[fmt.Sprint(id, "/", i)] = r
 					}
 				}
 			}
+			standing := after.tiersFor(name, now.Groups, connection, granted)
+			standing.waives = waiver(now.Rules, connection)
+			if err := beyond("identity "+name, before.tiersFor(name, was.Groups, connection, nil), standing); err != nil {
+				return err
+			}
 		}
-		// A certificate may put a principal in any groups, where another group's block decides what this one leaves to the global group.
-		groups, global := maps.Collect(maps.All(before.Groups)), after.groupBlock(GlobalGroup, connection)
+		// A certificate may put a principal in any groups, so a group is judged alone as well as above the global group.
+		groups := maps.Collect(maps.All(before.Groups))
 		maps.Copy(groups, after.Groups)
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
-			had, has := before.groupBlock(name, connection), after.groupBlock(name, connection)
-			key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), tree)
-			if key == "" {
-				key = beyond(before.stack(connection, had), after.stack(connection, has), tree)
-			}
-			if key == "" {
-				key = beyond(after.stack(connection, had, global), after.stack(connection, has, global), tree)
-			}
-			if key != "" {
-				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
+			if err := cmp.Or(beyond("group "+name, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)),
+				beyond("group "+name, before.alone(name, connection), after.alone(name, connection))); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-func (c *Config) groupBlock(group, connection string) []block {
+// A group's block with nothing beneath it, as when another of a principal's groups decides what it leaves out.
+func (c *Config) alone(group, connection string) tiers {
+	t := tiers{blocks: [][]block{nil}}
 	if a, ok := c.Groups[group].Connections[connection]; ok {
-		return []block{{tomlPath("groups", group, "connections", connection), a}}
+		t.blocks[0] = []block{{tomlPath("groups", group, "connections", connection), a}}
 	}
-	return nil
-}
-
-func (c *Config) stack(connection string, blocks ...[]block) tiers {
-	t := tiers{blocks: blocks}
 	t.actions = c.actionSettings(t, connection)
 	return t
 }
