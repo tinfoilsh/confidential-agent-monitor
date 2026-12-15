@@ -40,6 +40,7 @@ var (
 	errRecordGone  = httpError{errors.New("this request is no longer in the activity log"), http.StatusNotFound}
 	errNoAgent     = httpError{errRemoved, http.StatusForbidden}
 	errAnswerStale = httpError{errors.New("the request changed; review it again"), http.StatusConflict}
+	errBeyond      = httpError{errors.New("only what your own access allows outright can be approved"), http.StatusForbidden}
 )
 
 type Answer struct {
@@ -268,6 +269,16 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomled
 	return changes, nil
 }
 
+// The owner holds everything; anyone else what their access allows outright without rules.
+func (s held) holds(c caller, f summaryFacts) bool {
+	if c.Name == config.OwnerName {
+		return true
+	}
+	p, known := s.identities.Lookup(c.Key)
+	modes := s.settings.Load().EffectModes(p.Name, p.Groups, f.Connection, f.Operation, f.Kind, nil)
+	return known && !slices.ContainsFunc(slices.Collect(maps.Values(modes)), func(m config.Setting) bool { return m.Mode != config.ModeAllow })
+}
+
 func (s held) findAnswerable(id string, input Answer, revision uint64) (*record, error) {
 	if revision != s.doc.Revision {
 		return nil, errPolicyConflict
@@ -396,6 +407,10 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 	s.locked(func(h held) {
 		var r *record
 		if r, err = h.findAnswerable(id, input, revision); err != nil {
+			return
+		}
+		if input.Choice == answerOnce && !h.holds(c, r.summaryFacts()) {
+			err = errBeyond
 			return
 		}
 		h.appendReview(r, review)

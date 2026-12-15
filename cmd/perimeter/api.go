@@ -38,6 +38,8 @@ const (
 
 var errLocked = httpError{errors.New("the Perimeter is locked"), http.StatusLocked}
 
+var errRaiseLabel = httpError{errors.New("only the owner raises a label"), http.StatusForbidden}
+
 var errOAuthLoopback = errors.New("this service only accepts sign-ins from a loopback address; open this Perimeter on your own computer to sign in")
 
 type caller struct {
@@ -350,6 +352,11 @@ func (s held) setLabel(r *http.Request, l format.Label) (any, error) {
 		return nil, fmt.Errorf("a label needs trust in %v and audience in %v", config.Trusts, config.Audiences)
 	}
 	old := s.label(identity)
+	if c, _ := callerFrom(r.Context()); c.Name != config.OwnerName {
+		if m := config.Meet(old, l); m.Trust != l.Trust || m.Audience != l.Audience {
+			return nil, errRaiseLabel
+		}
+	}
 	l.Because = map[string]string{}
 	if l.Trust != config.InitialLabel.Trust {
 		l.Because["trust"] = cmp.Or(old.Because["trust"], "the owner")
