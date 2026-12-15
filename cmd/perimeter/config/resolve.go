@@ -395,13 +395,37 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 				}
 			}
 		}
-		for _, name := range slices.Sorted(maps.Keys(after.Groups)) {
-			if key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), tree); key != "" {
+		// A certificate may put a principal in any groups, where another group's block decides what this one leaves to the global group.
+		groups, global := maps.Collect(maps.All(before.Groups)), after.groupBlock(GlobalGroup, connection)
+		maps.Copy(groups, after.Groups)
+		for _, name := range slices.Sorted(maps.Keys(groups)) {
+			had, has := before.groupBlock(name, connection), after.groupBlock(name, connection)
+			key := beyond(before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil), tree)
+			if key == "" {
+				key = beyond(before.stack(connection, had), after.stack(connection, has), tree)
+			}
+			if key == "" {
+				key = beyond(after.stack(connection, had, global), after.stack(connection, has, global), tree)
+			}
+			if key != "" {
 				return fmt.Errorf("group %s would get %s on %s beyond your own access", name, key, connection)
 			}
 		}
 	}
 	return nil
+}
+
+func (c *Config) groupBlock(group, connection string) []block {
+	if a, ok := c.Groups[group].Connections[connection]; ok {
+		return []block{{tomlPath("groups", group, "connections", connection), a}}
+	}
+	return nil
+}
+
+func (c *Config) stack(connection string, blocks ...[]block) tiers {
+	t := tiers{blocks: blocks}
+	t.actions = c.actionSettings(t, connection)
+	return t
 }
 
 func widened(was, now, own tiers, nodes []ActionNode) string {
