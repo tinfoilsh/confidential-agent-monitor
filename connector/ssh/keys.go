@@ -35,6 +35,11 @@ func GenerateKey(kind string) (string, error) {
 	return string(pem.EncodeToMemory(block)), nil
 }
 
+func CheckKey(private string) error {
+	_, err := parsePrivateKey([]byte(private))
+	return err
+}
+
 func AuthorizedKey(private, comment string) string {
 	signer, err := parsePrivateKey([]byte(private))
 	if err != nil {

@@ -67,6 +67,8 @@ type settingsWrite struct {
 	credentials format.Secrets
 	check       func(held) error
 	saved       *savedAnswer
+	// keys maps a connection to the SSH or SFTP connection whose stored key it takes.
+	keys map[string]string
 }
 
 var (
@@ -98,6 +100,9 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 		err = errPolicyFile
 	}
 	if err == nil {
+		err = h.copyKeys(w.credentials, w.keys)
+	}
+	if err == nil {
 		err = w.check(h)
 	}
 	s.mu.Unlock()
@@ -119,6 +124,11 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
 	if err != nil {
 		return err
+	}
+	for target := range w.keys {
+		if c := plan.next.connections[target]; c == nil || !connections.UsesKey(c.Protocol) {
+			return fmt.Errorf("connection %s is not an SSH or SFTP connection, so it cannot take an SSH key", target)
+		}
 	}
 	plan.renamed = renamed
 
@@ -191,6 +201,9 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 			if _, uses := handles[secret]; raw != nil && !uses {
 				return nil, fmt.Errorf("connection %s does not use credential %s", name, secret)
 			}
+			if err := connections.CheckKey(spec.Protocol, secret, raw); err != nil {
+				return nil, fmt.Errorf("connection %s private key: %w", name, err)
+			}
 		}
 		next.connections[name] = &installed{Setup: p, secrets: handles, placeholders: map[string]string{}}
 		plan.updates = append(plan.updates, name)
@@ -213,6 +226,27 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 		}
 	}
 	return plan, nil
+}
+
+// A copy takes the key as stored when the edit begins, so a key this edit changes cannot be its source.
+func (h held) copyKeys(credentials format.Secrets, keys map[string]string) error {
+	for _, target := range slices.Sorted(maps.Keys(keys)) {
+		source := keys[target]
+		c := h.settings.Load().connections[source]
+		raw := h.doc.Credentials.Get(format.SecretID{Connection: source, Name: connections.KeySecret})
+		switch {
+		case c == nil:
+			return fmt.Errorf("connection %s does not exist", source)
+		case !connections.UsesKey(c.Protocol):
+			return fmt.Errorf("connection %s is not an SSH or SFTP connection", source)
+		case connections.PublicKey(c.Protocol, source, raw) == "":
+			return fmt.Errorf("connection %s has no private key to copy", source)
+		case credentials[source] != nil:
+			return fmt.Errorf("connection %s: copy its key in a separate edit from the one that changes it", source)
+		}
+		credentials.Set(format.SecretID{Connection: target, Name: connections.KeySecret}, raw)
+	}
+	return nil
 }
 
 func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *savedAnswer) (err error) {

@@ -92,6 +92,10 @@ func policyWriteCalls(m adminMount, _ *http.Request, input any) ([]facts.Observa
 // One call per action, so an identity needs each of them allowed.
 func policyEditCalls(m adminMount, _ *http.Request, input any) (calls []facts.Observation, err error) {
 	in := input.(editsInput)
+	keys, err := keyCopies(in.Credentials)
+	if err != nil {
+		return nil, err
+	}
 	if len(in.Changes) != 0 || len(in.Credentials) == 0 {
 		calls, err = policyWriteCall(m, in.Revision, in.Credentials, func(before string) string {
 			if edited, err := tomledit.Edit(before, m.settings.Load().Cascade(in.Changes)); err == nil {
@@ -100,7 +104,15 @@ func policyEditCalls(m adminMount, _ *http.Request, input any) (calls []facts.Ob
 			return before
 		})
 	}
-	for _, connection := range slices.Sorted(maps.Keys(in.Credentials)) {
+	written := map[string]bool{}
+	for connection := range in.Credentials {
+		written[connection] = true
+	}
+	// Copying a key uses it, so the copy needs the access that replacing it would.
+	for _, source := range keys {
+		written[source] = true
+	}
+	for _, connection := range slices.Sorted(maps.Keys(written)) {
 		calls = append(calls, perimeterCall(config.CredentialsWrite, map[string]any{"connection": connection}))
 	}
 	return calls, err
