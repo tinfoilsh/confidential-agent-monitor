@@ -114,6 +114,8 @@ type tiers struct {
 	reaches bool
 	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest of them.
 	unmatched *Setting
+	// Whether a rule answers an effect's ask, so asking grants as much as allowing.
+	waives func(lineage []string, effect string) bool
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -370,7 +372,9 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
 			was, now := before.Identities[name], after.Identities[name]
-			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, nil), tree); key != "" {
+			standing := after.tiersFor(name, now.Groups, connection, nil)
+			standing.waives = waiver(now.Rules, connection)
+			if key := beyond(before.tiersFor(name, was.Groups, connection, nil), standing, tree); key != "" {
 				return fmt.Errorf("identity %s would get %s on %s beyond your own access", name, key, connection)
 			}
 			for _, id := range slices.Sorted(maps.Keys(now.Rules)) {
@@ -443,11 +447,32 @@ func widened(was, now, own tiers, nodes []ActionNode) string {
 func raised(was, now, own tiers, lineage, effects []string) bool {
 	had, held := was.modes(lineage, effects), own.modes(lineage, effects)
 	for e, s := range now.modes(lineage, effects) {
-		if rank := modeRank[s.Mode]; rank > modeRank[had[e].Mode] && rank > modeRank[held[e].Mode] {
+		rank, granted := modeRank[s.Mode], modeRank[s.Mode]
+		if s.Mode == ModeAsk && now.waives != nil && now.waives(lineage, e) {
+			granted = modeRank[ModeAllow]
+		}
+		if rank > modeRank[had[e].Mode] && granted > modeRank[held[e].Mode] {
 			return true
 		}
 	}
 	return false
+}
+
+// The ID lib.rego gives the ask of an effect set to ask.
+const gapEffect = "effect."
+
+// Whatever a rule narrows its answers to, every request of its actions is taken to carry them.
+func waiver(rules map[string]Rule, connection string) func([]string, string) bool {
+	return func(lineage []string, effect string) bool {
+		for _, r := range rules {
+			for _, cover := range r.Grants {
+				if cover.Connection == connection && slices.Contains(lineage, cover.Action) && slices.ContainsFunc(r.Requirements, func(q Requirement) bool { return q.ID == gapEffect+effect }) {
+					return true
+				}
+			}
+		}
+		return false
+	}
 }
 
 // Reframes reports whether after changes anything besides what identities and groups are granted, which only the owner may.
