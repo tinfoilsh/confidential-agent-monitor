@@ -87,7 +87,7 @@ type block struct {
 }
 
 // The most specific key decides: an action before an effect, and pay.metered before pay.
-func (b block) cover(lineage []string, effect string, actions map[string]Setting) (Setting, bool) {
+func (b block) cover(lineage []string, effect string) (Setting, bool) {
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
@@ -98,8 +98,8 @@ func (b block) cover(lineage []string, effect string, actions map[string]Setting
 			return Setting{m, tomlPath(b.path, "effects", e)}, true
 		}
 	}
-	// An admission has no action, so any action the block names that resolves to anything but off admits it.
-	if len(lineage) == 0 && effect == "session" && slices.ContainsFunc(slices.Collect(maps.Keys(b.access.Actions)), func(a string) bool { return actions[a].Mode != ModeOff }) {
+	// An admission has no action, so any action the block asks for or allows admits it.
+	if len(lineage) == 0 && effect == "session" && slices.ContainsFunc(slices.Collect(maps.Values(b.access.Actions)), func(m Mode) bool { return m != ModeOff }) {
 		return Setting{ModeAllow, tomlPath(b.path, "actions")}, true
 	}
 	m, ok := levelMode(b.access.Level, effect)
@@ -111,8 +111,8 @@ type tiers struct {
 	actions map[string]Setting
 	unset   string
 	reaches bool
-	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest of them.
-	unmatched *Setting
+	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest entry of the access.
+	floor *Setting
 	// Whether a rule answers an effect's ask, so asking grants as much as allowing.
 	waives func(lineage []string, effect string) bool
 }
@@ -122,14 +122,14 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	if len(effects) == 0 {
 		effects = []string{EffectUnknown}
 	}
-	capped := t.unmatched != nil && unmatched(lineage, effects)
+	capped := t.floor != nil && unmatched(lineage, effects)
 	modes := map[string]Setting{}
 	for _, e := range effects {
 		s, covered := Setting{ModeOff, t.unset}, false
 		for _, tier := range t.blocks {
 			// Within a tier the most permissive block decides.
 			for _, b := range tier {
-				if m, ok := b.cover(lineage, e, t.actions); ok && (!covered || compareSettings(m, s) > 0) {
+				if m, ok := b.cover(lineage, e); ok && (!covered || compareSettings(m, s) > 0) {
 					s, covered = m, true
 				}
 			}
@@ -137,8 +137,8 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 				break
 			}
 		}
-		if capped && modeRank[t.unmatched.Mode] < modeRank[s.Mode] {
-			s = *t.unmatched
+		if capped && modeRank[t.floor.Mode] < modeRank[s.Mode] {
+			s = *t.floor
 		}
 		modes[e] = s
 	}
@@ -149,39 +149,18 @@ func unmatched(lineage, effects []string) bool {
 	return slices.Contains(effects, EffectUnknown) || slices.Equal(lineage, []string{facts.CustomAction})
 }
 
-// Only top-level and overridden nodes can be strictest: any other node resolves as its nearest such ancestor, over fewer effects.
-func (t tiers) capUnmatched(nodes []ActionNode) tiers {
-	anchors := slices.Clone(nodes)
-	for _, b := range slices.Concat(t.blocks...) {
-		for a := range b.access.Actions {
-			anchors = append(anchors, find(nodes, a)...)
-		}
-	}
+func floor(blocks [][]block) *Setting {
 	var worst *Setting
-	for _, n := range anchors {
-		if n.Key == facts.CustomAction {
-			continue
-		}
-		if s := t.setting(n); worst == nil || compareSettings(s, *worst) < 0 {
-			worst = &s
+	for _, b := range slices.Concat(blocks...) {
+		for kind, entries := range map[string]map[string]Mode{"actions": b.access.Actions, "effects": b.access.Effects} {
+			for key, m := range entries {
+				if s := (Setting{m, tomlPath(b.path, kind, key)}); worst == nil || compareSettings(s, *worst) < 0 {
+					worst = &s
+				}
+			}
 		}
 	}
-	t.unmatched = worst
-	return t
-}
-
-func find(nodes []ActionNode, key string) []ActionNode {
-	for i, a := range slices.Backward(catalog.Lineage(key)) {
-		j := slices.IndexFunc(nodes, func(n ActionNode) bool { return n.Key == a })
-		switch {
-		case j < 0:
-			return nil
-		case i == 0:
-			return nodes[j : j+1]
-		}
-		nodes = nodes[j].Children
-	}
-	return nil
+	return worst
 }
 
 func strictest(settings map[string]Setting) Setting {
@@ -227,7 +206,7 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 	if a, ok := c.Groups[GlobalGroup].Connections[connection]; ok {
 		t.blocks = append(t.blocks, []block{{tomlPath("groups", GlobalGroup, "connections", connection), a}})
 	}
-	t.actions = c.actionSettings(t, connection)
+	t.actions, t.floor = c.actionSettings(t, connection), floor(t.blocks)
 	for e := range Vocabulary {
 		t.reaches = t.reaches || t.modes(nil, []string{e})[e].Mode != ModeOff
 	}
@@ -258,7 +237,7 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 }
 
 func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection, nil).capUnmatched(c.trees[connection])
+	t := c.tiersFor(identity, groups, connection, nil)
 	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: t.actions}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -293,9 +272,6 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
-	}
-	if unmatched(lineage, effects) {
-		t = t.capUnmatched(c.trees[connection])
 	}
 	return t.modes(lineage, effects)
 }
@@ -360,9 +336,9 @@ func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool
 func Exceeds(before, after *Config, p facts.Principal) error {
 	for _, connection := range after.connectionNames() {
 		tree := after.trees[connection]
-		own := before.tiersFor(p.Name, p.Groups, connection, nil).capUnmatched(tree)
+		own := before.tiersFor(p.Name, p.Groups, connection, nil)
+		unrecognized := own.modes(nil, []string{EffectUnknown})[EffectUnknown]
 		beyond := func(who string, was, now tiers) error {
-			was, now = was.capUnmatched(tree), now.capUnmatched(tree)
 			key := widened(was, now, own, tree)
 			if raised(was, now, own, nil, []string{"session"}) || raised(was, now, own, nil, []string{EffectUnknown}) {
 				key = "sessions or unrecognized requests"
@@ -371,6 +347,17 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 				return nil
 			}
 			return fmt.Errorf("%s would get %s on %s beyond your own access", who, key, connection)
+		}
+		// A certificate may combine a block with any groups, so it is judged alone, above what it leaves to them,
+		// and by its strictest entry, which caps unrecognized requests whatever it joins.
+		joinable := func(who string, had, has, was, now tiers) error {
+			if err := cmp.Or(beyond(who, was, now), beyond(who, had, has)); err != nil {
+				return err
+			}
+			if loosened(had, has, unrecognized) {
+				return fmt.Errorf("%s would get unrecognized requests on %s beyond your own access", who, connection)
+			}
+			return nil
 		}
 		for _, name := range slices.Sorted(maps.Keys(after.Identities)) {
 			was, now := before.Identities[name], after.Identities[name]
@@ -393,12 +380,11 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 				return err
 			}
 		}
-		// A certificate may put a principal in any groups, so a group is judged alone as well as above the global group.
 		groups := maps.Collect(maps.All(before.Groups))
 		maps.Copy(groups, after.Groups)
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
-			if err := cmp.Or(beyond("group "+name, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)),
-				beyond("group "+name, before.alone(name, connection), after.alone(name, connection))); err != nil {
+			had, has := alone(tomlPath("groups", name), before.Groups[name].Connections, connection), alone(tomlPath("groups", name), after.Groups[name].Connections, connection)
+			if err := joinable("group "+name, had, has, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)); err != nil {
 				return err
 			}
 		}
@@ -406,14 +392,24 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 	return nil
 }
 
-// A group's block with nothing beneath it, as when another of a principal's groups decides what it leaves out.
-func (c *Config) alone(group, connection string) tiers {
+// A block with nothing beneath it, as when another of a principal's groups decides what it leaves out.
+func alone(path string, connections map[string]Access, connection string) tiers {
 	t := tiers{blocks: [][]block{nil}}
-	if a, ok := c.Groups[group].Connections[connection]; ok {
-		t.blocks[0] = []block{{tomlPath("groups", group, "connections", connection), a}}
+	if a, ok := connections[connection]; ok {
+		t.blocks[0] = []block{{tomlPath(path, "connections", connection), a}}
 	}
-	t.actions = c.actionSettings(t, connection)
+	t.floor = floor(t.blocks)
 	return t
+}
+
+func loosened(was, now tiers, own Setting) bool {
+	rank := func(s *Setting) int {
+		if s == nil {
+			return modeRank[ModeAllow]
+		}
+		return modeRank[s.Mode]
+	}
+	return rank(now.floor) > max(rank(was.floor), modeRank[own.Mode])
 }
 
 func widened(was, now, own tiers, nodes []ActionNode) string {
