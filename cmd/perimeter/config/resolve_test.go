@@ -81,7 +81,10 @@ func TestExceedsBoundsAccess(t *testing.T) {
 		accepted++
 		principals := [][3]any{}
 		for _, name := range boundNames {
-			principals = append(principals, [3]any{name, before.Identities[name].Groups, after.Identities[name].Groups})
+			// A removed identity's key no longer signs in, though a certificate still does.
+			if _, kept := after.Identities[name]; kept {
+				principals = append(principals, [3]any{name, before.Identities[name].Groups, after.Identities[name].Groups})
+			}
 		}
 		// A certificate adds the groups it names to those its identity declares.
 		for _, groups := range boundGroupSets {
@@ -117,6 +120,9 @@ func drawPolicy(r *rand.Rand, keys map[string]string, base *boundPolicy) boundPo
 	keep := func() bool { return base != nil && r.IntN(boundKeepOdds) != 0 }
 	p := boundPolicy{map[string]Identity{}, map[string]Group{}}
 	for _, name := range boundNames {
+		if base != nil && name != boundWriter && !keep() {
+			continue
+		}
 		id := Identity{Key: keys[name], Certificate: keys[name] == "", Connections: map[string]Access{}, Rules: map[string]Rule{}}
 		if keep() {
 			id.Groups = base.identities[name].Groups
