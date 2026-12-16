@@ -41,6 +41,7 @@ const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 const BUNKER_GRANT = "tinfoil-bunker-grant-v1";
+const PERIMETER_INVITE = "tinfoil-perimeter-invite-v1";
 const P384_POINT_BYTES = 97;
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
@@ -158,6 +159,10 @@ const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const endorse = (name: string, owner: string, seed: Uint8Array) =>
   b64u(ownerSign(endorsementMessage(name, owner), seed));
+export const signInvite = (grant: object, seed: Uint8Array) => {
+  const json = JSON.stringify(grant);
+  return `${b64u(utf8ToBytes(json))}.${b64u(ownerSign(utf8ToBytes([PERIMETER_INVITE, json].join("\0")), seed))}`;
+};
 // Both the owner's signature and the HPKE info, so the grant also binds the sealed keys.
 const grantMessage = (instance_id: string, key: string) =>
   utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));

@@ -176,6 +176,7 @@ export type View = {
   push_key?: string;
   ca: string;
   used?: Record<string, Record<string, number>>;
+  joins?: { key: string; grant: InviteGrant }[];
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
@@ -204,6 +205,14 @@ export type View = {
     }[]
   >;
   presets: Record<string, Preset>;
+};
+export type InviteGrant = {
+  name: string;
+  actions: Record<string, Mode>;
+  bunkers: string[];
+  admin: boolean;
+  // Unix seconds; the Perimeter refuses a request to join made after it.
+  expires: number;
 };
 export type RequestDetails = {
   http?: { method: string; host: string; path: string };
@@ -321,6 +330,7 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<View | { pending: true } | null>;
   retry(connection: string, signal?: AbortSignal): Promise<View>;
+  declineJoin(key: string, signal?: AbortSignal): Promise<unknown>;
 };
 export type ShellOpen = {
   cols: number;
@@ -710,6 +720,7 @@ export function ownerApi(
         {},
         signal,
       ),
+    declineJoin: (key, signal) => post("/joins/remove", key, signal),
   };
 }
 

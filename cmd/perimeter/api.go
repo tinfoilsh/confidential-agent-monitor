@@ -252,6 +252,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		mux.Handle("POST /push/remove", authorizedLockedHandler(m, pathCall(config.PushWrite), func(h held, r *http.Request, sub format.PushSubscription) (any, error) {
 			return nil, h.unsubscribe(r.Context(), sub.Endpoint)
 		}))
+		mux.Handle("POST /joins/remove", s.requireUnlocked(jsonHandler(maxDocumentBytes, s.joins.remove)))
 	}
 
 	mux.Handle("POST /connections/{connection}/sign-in", authorizedHandler(m, maxDocumentBytes, pathCall(config.CredentialsWrite, "connection"), s.startSignIn))
@@ -509,6 +510,7 @@ type ownerView struct {
 	Requests    []recordSummary                `json:"requests,omitzero"`
 	PushKey     string                         `json:"push_key"`
 	Used        map[string]map[string]int      `json:"used,omitempty"`
+	Joins       []joinRequest                  `json:"joins,omitempty"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
@@ -518,6 +520,7 @@ func (s held) view(r *http.Request) (ownerView, error) {
 		CatalogID: st.catalogID, Presets: st.catalog, Used: doc.Used}
 	if c, _ := callerFrom(r.Context()); c.Name == config.OwnerName {
 		v.PushKey = doc.Keys.PushPublicKey
+		v.Joins = s.joins.list(st.NameByFingerprint)
 	}
 	if r.URL.Query().Get("catalog") == st.catalogID {
 		v.Presets = nil

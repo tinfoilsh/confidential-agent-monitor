@@ -47,6 +47,7 @@ import {
 import { useMonitor } from "./monitor";
 
 const DASHBOARD_BUNKERS = "https://dash.tinfoil.sh/?tab=sandboxes";
+const INVITE_LIFETIME_SECONDS = 60 * 60;
 export function Agents(props: { expanded?: string; group?: string }) {
   const m = useMonitor();
   const type = (name: string) => owner.identityType(m.view()!, name);
@@ -74,6 +75,7 @@ export function Agents(props: { expanded?: string; group?: string }) {
     );
   });
   const names = createMemo(() => [...summaries().keys()]);
+  const joins = () => m.view()!.joins ?? [];
   const loading = () =>
     m.sandboxesLoading() &&
     !owner.sandboxNames(m.view()!).length &&
@@ -85,7 +87,9 @@ export function Agents(props: { expanded?: string; group?: string }) {
           <h2>
             Identities{" "}
             <span class="count">
-              {loading() ? "…" : names().length + m.waiting().length}
+              {loading()
+                ? "…"
+                : names().length + m.waiting().length + joins().length}
             </span>
           </h2>
           <a class="button" href="#pair">
@@ -94,7 +98,12 @@ export function Agents(props: { expanded?: string; group?: string }) {
           </a>
         </div>
         <Show
-          when={!m.sandboxesLoading() && !names().length && !m.waiting().length}
+          when={
+            !m.sandboxesLoading() &&
+            !names().length &&
+            !m.waiting().length &&
+            !joins().length
+          }
         >
           <Empty
             icon="sandboxes"
@@ -147,6 +156,46 @@ export function Agents(props: { expanded?: string; group?: string }) {
               </div>
             );
           }}
+        </For>
+        <For each={joins()}>
+          {(request) => (
+            <div class="resource-row waiting-row">
+              <Icon name={owner.IDENTITY_TYPES.member.icon} />
+              <strong class="collection-name" title={request.key}>
+                {request.grant.name}
+              </strong>
+              <span class="collection-description">
+                Asked to join with your invite link
+              </span>
+              <button
+                type="button"
+                class="primary"
+                disabled={m.busy()}
+                onClick={() =>
+                  void addIdentity(
+                    m,
+                    request.grant.name,
+                    request.key,
+                    "member",
+                    { actions: request.grant.actions },
+                    request.grant.bunkers,
+                    request.grant.admin,
+                  ).catch(m.report)
+                }
+              >
+                Approve
+              </button>
+              <button
+                type="button"
+                disabled={m.busy()}
+                onClick={() =>
+                  void m.perform((client) => client.declineJoin(request.key))
+                }
+              >
+                Decline
+              </button>
+            </div>
+          )}
         </For>
         <For each={names()}>
           {(name) => (
@@ -432,6 +481,48 @@ function AddSandbox(props: { class: string }) {
     </Show>
   );
 }
+async function addIdentity(
+  m: ReturnType<typeof useMonitor>,
+  name: string,
+  pub: string,
+  kind: owner.IdentityType,
+  draft: owner.DeviceDraft,
+  bunkers: string[],
+  unlock: boolean,
+) {
+  const bunker = kind === "bunker",
+    members = bunker
+      ? []
+      : bunkers.flatMap((b) => {
+          const added = m.membersFor(b);
+          return added ? [{ bunker: b, ...added }] : [];
+        });
+  if (m.view()!.config.identities?.[name])
+    throw new Error(
+      kind === "device"
+        ? "This key is already in use."
+        : "This name is already in use.",
+    );
+  const records = await Promise.all(
+    members.map(
+      async (added) => [added.bunker, await added.record(pub, unlock)] as const,
+    ),
+  );
+  if (
+    await m.edit(
+      owner.edits.addIdentity(
+        name,
+        pub,
+        kind,
+        bunker ? undefined : draft,
+        Object.fromEntries(records),
+        unlock,
+      ),
+      href("agents", name),
+    )
+  )
+    await Promise.all(members.map(({ add }) => add(pub).catch(m.report)));
+}
 // Adds a member by name and key, or a TRUSTED DEVICE by its key, named like
 // the CLI names devices (`device-<hash>`) so it sorts with the others. A
 // local Perimeter also adds bunkers here by name; a deployed one gets them
@@ -443,8 +534,10 @@ export function AddAgent() {
     [nameInput, setNameInput] = createSignal(""),
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]),
-    [admin, setAdmin] = createSignal(false);
+    [admin, setAdmin] = createSignal(false),
+    [link, setLink] = createSignal("");
   const admins = () => kind() === "member" && m.options.admins;
+  const invites = () => kind() === "member" && m.options.invite;
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
     if (/^(ssh-|ecdsa-|sk-)/.test(type ?? "") && blob) return `${type} ${blob}`;
@@ -470,41 +563,22 @@ export function AddAgent() {
     try {
       const pub = parsed(),
         name = target(),
-        bunker = kind() === "bunker",
-        members = bunker
-          ? []
-          : bunkers().flatMap((b) => {
-              const added = m.membersFor(b);
-              return added ? [{ bunker: b, ...added }] : [];
-            });
-      if (!pub) throw new Error("Paste an SSH public key.");
-      if (m.view()!.config.identities?.[name])
-        throw new Error(
-          kind() === "device"
-            ? "This key is already in use."
-            : "This name is already in use.",
-        );
-      const unlock = admins() && admin();
-      const records = await Promise.all(
-        members.map(
-          async (added) =>
-            [added.bunker, await added.record(pub, !!unlock)] as const,
-        ),
-      );
-      if (
-        await m.edit(
-          owner.edits.addIdentity(
+        unlock = !!(admins() && admin());
+      if (!pub && invites()) {
+        if (m.view()!.config.identities?.[name])
+          throw new Error("This name is already in use.");
+        return setLink(
+          m.options.invite!({
             name,
-            pub,
-            kind(),
-            bunker ? undefined : draft(),
-            Object.fromEntries(records),
-            unlock,
-          ),
-          href("agents", name),
-        )
-      )
-        await Promise.all(members.map(({ add }) => add(pub).catch(m.report)));
+            actions: draft().actions,
+            bunkers: bunkers(),
+            admin: unlock,
+            expires: Math.floor(Date.now() / 1000) + INVITE_LIFETIME_SECONDS,
+          }),
+        );
+      }
+      if (!pub) throw new Error("Paste an SSH public key.");
+      await addIdentity(m, name, pub, kind(), draft(), bunkers(), unlock);
     } catch (cause) {
       m.report(cause);
     }
@@ -544,15 +618,6 @@ export function AddAgent() {
           </p>
         }
       >
-        <Show when={kind() === "member" && m.options.invite}>
-          {(link) => (
-            <CopyField
-              label="Send them this invite link, then paste the key they send back."
-              value={link()}
-              copyLabel="Copy invite link"
-            />
-          )}
-        </Show>
         <Show when={kind() !== "device"}>
           <label>
             Name
@@ -569,11 +634,15 @@ export function AddAgent() {
         <label>
           SSH public key
           <textarea
-            required
+            required={!invites()}
             rows={3}
             value={key()}
             onInput={(e) => setKey(e.currentTarget.value)}
-            placeholder="ssh-ed25519 …"
+            placeholder={
+              invites()
+                ? "Leave empty to create an invite link"
+                : "ssh-ed25519 …"
+            }
           />
         </label>
         <Show when={kind() !== "bunker"}>
@@ -655,8 +724,19 @@ export function AddAgent() {
             </div>
           </Show>
         </Show>
+        <Show when={invites() && link()}>
+          {(value) => (
+            <CopyField
+              label="Send them this link. It works for an hour, and you approve them under Identities once they ask to join."
+              value={value()}
+              copyLabel="Copy invite link"
+            />
+          )}
+        </Show>
         <button class="primary" disabled={m.busy()}>
-          Add {owner.IDENTITY_TYPES[kind()].label.toLowerCase()}
+          {invites() && !key().trim()
+            ? "Create invite link"
+            : `Add ${owner.IDENTITY_TYPES[kind()].label.toLowerCase()}`}
         </button>
       </Show>
     </form>

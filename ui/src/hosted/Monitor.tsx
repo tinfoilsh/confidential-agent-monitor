@@ -11,11 +11,16 @@ import App from "../App";
 import { CopyField, Loading, askConfirm, href } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
-import { UUID, ownerSSHKey, unb64u } from "./contract";
+import { UUID, ownerSSHKey, signInvite, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { useAction } from "./KeyPanel";
-import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
+import {
+  joinMonitor,
+  openMonitor,
+  requestJoin,
+  type OpenedMonitor,
+} from "./monitors";
 import { PRODUCT } from "./product";
 import { ResourceGate, useResource } from "./ResourcePage";
 import {
@@ -73,9 +78,12 @@ export default function Monitor(props: { session: Session }) {
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
   // An invite names the owner whose Perimeter a member joins; it grants nothing by itself.
+  const [, inviter, grant] =
+    /^#join\/([^/]+)(?:\/([^/]+))?$/.exec(location.hash) ?? [];
   const [invite, setInvite] = createSignal(
-    /^#join\/(.+)$/.exec(location.hash)?.slice(1).map(decodeURIComponent)[0],
+    inviter ? decodeURIComponent(inviter) : undefined,
   );
+  const [requested, setRequested] = createSignal(false);
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const [cancelled, setCancelled] = createSignal(false);
@@ -189,7 +197,9 @@ export default function Monitor(props: { session: Session }) {
     if (inventory().error) return "Could not load your Perimeter";
     if (page.error())
       return addedKey()
-        ? `You don't have access to ${name}`
+        ? requested()
+          ? `Waiting for approval to join ${name}`
+          : `You don't have access to ${name}`
         : `Could not open ${name}`;
     if (cancelled()) return `Open ${name}`;
     if (page.booting()) return `Waiting for ${name} to start…`;
@@ -204,6 +214,8 @@ export default function Monitor(props: { session: Session }) {
   const join = () =>
     joining.run(async (scope) => {
       await joinMonitor(scope, id, invite()!);
+      if (grant) await requestJoin(scope, id, grant);
+      setRequested(!!grant);
       history.replaceState(null, "", location.pathname + location.search);
       setInvite();
     });
@@ -331,7 +343,11 @@ export default function Monitor(props: { session: Session }) {
               <Show when={page.error() && addedKey()}>
                 {(key) => (
                   <CopyField
-                    label="If the owner hasn't added you, send them your key, then try again."
+                    label={
+                      requested()
+                        ? "You asked to join with this key. Check again once the owner approves it."
+                        : "If the owner hasn't added you, send them your key, then try again."
+                    }
                     value={key()}
                     copyLabel="Copy key"
                   />
@@ -382,9 +398,14 @@ export default function Monitor(props: { session: Session }) {
               }}
               invite={
                 opened.resource.owner_public_key === ownerKey(opened.row)
-                  ? location.origin +
-                    location.pathname +
-                    href("join", opened.resource.owner_public_key)
+                  ? (grant) =>
+                      location.origin +
+                      location.pathname +
+                      href(
+                        "join",
+                        opened.resource.owner_public_key,
+                        signInvite(grant, unb64u(opened.resource.owner_seed)),
+                      )
                   : undefined
               }
               admins={opened.resource.owner_public_key === ownerKey(opened.row)}
