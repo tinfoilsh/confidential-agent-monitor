@@ -31,12 +31,15 @@ export type Access = {
   level?: Level;
   actions?: Record<string, Mode>;
   effects?: Record<string, Mode>;
+  resources?: Record<string, Access>;
 };
 export type Setting = { mode: Mode; from: string };
 export type ResolvedNode = Setting & {
   key: string;
   title: string;
   effects: string[];
+  // The most levels of a resource key its operations name.
+  depth?: number;
   children?: ResolvedNode[];
 };
 export type ActionNode = Omit<ResolvedNode, keyof Setting | "children"> & {
@@ -50,6 +53,7 @@ export type Resolved = {
   tree?: ResolvedNode[];
   settings?: Setting[];
   nodes?: number[];
+  resources?: Record<string, Resolved>;
 };
 export type Requirement = { id: string; message: string };
 export type Decision =
@@ -140,6 +144,7 @@ export type Preset = {
   fields?: PresetField[];
   connection?: { [kind: string]: Json };
   actions?: Record<string, PresetAction>;
+  resource?: { title: string; scope: string[][]; list?: Json };
 };
 export type Label = {
   audience: Audience;
@@ -271,6 +276,10 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
+  resources(
+    connection: string,
+    signal?: AbortSignal,
+  ): Promise<{ value: string; label?: string }[]>;
   unlock(generation?: number, signal?: AbortSignal): Promise<View>;
   onboard(
     view: View,
@@ -426,6 +435,9 @@ export const MODES: { [M in Mode]: string } = {
   ask: "Ask",
   off: "Deny",
 };
+const LEVEL_ORDER: Level[] = ["off", "read", "ask", "allow"];
+export const atLeast = (level: Level, floor: Level) =>
+  LEVEL_ORDER.indexOf(level) >= LEVEL_ORDER.indexOf(floor);
 export const CATALOG_GROUPS: { [group: string]: string } = {
   common: "Popular",
   api: "API",
@@ -644,6 +656,8 @@ export function ownerApi(
         signal,
       ),
     catalogUpdates: (signal) => get("/catalogs/updates", signal),
+    resources: (connection, signal) =>
+      get(`/connections/${encodeURIComponent(connection)}/resources`, signal),
     unlock,
     async onboard(view, choices, signal) {
       if (onboarded(view)) return view;
@@ -833,6 +847,11 @@ export function previewChanges(view: View, changes: Change[]): View {
 const identities = (view: View) => view.config.identities ?? {};
 // Access is set on an identity or on a group, each under its own table.
 export type Holder = "identities" | "groups";
+export type AccessEdit = {
+  level?: Level | null;
+  actions?: { [action: string]: Mode | null };
+  effects?: { [effect: string]: Mode | null };
+};
 export const holders = (
   view: View,
   holder: Holder = "identities",
@@ -968,6 +987,7 @@ export function deviceAccess(view: View, name: string, draft: DeviceDraft) {
     own: { actions: draft.actions },
     overrides: Object.keys(draft.actions).length,
     actions: settle(view.config.action_trees?.[PERIMETER] ?? [], []),
+    resources: [],
     effects: [],
   };
 }
@@ -1253,15 +1273,18 @@ const titlesOf = (view: View, connection: string) =>
       ),
     ).map((node) => [node.key, node.title]),
   );
+export const pathTitle = (
+  title: (action: string) => string | undefined,
+  action: string,
+) =>
+  action
+    .split(".")
+    .map((_, i, parts) => title(parts.slice(0, i + 1).join(".")))
+    .filter(Boolean)
+    .join(" › ") || action;
 export function ruleTitle(view: View, r: Cover) {
   const titles = titlesOf(view, r.connection);
-  return (
-    r.action
-      .split(".")
-      .map((_, i, parts) => titles[parts.slice(0, i + 1).join(".")])
-      .filter(Boolean)
-      .join(" › ") || r.action
-  );
+  return pathTitle((action) => titles[action], r.action);
 }
 
 const inherited = (s: Setting, holder: Holder) =>
@@ -1335,6 +1358,10 @@ export function agentAccess(
       ...node,
       children: (children ?? []).map(describe),
     });
+    const scoped = (nodes: AccessNode[], levels: number): AccessNode[] =>
+      nodes
+        .filter((node) => (node.depth ?? 0) >= levels)
+        .map((node) => ({ ...node, children: scoped(node.children, levels) }));
     // A lone group nobody named repeats the connection's own row.
     const ungrouped = (nodes: AccessNode[]): AccessNode[] =>
       nodes.length === 1 &&
@@ -1346,6 +1373,11 @@ export function agentAccess(
       effects: EffectRow[] | undefined,
       tree: ResolvedNode[] | undefined;
     const actionTree = () => (tree ??= resolvedTree(view, connection, r));
+    let floors: Map<string, Mode> | undefined;
+    const connectionModes = () =>
+      (floors ??= new Map(
+        flatten(actionTree()).map((node) => [node.key, node.mode]),
+      ));
     return {
       connection,
       preset: c.preset,
@@ -1357,6 +1389,24 @@ export function agentAccess(
       get actions(): AccessNode[] {
         return (actions ??= ungrouped(actionTree().map(describe)));
       },
+      resources: Object.entries(r.resources ?? {})
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([key, resolved]) => ({
+          key,
+          level: resolved.level,
+          own: own[connection]?.resources?.[key],
+          get floors() {
+            return connectionModes();
+          },
+          get actions(): AccessNode[] {
+            return ungrouped(
+              scoped(
+                resolvedTree(view, connection, resolved).map(describe),
+                key.split("/").length,
+              ),
+            );
+          },
+        })),
       get effects(): EffectRow[] {
         return (effects ??= effectRows(r, actionTree()));
       },
@@ -2207,13 +2257,20 @@ export const edits = {
   setAccess: (
     name: string,
     connection: string,
-    access: {
-      level?: Level | null;
-      actions?: { [action: string]: Mode | null };
-      effects?: { [effect: string]: Mode | null };
-    },
+    access: AccessEdit & { resources?: { [resource: string]: AccessEdit } },
     holder: Holder = "identities",
   ) => sourceChanges({ connections: { [connection]: access } }, [holder, name]),
+  removeResource: (
+    name: string,
+    connection: string,
+    resource: string,
+    holder: Holder = "identities",
+  ): Change[] => [
+    {
+      path: [holder, name, "connections", connection, "resources", resource],
+      delete: true,
+    },
+  ],
   setMatchOnly: (name: string, on: boolean): Change[] => [
     on
       ? { path: ["connections", name, "match_only"], value: true }

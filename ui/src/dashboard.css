@@ -1217,11 +1217,13 @@ html [data-sonner-toaster] {
   right: calc(var(--card-inset) + 24px);
 }
 .row-menu > .icon-button,
+.access-menu > .icon-button,
 .access-reset {
   width: 28px;
   height: 28px;
 }
 .row-menu > .icon-button:hover:not(:disabled),
+.access-menu > .icon-button:hover:not(:disabled),
 .access-reset:hover:not(:disabled) {
   background: var(--hover);
   color: var(--text);
@@ -1229,6 +1231,9 @@ html [data-sonner-toaster] {
 .icon-button.access-reset {
   width: 20px;
   height: 20px;
+  min-height: 0;
+}
+.access-menu > .icon-button {
   min-height: 0;
 }
 .access-reset > .icon {
@@ -2017,6 +2022,9 @@ details[open] > summary > .collection-chevron {
 .access-select.mode[data-value="off"] {
   --dot: var(--bad);
 }
+.access-select[data-inherited]:not([data-value="mixed"]) {
+  --dot: var(--dim);
+}
 .access-select[data-value="mixed"] {
   --dot: transparent;
   color: var(--muted);
@@ -2073,16 +2081,33 @@ button.access-toggle:hover:not(:disabled) {
   gap: 10px;
   margin: 10px 0 0 28px;
 }
-.access-block > .search-field {
+.access-heading > :is(.search-field, .access-add) {
+  flex: 1;
   max-width: 260px;
+}
+.access-add > input {
+  flex: 1;
+  min-width: 0;
+}
+.access-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.access-heading > :not(h4) {
+  margin-left: auto;
 }
 .access-block + .access-block {
   margin-top: 16px;
 }
+.access-add {
+  display: flex;
+  gap: 8px;
+}
 .access-block h4 {
   margin: 0 0 2px;
   font-size: var(--font-body);
-  font-weight: 600;
+  font-weight: 400;
 }
 .access-block p.muted {
   margin: 0 0 8px;
@@ -2121,6 +2146,9 @@ button.access-toggle:hover:not(:disabled) {
 .access-disclosure > div {
   min-height: 0;
   overflow: hidden;
+  /* Room for focus outlines below the last row, which the clip would cut. */
+  padding-bottom: 5px;
+  margin-bottom: -5px;
 }
 .access-action-leader {
   --dot-size: 1px;
@@ -2304,15 +2332,6 @@ button.access-toggle:hover:not(:disabled) {
 }
 .connection-settings .copy-field > label {
   margin: 0;
-}
-.connection-access .access-action .access-select {
-  border-color: transparent;
-  background-color: transparent;
-  font-weight: 400;
-}
-.connection-access .access-action .access-select:is(:hover, :focus-visible) {
-  border-color: var(--edge);
-  background-color: var(--subtle);
 }
 @media (max-width: 1100px) {
   .connection-settings {

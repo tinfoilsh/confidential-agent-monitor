@@ -4,10 +4,12 @@ import {
   Show,
   Switch,
   createEffect,
+  createDeferred,
   createMemo,
   createOptimistic,
   createSignal,
   createUniqueId,
+  flush,
   onSettled,
   refresh,
   untrack,
@@ -672,6 +674,7 @@ export function AccessSelect<T extends string>(props: {
   kind: "level" | "mode" | "preset";
   disabled?: T[];
   title?: string;
+  inherited?: boolean;
   onChange: (value: T) => Promise<boolean> | void;
 }) {
   // The server resolves the shown value, so the choice is held until its edit returns.
@@ -681,6 +684,7 @@ export function AccessSelect<T extends string>(props: {
     <select
       class={`access-select ${props.kind}`}
       data-value={value() ?? "mixed"}
+      data-inherited={props.inherited ? "" : undefined}
       aria-label={props.label}
       title={props.title}
       value={value() ?? ""}
@@ -733,6 +737,7 @@ function Actions(props: {
   persist?: string;
   // Shows only rows matching this, with their groups open.
   search?: string;
+  floors?: Map<string, owner.Mode>;
   onSet: (
     actions: Record<string, owner.Mode | null>,
   ) => Promise<boolean> | void;
@@ -748,6 +753,11 @@ function Actions(props: {
     node.key,
     ...node.children.flatMap(descendants),
   ];
+  // What a row has without its own setting; below it, a setting would change nothing.
+  const floor = (node: owner.AccessNode) =>
+    descendants(node)
+      .map((key) => props.floors?.get(key) ?? "off")
+      .reduce((a, b) => (owner.atLeast(a, b) ? b : a));
   const set = (node: owner.AccessNode, value: owner.Mode | null) => {
     const actions: Record<string, owner.Mode | null> = Object.fromEntries(
       descendants(node).map((k) => [k, null]),
@@ -826,10 +836,23 @@ function Actions(props: {
               kind="mode"
               label={`${label()} ${props.noun ?? "permission"}`}
               value={value()}
+              inherited={!props.own?.[node().key]}
               title={owner.provenance(node(), props.holder)}
-              options={owner.MODES}
+              options={
+                props.floors
+                  ? Object.fromEntries(
+                      (
+                        Object.entries(owner.MODES) as [owner.Mode, string][]
+                      ).filter(([mode]) => owner.atLeast(mode, floor(node()))),
+                    )
+                  : owner.MODES
+              }
               onChange={(mode) => {
-                if (value() !== mode) return set(node(), mode);
+                if (value() !== mode)
+                  return set(
+                    node(),
+                    props.floors && mode === floor(node()) ? null : mode,
+                  );
               }}
             />
           </>
@@ -843,6 +866,7 @@ function Actions(props: {
               nodes={node().children}
               persist={props.persist}
               search={hit() ? undefined : props.search}
+              floors={props.floors}
               onSet={props.onSet}
             />
           </div>
@@ -928,8 +952,40 @@ export function AgentConnectionAccess(props: {
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
   const effectRows = () =>
     !owner.isBuiltin(props.connection) && entry().effects.length > 0;
+  const defined = () => owner.presetOf(m.view()!, props.connection).resource;
+  const scopes = () =>
+    defined()!.scope.map((_, i) =>
+      defined()!
+        .scope.slice(0, i + 1)
+        .map((level) => level[0])
+        .join("/"),
+    );
+  const listable = createMemo(() => !!defined()?.list);
+  const listed = createDeferred(
+    () =>
+      listable()
+        ? m
+            .api()!
+            .resources(props.connection)
+            .catch(() => [])
+        : [],
+    { loadingValue: [], lazy: true },
+  );
+  const ownResources = () => Object.keys(entry().own?.resources ?? {});
+  const effectsSet = () => Object.keys(entry().own?.effects ?? {}).length;
+  const [resource, setResource] = createSignal("");
+  const [adding, setAdding] = createSignal(false);
+  let addField: HTMLInputElement | undefined;
+  const closeAdd = () => {
+    setResource("");
+    setAdding(false);
+  };
   const expandable = () =>
-    props.settings || !singleAction() || rules().length > 0 || effectRows();
+    props.settings ||
+    !singleAction() ||
+    rules().length > 0 ||
+    effectRows() ||
+    !!defined();
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
@@ -970,6 +1026,71 @@ export function AgentConnectionAccess(props: {
       }
     />
   );
+  const general = () => (
+    <Show when={!singleAction() || effectRows()}>
+      <div class="access-block">
+        <div class="access-heading">
+          <h4>General access</h4>
+          <Show when={searchable() || query()}>
+            <Search label="Search actions" value={query()} onInput={setQuery} />
+          </Show>
+        </div>
+        <div class="access-actions">
+          <Show when={!singleAction()}>
+            <Show
+              when={needle() && found(shown()) <= SEARCH_REVEAL_LIMIT}
+              fallback={list()}
+            >
+              {list(true)}
+            </Show>
+            <Show when={query() && !shown().length}>
+              <p class="muted">No matching actions.</p>
+            </Show>
+          </Show>
+          <Show when={effectRows()}>
+            <Disclosure
+              class="access-action-group"
+              summaryClass="access-action hstack gap-12"
+              persist={`${key}/effects`}
+              label="Effects"
+              chevron={false}
+              summary={
+                <span class="access-action-title access-group-title">
+                  <Icon name="arrow" />
+                  Effects
+                  <Show when={effectsSet()}>
+                    <small class="access-action-leaf">
+                      {" "}
+                      · {effectsSet()}{" "}
+                      {effectsSet() === 1 ? "effect set" : "effects set"}
+                    </small>
+                  </Show>
+                </span>
+              }
+            >
+              {() => (
+                <div class="access-children">
+                  <Actions
+                    holder={props.holder}
+                    connection={props.connection}
+                    own={entry().own?.effects}
+                    noun="effect"
+                    nodes={entry().effects.map((row) => ({
+                      ...row,
+                      effects: [],
+                      children: [],
+                    }))}
+                    onSet={(effects) => setAccess({ effects })}
+                  />
+                </div>
+              )}
+            </Disclosure>
+          </Show>
+        </div>
+      </div>
+    </Show>
+  );
+  const scoped = () => !!defined() && !props.access;
   const title = () => (
     <>
       <Show
@@ -996,6 +1117,12 @@ export function AgentConnectionAccess(props: {
       <Show when={rules().length}>
         <small class="muted">
           {rules().length} {rules().length === 1 ? "rule" : "rules"}
+        </small>
+      </Show>
+      <Show when={ownResources().length}>
+        <small class="muted" title={ownResources().join(", ")}>
+          {ownResources().length}{" "}
+          {ownResources().length === 1 ? "resource" : "resources"}
         </small>
       </Show>
     </>
@@ -1051,47 +1178,104 @@ export function AgentConnectionAccess(props: {
       >
         <div>
           <Show when={open()}>
-            <Show when={effectRows()}>
+            <Show when={scoped()}>
               <div class="access-block">
-                <h4>Effects</h4>
-                <div class="access-actions">
-                  <Actions
-                    holder={props.holder}
-                    connection={props.connection}
-                    own={entry().own?.effects}
-                    noun="effect"
-                    nodes={entry().effects.map((row) => ({
-                      ...row,
-                      effects: [],
-                      children: [],
-                    }))}
-                    onSet={(effects) => setAccess({ effects })}
-                  />
-                </div>
-              </div>
-            </Show>
-            <Show when={!singleAction()}>
-              <div class="access-block">
-                <Show when={searchable() || query()}>
-                  <Search
-                    label="Search actions"
-                    value={query()}
-                    onInput={setQuery}
-                  />
-                </Show>
-                <div class="access-actions">
+                <div class="access-heading">
+                  <h4>By {defined()!.title}</h4>
                   <Show
-                    when={needle() && found(shown()) <= SEARCH_REVEAL_LIMIT}
-                    fallback={list()}
+                    when={adding()}
+                    fallback={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAdding(true);
+                          flush();
+                          addField?.focus();
+                        }}
+                      >
+                        <Icon name="plus" />
+                        Add {defined()!.title}
+                      </button>
+                    }
                   >
-                    {list(true)}
-                  </Show>
-                  <Show when={query() && !shown().length}>
-                    <p class="muted">No matching actions.</p>
+                    <form
+                      class="access-add"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        if (
+                          await setAccess({ resources: { [resource()]: {} } })
+                        )
+                          closeAdd();
+                      }}
+                    >
+                      <input
+                        ref={addField}
+                        aria-label={`Add ${defined()!.title}`}
+                        list={`${id}-resources`}
+                        placeholder={scopes().join(" or ")}
+                        pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){0,${defined()!.scope.length - 1}}`}
+                        required
+                        value={resource()}
+                        onInput={(event) =>
+                          setResource(event.currentTarget.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") closeAdd();
+                        }}
+                        onBlur={() => {
+                          if (!resource()) closeAdd();
+                        }}
+                      />
+                      <button type="submit" disabled={m.busy()}>
+                        Add
+                      </button>
+                      <datalist id={`${id}-resources`}>
+                        <For
+                          each={listed().filter(
+                            (r) =>
+                              !entry().resources.some(
+                                (own) => own.key === r.value,
+                              ),
+                          )}
+                        >
+                          {(r) => <option value={r.value}>{r.label}</option>}
+                        </For>
+                      </datalist>
+                    </form>
                   </Show>
                 </div>
+                <Show when={adding()}>
+                  <p class="muted">
+                    Extra access for requests to a matching {defined()!.title}.
+                    Use * for any part.
+                  </p>
+                </Show>
+                <Show when={entry().resources.length}>
+                  <div class="access-actions">
+                    <For each={entry().resources.map((r) => r.key)}>
+                      {(name) => (
+                        <ResourceAccess
+                          name={props.name}
+                          holder={props.holder}
+                          connection={props.connection}
+                          persist={`${key}/resources/${name}`}
+                          resource={entry().resources.find(
+                            (r) => r.key === name,
+                          )!}
+                          label={listed().find((r) => r.value === name)?.label}
+                          levels={entry().levels}
+                          floor={entry().level}
+                          onSet={(access) =>
+                            setAccess({ resources: { [name]: access } })
+                          }
+                        />
+                      )}
+                    </For>
+                  </div>
+                </Show>
               </div>
             </Show>
+            {general()}
             <Show when={rules().length}>
               <div class="access-block access-rules">
                 <h4>Rules</h4>
@@ -1118,6 +1302,101 @@ export function AgentConnectionAccess(props: {
         </div>
       </div>
     </div>
+  );
+}
+function ResourceAccess(props: {
+  name: string;
+  holder?: owner.Holder;
+  connection: string;
+  persist: string;
+  resource: ReturnType<typeof owner.agentAccess>[number]["resources"][number];
+  label?: string;
+  levels: [owner.Level, string][];
+  floor: owner.Level;
+  onSet: (access: owner.AccessEdit) => Promise<boolean>;
+}) {
+  const own = () => props.resource.own;
+  const set = () => Object.keys(own()?.actions ?? {}).length;
+  return (
+    <Disclosure
+      class="access-action-group"
+      summaryClass="access-action hstack gap-12"
+      persist={props.persist}
+      label={props.resource.key}
+      chevron={false}
+      summary={
+        <>
+          <span class="access-action-title access-group-title">
+            <Icon name="arrow" />
+            {props.label ?? props.resource.key}
+            <Show when={props.label}>
+              <small class="access-action-leaf"> · {props.resource.key}</small>
+            </Show>
+            <Show when={set()}>
+              <small class="access-action-leaf">
+                {" "}
+                · {set()} {set() === 1 ? "action set" : "actions set"}
+              </small>
+            </Show>
+          </span>
+          <span class="access-action-leader" aria-hidden="true" />
+          <Show when={own()}>
+            <RowMenu name={props.resource.key} class="access-menu">
+              <RemoveItem
+                name={props.resource.key}
+                kind="resource"
+                description="Its access goes back to the connection's."
+                changes={() =>
+                  owner.edits.removeResource(
+                    props.name,
+                    props.connection,
+                    props.resource.key,
+                    props.holder,
+                  )
+                }
+              />
+            </RowMenu>
+          </Show>
+          <Show when={own()?.level}>
+            <ResetAccess
+              label={`access for ${props.resource.key}`}
+              onReset={() => props.onSet({ level: null })}
+            />
+          </Show>
+          <AccessSelect<owner.Level>
+            kind="level"
+            label={`Access for ${props.resource.key}`}
+            value={props.resource.level}
+            inherited={!own()?.level}
+            options={Object.fromEntries(
+              props.levels.filter(([level]) =>
+                owner.atLeast(level, props.floor),
+              ),
+            )}
+            onChange={(level) => {
+              if (props.resource.level !== level)
+                return props.onSet({
+                  level: level === props.floor ? null : level,
+                });
+            }}
+          />
+        </>
+      }
+    >
+      {() => (
+        <div class="access-children">
+          <Actions
+            holder={props.holder}
+            connection={props.connection}
+            own={own()?.actions}
+            nodes={props.resource.actions}
+            floors={props.resource.floors}
+            persist={props.persist}
+            onSet={(actions) => props.onSet({ actions })}
+          />
+        </div>
+      )}
+    </Disclosure>
   );
 }
 // Rows are drawn only around the visible part of the list, at this height until measured.

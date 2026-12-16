@@ -75,17 +75,25 @@ const ANSWERS: Record<string, Pick<Item, "label" | "kind">> = {
   strangers: { label: "Data source", kind: "trust" },
 };
 const accessItem = (
-  [kind, name]: string[],
+  [kind, name, ...inner]: string[],
   leaf: Leaf,
   actions: owner.Preset["actions"],
-): Item =>
-  kind === "actions" || kind === "effects"
+): Item => {
+  if (kind === "resources") {
+    const item = accessItem(inner, leaf, actions);
+    return { ...item, label: `${item.label} in ${name}` };
+  }
+  return kind === "actions" || kind === "effects"
     ? {
-        label: (kind === "actions" && actions?.[name]?.title) || name,
+        label:
+          kind === "actions"
+            ? owner.pathTitle((action) => actions?.[action]?.title, name)
+            : name,
         kind: "mode",
         leaf,
       }
     : { label: "Access", kind: kind === "level" ? "level" : undefined, leaf };
+};
 const isRule = (change: owner.Change) =>
   change.path.length === 4 &&
   change.path[0] === "identities" &&
