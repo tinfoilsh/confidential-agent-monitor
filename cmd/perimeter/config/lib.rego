@@ -68,10 +68,15 @@ public if {
 
 target := resource if stores
 
-# Data stored in a public resource reaches anyone, whatever the connector hints; so does a delivery to unnamed recipients.
+# Data stored in a public resource reaches anyone, whatever the connector hints; so does data stored in a resource
+# the request does not fully name, which may be public, and a delivery to unnamed recipients.
 sends_to := "anyone" if {
 	stores
 	public
+} else := "anyone" if {
+	stores
+	count(conn.resource) != 0
+	not resource
 } else := "anyone" if {
 	flow.sends_to == ""
 	delivers
