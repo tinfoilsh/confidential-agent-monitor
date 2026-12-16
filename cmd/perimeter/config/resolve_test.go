@@ -2,6 +2,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"maps"
@@ -10,20 +11,23 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"golang.org/x/crypto/ssh"
 )
 
 const (
-	boundCases       = 10000
-	boundMinAccepted = boundCases / 10
-	boundKeepOdds    = 6
-	boundConnection  = "c"
-	boundWriter      = "writer"
-	boundStranger    = "stranger"
-	boundCertified   = "certified"
-	boundPreset      = `{"title":"T","catalog":{"actions":{
+	boundCases         = 10000
+	boundDecisionCases = 100
+	boundMinAccepted   = boundCases / 10
+	boundKeepOdds      = 6
+	boundConnection    = "c"
+	boundWriter        = "writer"
+	boundStranger      = "stranger"
+	boundCertified     = "certified"
+	boundOwnerPolicy   = "package sentinel\n\nallow := true\n"
+	boundPreset        = `{"title":"T","public_scope":["repo"],"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
 		"doc.write.force":{"title":"Force","effects":["write","delete"]},
@@ -41,11 +45,32 @@ var (
 	boundRuleIDs   = []string{"r1", "r2", "r3"}
 	// The effects the web connector gives a request no operation matched.
 	boundCustomEffects = []string{"execute", "send"}
+	boundPrivate       = []string{"r1"}
 )
 
 type boundPolicy struct {
 	identities map[string]Identity
 	groups     map[string]Group
+}
+
+// The facts authorization gives the policy, as cmd/perimeter's requestFacts encodes them.
+type boundFacts struct {
+	Version    int              `json:"version"`
+	Kind       string           `json:"kind"`
+	Principal  facts.Principal  `json:"principal"`
+	Service    string           `json:"service"`
+	Connection string           `json:"connection"`
+	Operation  *facts.Operation `json:"operation"`
+	Parameters map[string]any   `json:"parameters"`
+	Label      format.Label     `json:"label"`
+	Flow       boundFlow        `json:"flow"`
+	Title      string           `json:"title"`
+	Details    any              `json:"details"`
+}
+
+type boundFlow struct {
+	SendsTo string       `json:"sends_to"`
+	Returns format.Label `json:"returns"`
 }
 
 type boundRequest struct {
@@ -103,12 +128,24 @@ func TestExceedsBoundsAccess(t *testing.T) {
 	}
 }
 
-// A request no reviewed operation matched could be any of them, so it gets no more than the most restricted one that did.
-func TestUnmatchedRequestsGetNoMore(t *testing.T) {
+// A request withholding which operation it is or its parameters, or from an agent that has seen more, gets no more for it.
+func TestDecisionsMonotoneInFacts(t *testing.T) {
 	preset, keys := boundSetup(t)
-	unmatched := []*facts.Operation{nil, {Action: facts.CustomAction, Effects: boundCustomEffects}}
-	for seed := range uint64(boundCases) {
+	ctx := context.Background()
+	program, err := PreparePolicy[boundFacts](ctx, &Config{Lattices: Lattices{Confidentiality: true, Integrity: true}, Policies: map[string]string{"owner": boundOwnerPolicy}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outcomes := map[Outcome]int{OutcomeDeny: 0, OutcomeAsk: 1, OutcomeAllow: 2}
+	more := func(got, want Decision) bool {
+		if got.Outcome != OutcomeAllow || want.Outcome != OutcomeAllow {
+			return outcomes[got.Outcome] > outcomes[want.Outcome]
+		}
+		return slices.Index(Audiences, got.Next.Audience) > slices.Index(Audiences, want.Next.Audience) || slices.Index(Trusts, got.Next.Trust) > slices.Index(Trusts, want.Next.Trust)
+	}
+	for seed := range uint64(boundDecisionCases) {
 		r := rand.New(rand.NewPCG(seed, seed))
+		pick := func(levels []string) string { return levels[r.IntN(len(levels))] }
 		drawn := drawPolicy(r, keys, nil)
 		// Entries may also name what a request no operation matched becomes.
 		var blocks []Access
@@ -127,21 +164,67 @@ func TestUnmatchedRequestsGetNoMore(t *testing.T) {
 			}
 		}
 		c := boundConfig(t, preset, drawn)
+		conn := c.Connections[boundConnection]
+		conn.Contents, conn.Sends, conn.Strangers = pick(Audiences), pick(Audiences), r.IntN(2) == 0
+		if r.IntN(2) == 0 {
+			conn.PolicyOptions.Private = boundPrivate
+		}
+		c.Connections[boundConnection] = conn
+		// As authorization decides: the rules covering the request answer their gaps.
+		decide := func(f boundFacts) Decision {
+			rules, approved := c.LiveRules(f.Principal.Name, boundConnection), []string{}
+			maps.DeleteFunc(rules, func(_ string, r Rule) bool { return !r.Covers(f.Operation, nil, f.Parameters) })
+			for _, rule := range rules {
+				for _, q := range rule.Requirements {
+					approved = append(approved, q.ID)
+				}
+			}
+			in, err := facts.JSON[map[string]any](f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, err := program.Decide(ctx, DecisionInput{Facts: in,
+				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules), Approved: approved},
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Private: conn.PolicyOptions.Private, Resources: append([]string{}, c.Preset(boundConnection).PublicScope...)}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return d
+		}
 		principals := map[string][][]string{boundStranger: boundGroupSets}
 		for name, id := range c.Identities {
 			principals[name] = [][]string{id.Groups}
 		}
-		for name, mixes := range principals {
-			for _, groups := range mixes {
-				least := modeRank[ModeAllow]
+		for _, name := range slices.Sorted(maps.Keys(principals)) {
+			for _, groups := range principals[name] {
 				for _, q := range boundRequests(c) {
-					if q.op != nil && len(q.op.Effects) != 0 {
-						least = min(least, modeRank[strictest(c.EffectModes(name, groups, boundConnection, q.op, KindOperation, nil)).Mode])
+					if q.op == nil || len(q.op.Effects) == 0 {
+						continue
 					}
-				}
-				for _, op := range unmatched {
-					if got := strictest(c.EffectModes(name, groups, boundConnection, op, KindOperation, nil)); modeRank[got.Mode] > least {
-						t.Fatalf("seed %d: %s in %v gets %s on %+v, more than on every recognized operation", seed, name, groups, got.Mode, op)
+					full := boundFacts{Version: FactsVersion, Kind: q.kind, Principal: facts.Principal{Name: name, Groups: groups}, Service: conn.Preset, Connection: boundConnection,
+						Operation: q.op, Parameters: maps.Clone(q.params), Label: format.Label{Audience: pick(Audiences), Trust: pick(Trusts)},
+						Flow: boundFlow{SendsTo: pick(append([]string{"", SendsToConnection}, Audiences...)), Returns: format.Label{Audience: pick(append([]string{""}, Audiences...)), Trust: pick(append([]string{""}, Trusts...))}}}
+					if full.Parameters == nil {
+						full.Parameters = map[string]any{}
+					}
+					want, seen := decide(full), Meet(full.Label, format.Label{Audience: pick(Audiences), Trust: pick(Trusts)})
+					withheld := []struct {
+						what   string
+						change func(*boundFacts)
+					}{
+						{"its operation", func(f *boundFacts) { f.Operation = nil }},
+						{"its operation, as a custom request", func(f *boundFacts) {
+							f.Operation = &facts.Operation{Action: facts.CustomAction, Effects: boundCustomEffects}
+						}},
+						{"its parameters", func(f *boundFacts) { f.Parameters = map[string]any{} }},
+						{"what the agent has seen", func(f *boundFacts) { f.Label = format.Label{Audience: seen.Audience, Trust: seen.Trust} }},
+					}
+					for _, w := range withheld {
+						f := full
+						w.change(&f)
+						if got := decide(f); more(got, want) {
+							t.Fatalf("seed %d: %s in %v withholding %s on %s gets %s where it got %s", seed, name, groups, w.what, q.op.Action, got.Outcome, want.Outcome)
+						}
 					}
 				}
 			}
