@@ -275,9 +275,17 @@ func (c *Config) Reaches(identity string, groups []string, connection string) bo
 // A session opens on any live rule that allows; each request in it needs the rules that cover it.
 func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
 	if kind == KindAdmission {
-		return c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).modes(nil, []string{"session"})
+		rules = c.LiveRules(identity, connection)
 	}
+	return c.HeldModes(identity, groups, connection, op, kind, rules)
+}
+
+// HeldModes count only the rules given, a session's too.
+func (c *Config) HeldModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
 	t := c.tiersFor(identity, groups, connection, rules)
+	if kind == KindAdmission {
+		return t.modes(nil, []string{"session"})
+	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
