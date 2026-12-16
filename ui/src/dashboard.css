@@ -2852,6 +2852,58 @@ th {
   display: block;
   font-weight: 500;
 }
+.endpoint {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+}
+.endpoint-methods {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.endpoint-method {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  font-size: var(--font-detail);
+  cursor: pointer;
+}
+.endpoint-method:has(input:checked) {
+  border-color: var(--tinfoil-accent-light);
+  background: rgb(104 199 172 / 10%);
+}
+.wizard-steps {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--font-detail);
+  list-style: none;
+  counter-reset: step;
+}
+.wizard-steps > li {
+  flex: 1;
+  padding-top: 6px;
+  border-top: 2px solid var(--line);
+  counter-increment: step;
+}
+.wizard-steps > li::before {
+  content: counter(step) ". ";
+}
+.wizard-steps > li:is([aria-current], :has(~ [aria-current])) {
+  border-color: var(--tinfoil-accent-light);
+  color: var(--text);
+}
 .network-option small {
   display: block;
   margin-top: 2px;

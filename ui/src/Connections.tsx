@@ -1,6 +1,8 @@
 import {
   For,
+  Match,
   Show,
+  Switch,
   children,
   createDeferred,
   createMemo,
@@ -419,7 +421,11 @@ function CatalogDialog(props: { preset?: string; onClose: () => void }) {
     >
       {(preset) => (
         <div class="dialog-body">
-          <AddConnection preset={preset} />
+          {preset === "custom_api" ? (
+            <AddCustomApi />
+          ) : (
+            <AddConnection preset={preset} />
+          )}
         </div>
       )}
     </Modal>
@@ -764,6 +770,254 @@ function ApiFields(props: {
     </>
   );
 }
+// Discrete edits commit; typing a path waits for the form to save on blur.
+function Endpoints(props: {
+  api: owner.ApiSettings;
+  onChange: (endpoints: owner.Endpoint[] | undefined, commit?: boolean) => void;
+}) {
+  const group = createUniqueId();
+  const base = () =>
+    URL.parse(props.api.url)?.pathname.replace(/\/$/, "") ?? "";
+  let kept: owner.Endpoint[] | undefined;
+  const update = (i: number, endpoint: owner.Endpoint, commit?: boolean) =>
+    props.onChange(
+      props.api.endpoints!.map((e, j) => (j === i ? endpoint : e)),
+      commit,
+    );
+  return (
+    <>
+      <div class="network-options" role="radiogroup" aria-label="Endpoints">
+        <label class="network-option">
+          <input
+            type="radio"
+            name={group}
+            checked={!!props.api.endpoints}
+            onChange={() =>
+              props.onChange(kept ?? [owner.newEndpoint()], !!kept)
+            }
+          />
+          <span>
+            <strong>Only these endpoints</strong>
+            <small>
+              Each path and method you list gets its own permission. Bunkers
+              cannot call anything else.
+            </small>
+          </span>
+        </label>
+        <label class="network-option">
+          <input
+            type="radio"
+            name={group}
+            checked={!props.api.endpoints}
+            onChange={() => {
+              kept = props.api.endpoints;
+              props.onChange(undefined, true);
+            }}
+          />
+          <span>
+            <strong>The whole API</strong>
+            <small>
+              Bunkers can call any path under {props.api.url || "the API URL"}{" "}
+              with any method.
+            </small>
+          </span>
+        </label>
+      </div>
+      <Show when={props.api.endpoints}>
+        {(list) => (
+          <>
+            <For each={list()} keyed={false}>
+              {(endpoint, i) => (
+                <div class="endpoint">
+                  <input
+                    aria-label="Endpoint path"
+                    required
+                    autocomplete="off"
+                    spellcheck={false}
+                    placeholder={base() + "/items/{id}"}
+                    value={endpoint().path}
+                    onInput={(e) =>
+                      update(i, { ...endpoint(), path: e.currentTarget.value })
+                    }
+                  />
+                  <button
+                    type="button"
+                    class="icon-button ghost"
+                    aria-label={`Remove ${endpoint().path || "endpoint"}`}
+                    onClick={() =>
+                      props.onChange(
+                        list().filter((_, j) => j !== i),
+                        true,
+                      )
+                    }
+                  >
+                    <Icon name="close" />
+                  </button>
+                  <div
+                    class="endpoint-methods"
+                    role="group"
+                    aria-label={`Methods for ${endpoint().path || "this endpoint"}`}
+                  >
+                    <For each={owner.HTTP_METHODS}>
+                      {(method) => (
+                        <label class="endpoint-method mono">
+                          <input
+                            type="checkbox"
+                            checked={endpoint().methods.includes(method)}
+                            onChange={(e) => {
+                              const on = e.currentTarget.checked;
+                              update(
+                                i,
+                                {
+                                  ...endpoint(),
+                                  methods: owner.HTTP_METHODS.filter((m) =>
+                                    m === method
+                                      ? on
+                                      : endpoint().methods.includes(m),
+                                  ),
+                                },
+                                true,
+                              );
+                            }}
+                          />
+                          {method}
+                        </label>
+                      )}
+                    </For>
+                  </div>
+                </div>
+              )}
+            </For>
+            <button
+              type="button"
+              onClick={() => props.onChange([...list(), owner.newEndpoint()])}
+            >
+              Add endpoint
+            </button>
+            <p class="muted field-help">
+              {
+                "Use {name} to match one path segment, as in /users/{id}, and end with {name*} to match everything below, as in /files/{path*}. A request two patterns both match is refused."
+              }
+            </p>
+          </>
+        )}
+      </Show>
+    </>
+  );
+}
+const CUSTOM_API_STEPS = ["API", "Endpoints", "Access"];
+function AddCustomApi() {
+  const m = useMonitor();
+  const [step, setStep] = createSignal(0);
+  const [name, setName] = createSignal("");
+  const [api, setApi] = createSignal(owner.apiSettings(m.view()!)),
+    [token, setToken] = createSignal("");
+  const names = () => owner.sandboxNames(m.view()!);
+  const [agent, setAgent] = createSignal(
+      names().length === 1 ? names()[0] : "",
+    ),
+    [level, setLevel] = createSignal<owner.Level>("ask");
+  // Each step checks what it and the steps before it entered.
+  const next = async () => {
+    try {
+      const connection = name().trim();
+      const { changes, credentials } = owner.edits.addCustomApi(m.view()!, {
+        name: connection,
+        api: step() ? api() : { ...api(), endpoints: undefined },
+        token: token(),
+        agent: agent(),
+        level: level(),
+        answers: m.view()!.presets.custom_api.defaults,
+      });
+      if (step() < CUSTOM_API_STEPS.length - 1) return setStep(step() + 1);
+      await m.edit(changes, href("connection", connection), {
+        [connection]: credentials,
+      });
+    } catch (cause) {
+      m.report(cause);
+    }
+  };
+  return (
+    <form
+      class="form-fields"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void next();
+      }}
+    >
+      <ol class="wizard-steps">
+        <For each={CUSTOM_API_STEPS}>
+          {(title, i) => (
+            <li aria-current={i() === step() ? "step" : undefined}>{title}</li>
+          )}
+        </For>
+      </ol>
+      <Switch>
+        <Match when={step() === 0}>
+          <ConnectionWarning warning={m.view()!.presets.custom_api.warning} />
+          <label>
+            Name
+            <input
+              required
+              value={name()}
+              onInput={(e) => setName(e.currentTarget.value)}
+              autocomplete="off"
+            />
+          </label>
+          <ApiFields value={api()} onChange={setApi} />
+          <Field
+            field={{ key: "token", label: "API key or token", secret: true }}
+            value={token()}
+            onInput={setToken}
+            help="Leave blank to configure later."
+          />
+        </Match>
+        <Match when={step() === 1}>
+          <Endpoints
+            api={api()}
+            onChange={(endpoints) => setApi({ ...api(), endpoints })}
+          />
+        </Match>
+        <Match when={step() === 2}>
+          <label>
+            Bunker
+            <select
+              value={agent()}
+              onChange={(e) => setAgent(e.currentTarget.value)}
+            >
+              <option value="">Set up access later</option>
+              <For each={names()}>{(name) => <option>{name}</option>}</For>
+            </select>
+          </label>
+          <label>
+            Access
+            <select
+              value={level()}
+              onChange={(e) => setLevel(e.currentTarget.value as owner.Level)}
+            >
+              <option value="ask">Ask before each request</option>
+              <option value="allow">
+                {api().endpoints
+                  ? "Allow requests to these endpoints"
+                  : "Allow all API requests"}
+              </option>
+            </select>
+          </label>
+        </Match>
+      </Switch>
+      <div class="form-actions">
+        <Show when={step()}>
+          <button type="button" onClick={() => setStep(step() - 1)}>
+            Back
+          </button>
+        </Show>
+        <button class="primary" disabled={m.busy()}>
+          {step() < CUSTOM_API_STEPS.length - 1 ? "Continue" : "Add connection"}
+        </button>
+      </div>
+    </form>
+  );
+}
 function LocalSignIn() {
   const m = useMonitor();
   return (
@@ -780,9 +1034,7 @@ export function AddConnection(props: { preset: string }) {
   const m = useMonitor();
   const preset = m.view()!.presets[props.preset];
   const fields = owner.setupFields(m.view()!, props.preset);
-  const [name, setName] = createSignal(
-    props.preset === "custom_api" ? "" : props.preset,
-  );
+  const [name, setName] = createSignal(props.preset);
   const [values, setValues] = createStore<Record<string, string>>(
     Object.fromEntries(
       fields.map((f) => [f.key, owner.fieldText(f, f.default)]),
@@ -793,36 +1045,23 @@ export function AddConnection(props: { preset: string }) {
     !!m.options.product && owner.loopbackSignIn(f, values);
   const signIns = () =>
     fields.filter((f) => f.oauth && !tokens[f.key] && !local(f));
-  const [api, setApi] = createSignal(owner.apiSettings(m.view()!)),
-    [token, setToken] = createSignal("");
-  const names = () => owner.sandboxNames(m.view()!);
-  const [agent, setAgent] = createSignal(
-      names().length === 1 ? names()[0] : "",
-    ),
-    [level, setLevel] = createSignal<owner.Level>("ask");
   const add = async (signInKey?: string) => {
     try {
       const connection = name().trim();
-      const { changes, credentials } =
-        props.preset === "custom_api"
-          ? owner.edits.addCustomApi(m.view()!, {
-              name: connection,
-              api: api(),
-              token: token(),
-              agent: agent(),
-              level: level(),
-              answers: preset.defaults,
-            })
-          : owner.edits.addConnection(m.view()!, props.preset, {
-              name: connection,
-              answers: preset.defaults,
-              values: Object.fromEntries(
-                fields.map((f) => [f.key, owner.readField(f, values[f.key])]),
-              ),
-              oauth: fields
-                .filter((f) => f.oauth && !tokens[f.key])
-                .map((f) => f.key),
-            });
+      const { changes, credentials } = owner.edits.addConnection(
+        m.view()!,
+        props.preset,
+        {
+          name: connection,
+          answers: preset.defaults,
+          values: Object.fromEntries(
+            fields.map((f) => [f.key, owner.readField(f, values[f.key])]),
+          ),
+          oauth: fields
+            .filter((f) => f.oauth && !tokens[f.key])
+            .map((f) => f.key),
+        },
+      );
       if (
         !(await m.edit(changes, href("connection", connection), {
           [connection]: credentials,
@@ -861,99 +1100,66 @@ export function AddConnection(props: { preset: string }) {
             autocomplete="off"
           />
         </label>
-        <Show
-          when={props.preset === "custom_api"}
-          fallback={
-            <For each={fields.filter((f) => !f.compose)}>
-              {(field) => {
-                const id = createUniqueId();
-                return (
-                  <>
-                    <div id={id} hidden={!!field.oauth && !tokens[field.key]}>
-                      <Field
-                        field={
-                          field.oauth
-                            ? {
-                                ...field,
-                                label: "Access token",
-                                hint: "Paste your access token here",
-                              }
-                            : field
-                        }
-                        value={values[field.key]}
-                        onInput={(value) =>
-                          setValues((values) => {
-                            values[field.key] = value;
-                          })
-                        }
-                        help={
-                          field.generate
-                            ? "Leave blank to have the Perimeter generate a key. Its private half never leaves the Perimeter."
-                            : field.secret && !field.optional
-                              ? "Leave blank to configure later."
-                              : undefined
-                        }
-                      />
-                    </div>
-                    <Show when={field.oauth}>
-                      <button
-                        type="button"
-                        class="link"
-                        aria-controls={id}
-                        aria-expanded={tokens[field.key] ? "true" : "false"}
-                        onClick={() => {
-                          setTokens((tokens) => {
-                            tokens[field.key] = !tokens[field.key];
-                          });
-                          flush();
-                          if (tokens[field.key])
-                            document
-                              .getElementById(id)
-                              ?.querySelector<
-                                HTMLInputElement | HTMLTextAreaElement
-                              >("input, textarea")
-                              ?.focus();
-                        }}
-                      >
-                        {tokens[field.key]
-                          ? "Use sign-in instead"
-                          : "Use an access token instead"}
-                      </button>
-                    </Show>
-                  </>
-                );
-              }}
-            </For>
-          }
-        >
-          <ApiFields value={api()} onChange={setApi} />
-          <Field
-            field={{ key: "token", label: "API key or token", secret: true }}
-            value={token()}
-            onInput={setToken}
-            help="Leave blank to configure later."
-          />
-          <label>
-            Bunker
-            <select
-              value={agent()}
-              onChange={(e) => setAgent(e.currentTarget.value)}
-            >
-              <option value="">Set up access later</option>
-              <For each={names()}>{(name) => <option>{name}</option>}</For>
-            </select>
-          </label>
-          <label>
-            Access
-            <select
-              value={level()}
-              onChange={(e) => setLevel(e.currentTarget.value as owner.Level)}
-            >
-              <option value="ask">Ask before each request</option>
-              <option value="allow">Allow all API requests</option>
-            </select>
-          </label>
-        </Show>
+        <For each={fields.filter((f) => !f.compose)}>
+          {(field) => {
+            const id = createUniqueId();
+            return (
+              <>
+                <div id={id} hidden={!!field.oauth && !tokens[field.key]}>
+                  <Field
+                    field={
+                      field.oauth
+                        ? {
+                            ...field,
+                            label: "Access token",
+                            hint: "Paste your access token here",
+                          }
+                        : field
+                    }
+                    value={values[field.key]}
+                    onInput={(value) =>
+                      setValues((values) => {
+                        values[field.key] = value;
+                      })
+                    }
+                    help={
+                      field.generate
+                        ? "Leave blank to have the Perimeter generate a key. Its private half never leaves the Perimeter."
+                        : field.secret && !field.optional
+                          ? "Leave blank to configure later."
+                          : undefined
+                    }
+                  />
+                </div>
+                <Show when={field.oauth}>
+                  <button
+                    type="button"
+                    class="link"
+                    aria-controls={id}
+                    aria-expanded={tokens[field.key] ? "true" : "false"}
+                    onClick={() => {
+                      setTokens((tokens) => {
+                        tokens[field.key] = !tokens[field.key];
+                      });
+                      flush();
+                      if (tokens[field.key])
+                        document
+                          .getElementById(id)
+                          ?.querySelector<
+                            HTMLInputElement | HTMLTextAreaElement
+                          >("input, textarea")
+                          ?.focus();
+                    }}
+                  >
+                    {tokens[field.key]
+                      ? "Use sign-in instead"
+                      : "Use an access token instead"}
+                  </button>
+                </Show>
+              </>
+            );
+          }}
+        </For>
         <div class="form-actions">
           <button class={{ primary: !signIns().length }} disabled={m.busy()}>
             {signIns().length ? "Add without signing in" : "Add connection"}
@@ -1132,6 +1338,15 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
             >
               <Show when={initial.preset === "custom_api"}>
                 <ApiFields value={api()} onChange={setApi} />
+                <Endpoints
+                  api={api()}
+                  onChange={(endpoints, commit) => {
+                    setApi({ ...api(), endpoints });
+                    if (!commit) return;
+                    flush();
+                    void save();
+                  }}
+                />
               </Show>
               <For each={fields}>
                 {(field) => (
