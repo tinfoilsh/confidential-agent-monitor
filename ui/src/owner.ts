@@ -1692,6 +1692,18 @@ export function apiSettings(view: View, name?: string): ApiSettings {
   };
 }
 
+// The method and path of a request a custom API refused for matching none of its listed endpoints.
+export function unlistedEndpoint(view: View, r: RequestRecord) {
+  const http = r.facts.details?.http;
+  if (
+    http &&
+    !r.facts.operation &&
+    connections(view)[r.facts.connection]?.preset === "custom_api" &&
+    apiSettings(view, r.facts.connection).endpoints
+  )
+    return { method: http.method, path: http.path };
+}
+
 function apiEndpoints(endpoints: Endpoint[] | undefined, base: string) {
   if (!endpoints) return null;
   if (!endpoints.length)
@@ -2362,15 +2374,13 @@ export const edits = {
       name,
       api,
       token,
-      agent,
-      level,
+      access,
       answers,
     }: {
       name: string;
       api: Partial<ApiSettings>;
       token: string;
-      agent?: string;
-      level?: Level;
+      access: Record<string, Level>;
       answers: ConnectionAnswers;
     },
   ): { changes: Change[]; credentials: Credentials } {
@@ -2391,12 +2401,32 @@ export const edits = {
         [name]: { preset: "custom_api", ...answers, http },
       },
     };
-    if (agent)
-      body.identities = { [agent]: { connections: { [name]: { level } } } };
+    const granted = Object.entries(access).filter(([, l]) => l !== "off");
+    if (granted.length)
+      body.identities = Object.fromEntries(
+        granted.map(([agent, level]) => [
+          agent,
+          { connections: { [name]: { level } } },
+        ]),
+      );
     return {
       changes: sourceChanges(body),
       credentials: token.trim() ? { token } : {},
     };
+  },
+  allowEndpoint(view: View, name: string, method: string, path: string) {
+    const api = apiSettings(view, name),
+      listed = api.endpoints!.find((e) => e.path === path);
+    return edits.saveConnection(view, name, {
+      api: {
+        ...api,
+        endpoints: listed
+          ? api.endpoints!.map((e) =>
+              e === listed ? { ...e, methods: [...e.methods, method] } : e,
+            )
+          : [...api.endpoints!, { methods: [method], path }],
+      },
+    }).changes;
   },
   saveConnection(
     view: View,

@@ -36,7 +36,7 @@ import {
   TabBar,
 } from "./components";
 import { useMonitor } from "./monitor";
-import { AgentConnectionAccess } from "./Agents";
+import { AccessSelect, AgentConnectionAccess } from "./Agents";
 import { SavedRules, ToolReview } from "./Approvals";
 
 const CATALOG_MATCH_LIMIT = 3;
@@ -786,42 +786,38 @@ function Endpoints(props: {
     );
   return (
     <>
-      <div class="network-options" role="radiogroup" aria-label="Endpoints">
-        <label class="network-option">
-          <input
-            type="radio"
-            name={group}
-            checked={!!props.api.endpoints}
-            onChange={() =>
-              props.onChange(kept ?? [owner.newEndpoint()], !!kept)
-            }
-          />
-          <span>
-            <strong>Only these endpoints</strong>
-            <small>
-              Each path and method you list gets its own permission. Bunkers
-              cannot call anything else.
-            </small>
-          </span>
-        </label>
-        <label class="network-option">
-          <input
-            type="radio"
-            name={group}
-            checked={!props.api.endpoints}
-            onChange={() => {
-              kept = props.api.endpoints;
-              props.onChange(undefined, true);
-            }}
-          />
-          <span>
-            <strong>The whole API</strong>
-            <small>
-              Bunkers can call any path under {props.api.url || "the API URL"}{" "}
-              with any method.
-            </small>
-          </span>
-        </label>
+      <div class="field">
+        <span>Bunkers can call</span>
+        <div class="inline-radios" role="radiogroup" aria-label="Endpoints">
+          <label>
+            <input
+              type="radio"
+              name={group}
+              checked={!!props.api.endpoints}
+              onChange={() =>
+                props.onChange(kept ?? [owner.newEndpoint()], !!kept)
+              }
+            />
+            Only these endpoints
+          </label>
+          <label>
+            <input
+              type="radio"
+              name={group}
+              checked={!props.api.endpoints}
+              onChange={() => {
+                kept = props.api.endpoints;
+                props.onChange(undefined, true);
+              }}
+            />
+            The whole API
+          </label>
+        </div>
+        <Show when={!props.api.endpoints}>
+          <small class="muted field-help">
+            Any path under {props.api.url || "the API URL"}, with any method.
+          </small>
+        </Show>
       </div>
       <Show when={props.api.endpoints}>
         {(list) => (
@@ -853,10 +849,20 @@ function Endpoints(props: {
                   >
                     <Icon name="close" />
                   </button>
-                  <div
+                  <RowMenu
                     class="endpoint-methods"
-                    role="group"
-                    aria-label={`Methods for ${endpoint().path || "this endpoint"}`}
+                    keepOpen
+                    label={`Methods for ${endpoint().path || "this endpoint"}`}
+                    icon={
+                      <span class="method-stack">
+                        <For
+                          each={endpoint().methods}
+                          fallback={<span class="muted">Methods</span>}
+                        >
+                          {(method) => <MethodBadge method={method} />}
+                        </For>
+                      </span>
+                    }
                   >
                     <For each={owner.HTTP_METHODS}>
                       {(method) => (
@@ -880,32 +886,39 @@ function Endpoints(props: {
                               );
                             }}
                           />
-                          {method}
+                          <MethodBadge method={method} />
                         </label>
                       )}
                     </For>
-                  </div>
+                  </RowMenu>
                 </div>
               )}
             </For>
+            <p class="muted field-help">
+              {
+                "Use {name} to match one path segment, as in /users/{id}, and end with {name*} to match everything below, as in /files/{path*}."
+              }
+            </p>
             <button
               type="button"
               onClick={() => props.onChange([...list(), owner.newEndpoint()])}
             >
               Add endpoint
             </button>
-            <p class="muted field-help">
-              {
-                "Use {name} to match one path segment, as in /users/{id}, and end with {name*} to match everything below, as in /files/{path*}. A request two patterns both match is refused."
-              }
-            </p>
           </>
         )}
       </Show>
     </>
   );
 }
-const CUSTOM_API_STEPS = ["API", "Endpoints", "Access"];
+function MethodBadge(props: { method: string }) {
+  return (
+    <span class="badge mono method-badge" data-method={props.method}>
+      {props.method}
+    </span>
+  );
+}
+const CUSTOM_API_STEPS = 3;
 function AddCustomApi() {
   const m = useMonitor();
   const [step, setStep] = createSignal(0);
@@ -913,10 +926,9 @@ function AddCustomApi() {
   const [api, setApi] = createSignal(owner.apiSettings(m.view()!)),
     [token, setToken] = createSignal("");
   const names = () => owner.sandboxNames(m.view()!);
-  const [agent, setAgent] = createSignal(
-      names().length === 1 ? names()[0] : "",
-    ),
-    [level, setLevel] = createSignal<owner.Level>("ask");
+  const [access, setAccess] = createSignal<Record<string, owner.Level>>(
+    names().length === 1 ? { [names()[0]]: "ask" } : {},
+  );
   // Each step checks what it and the steps before it entered.
   const next = async () => {
     try {
@@ -925,11 +937,10 @@ function AddCustomApi() {
         name: connection,
         api: step() ? api() : { ...api(), endpoints: undefined },
         token: token(),
-        agent: agent(),
-        level: level(),
+        access: access(),
         answers: m.view()!.presets.custom_api.defaults,
       });
-      if (step() < CUSTOM_API_STEPS.length - 1) return setStep(step() + 1);
+      if (step() < CUSTOM_API_STEPS - 1) return setStep(step() + 1);
       await m.edit(changes, href("connection", connection), {
         [connection]: credentials,
       });
@@ -945,13 +956,6 @@ function AddCustomApi() {
         void next();
       }}
     >
-      <ol class="wizard-steps">
-        <For each={CUSTOM_API_STEPS}>
-          {(title, i) => (
-            <li aria-current={i() === step() ? "step" : undefined}>{title}</li>
-          )}
-        </For>
-      </ol>
       <Switch>
         <Match when={step() === 0}>
           <ConnectionWarning warning={m.view()!.presets.custom_api.warning} />
@@ -979,30 +983,41 @@ function AddCustomApi() {
           />
         </Match>
         <Match when={step() === 2}>
-          <label>
-            Bunker
-            <select
-              value={agent()}
-              onChange={(e) => setAgent(e.currentTarget.value)}
-            >
-              <option value="">Set up access later</option>
-              <For each={names()}>{(name) => <option>{name}</option>}</For>
-            </select>
-          </label>
-          <label>
-            Access
-            <select
-              value={level()}
-              onChange={(e) => setLevel(e.currentTarget.value as owner.Level)}
-            >
-              <option value="ask">Ask before each request</option>
-              <option value="allow">
-                {api().endpoints
-                  ? "Allow requests to these endpoints"
-                  : "Allow all API requests"}
-              </option>
-            </select>
-          </label>
+          <div class="field">
+            <span>Bunker access</span>
+            <div class="agent-access">
+              <For
+                each={names()}
+                fallback={
+                  <p class="muted">Enroll a bunker to use this connection.</p>
+                }
+              >
+                {(bunker) => (
+                  <div class="acct">
+                    <div class="row">
+                      <span class="access-toggle">
+                        <Icon name="sandboxes" />
+                        <b class="truncate">{bunker}</b>
+                      </span>
+                      <AccessSelect<owner.Level>
+                        kind="level"
+                        label={`Access for ${bunker}`}
+                        value={access()[bunker] ?? "off"}
+                        options={Object.fromEntries(
+                          owner.levelsOf({
+                            preset: "custom_api",
+                          } as owner.Connection),
+                        )}
+                        onChange={(level) => {
+                          setAccess({ ...access(), [bunker]: level });
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </For>
+            </div>
+          </div>
         </Match>
       </Switch>
       <div class="form-actions">
@@ -1012,7 +1027,7 @@ function AddCustomApi() {
           </button>
         </Show>
         <button class="primary" disabled={m.busy()}>
-          {step() < CUSTOM_API_STEPS.length - 1 ? "Continue" : "Add connection"}
+          {step() < CUSTOM_API_STEPS - 1 ? "Continue" : "Add connection"}
         </button>
       </div>
     </form>
