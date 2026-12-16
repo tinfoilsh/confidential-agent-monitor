@@ -123,7 +123,7 @@ type Setup struct {
 func Operations(spec config.ConnectionSpec) (map[string]facts.Observation, error) {
 	switch spec.Protocol {
 	case "http", "tinfoil":
-		return web.Operations(spec.Definition, spec.MatchOnly)
+		return web.Operations(spec.Config, spec.Definition, spec.MatchOnly)
 	case "mcp", "tinfoil-mcp":
 		return mcp.Operations(spec.Config, spec.Definition)
 	}

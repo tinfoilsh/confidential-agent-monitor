@@ -22,8 +22,9 @@ type Slots interface {
 
 func Parse(config, definition, options json.RawMessage, slots func(json.RawMessage) (Slots, error)) (*Setup, error) {
 	var c struct {
-		Hosts []string        `json:"hosts"`
-		Slots json.RawMessage `json:"slots"`
+		Hosts     []string        `json:"hosts"`
+		Slots     json.RawMessage `json:"slots"`
+		Endpoints []endpoint      `json:"endpoints"`
 	}
 	if err := facts.DecodeNumbers(config, &c); err != nil {
 		return nil, err
@@ -32,7 +33,17 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	return New(definition, options, c.Hosts, s)
+	setup, err := New(definition, options, c.Hosts, s)
+	if err != nil || c.Endpoints == nil {
+		return setup, err
+	}
+	if setup.Preset == nil {
+		return nil, errNoCatchAll
+	}
+	if setup.Preset.Operations, err = listEndpoints(setup.Preset.Operations, c.Endpoints); err != nil {
+		return nil, err
+	}
+	return setup, setup.Preset.compile()
 }
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
