@@ -6,7 +6,7 @@ Instead of connecting a workload/environment to services directly, a Perimeter s
 
 The perimeter was designed to be **fail-closed**. To enforce policies such as *read-only*, we use **presets** on connectors to undestand the full behavior of a platform being used, and deny unknown requests. We ship hundreds of pre-configured and frequently updated connector definitions to use out of the box.
 
-Want a fully confidential workspace built for long running tasks, better availability, access from your phone, or for running untrusted code? Check out [Tinfoil Bunkers](https://tinfoil.sh/bunkers)! Tinfoil Bunkers are fortified against compromised infrastructure, rogue agents, and are verifiably end-to-end private. All bunkers run inside a secure enclave, where every piece of code up to the firmware, is fully verifiable and open source.
+Want a fully confidential workspace built for long running tasks, better availability, access from your phone, or for running untrusted code? Check out [Tinfoil Bunkers](https://tinfoil.sh/bunkers)! Tinfoil Bunkers are fortified against compromised infrastructure and rogue agents, with end-to-end encrypted access and encrypted storage. All bunkers run inside a secure enclave, where every piece of code up to the firmware, is fully verifiable and open source.
 
 You can also run a Perimeter locally, for smaller agent isolation usecases.
 
