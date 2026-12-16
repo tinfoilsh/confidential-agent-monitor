@@ -46,6 +46,7 @@ const (
 
 	openRPC   = "rpc"
 	openRelay = "relay"
+	openJoin  = "join"
 
 	sshChannel           = "tinfoil-owner-http-v1"
 	sshGenerationRequest = "tinfoil-owner-generation-v1"
@@ -147,6 +148,8 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 			var open struct {
 				Open       string `json:"open"`
 				InstanceID string `json:"instance_id"`
+				Key        string `json:"key"`
+				Invite     string `json:"invite"`
 			}
 			err = json.Unmarshal(hello, &open)
 			ctx, end := context.WithCancel(r.Context())
@@ -168,6 +171,14 @@ func (s *state) serve(ctx context.Context, sshListener, apiListener net.Listener
 					return
 				}
 				sandbox.RelayOwner(ctx, s.relays, c.Conn, open.InstanceID)
+			case err == nil && open.Open == openJoin && !isOwner:
+				key, _ := noisetransport.ParseSigner(open.Key)
+				if err := s.joins.add(o.publicKey, key, open.Invite); err != nil {
+					c.Conn.Close(websocket.StatusPolicyViolation, err.Error())
+					return
+				}
+				c.Write(ctx, nil)
+				c.Conn.Close(websocket.StatusNormalClosure, "")
 			default:
 				c.Conn.Close(websocket.StatusPolicyViolation, noisetransport.ErrMalformed.Error())
 			}
@@ -522,9 +533,11 @@ func (s *state) ownerRPC(api http.Handler, isOwner bool) func(context.Context, n
 }
 
 // A member's hello names the enrolled key that signs it, checked before membership so a stranger cannot test someone else's key.
+// A key asking to join only signs its hello; its session does nothing else.
 func (s *state) sessionMember(binding, first []byte) (string, error) {
 	var hello struct {
-		Key string `json:"key"`
+		Key  string `json:"key"`
+		Open string `json:"open"`
 	}
 	_ = json.Unmarshal(first, &hello)
 	key, valid := noisetransport.ParseSigner(hello.Key)
@@ -532,7 +545,7 @@ func (s *state) sessionMember(binding, first []byte) (string, error) {
 		return "", errNotMember
 	}
 	fingerprint := ssh.FingerprintSHA256(key)
-	if noisetransport.Signed(key, sessionSignaturePrefix)(binding, first) != nil || !s.admitsMember(fingerprint) {
+	if noisetransport.Signed(key, sessionSignaturePrefix)(binding, first) != nil || (hello.Open != openJoin && !s.admitsMember(fingerprint)) {
 		return "", errNotMember
 	}
 	return fingerprint, nil
