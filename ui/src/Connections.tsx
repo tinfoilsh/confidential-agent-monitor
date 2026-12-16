@@ -283,7 +283,7 @@ function MyConnections(props: { expanded?: string }) {
                 >
                   {() => (
                     <div class="connection-inline">
-                      <Connection name={name} />
+                      <Connection name={name} bunkerAccess />
                     </div>
                   )}
                 </Disclosure>
@@ -1264,9 +1264,14 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
   const setup = children(() => props.setup);
   let form!: HTMLFormElement;
   const fields = owner.plainFields(m.view()!, props.name);
-  const [values, setValues] = createStore<Record<string, string>>(
-    Object.fromEntries(fields.map((f) => [f.key, owner.fieldText(f, f.value)])),
+  const saved = createMemo(() =>
+    Object.fromEntries(
+      owner
+        .plainFields(m.view()!, props.name)
+        .map((f) => [f.key, owner.fieldText(f, f.value)]),
+    ),
   );
+  const [values, setValues] = createStore<Record<string, string>>({});
   const [drafts, setDrafts] = createStore<Record<string, string | undefined>>(
     {},
   );
@@ -1280,12 +1285,15 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
           .map((field) => [field.key, field]),
       ),
   );
-  const [api, setApi] = createSignal(owner.apiSettings(m.view()!, props.name));
+  const [apiDraft, setApi] = createSignal<owner.ApiSettings>();
+  const api = () => apiDraft() ?? owner.apiSettings(m.view()!, props.name);
   const configurable = () =>
     fields.length || credentials().size || initial.preset === "custom_api";
   const save = async () => {
     if (!form.reportValidity()) return;
-    const entered = { ...drafts };
+    const entered = { ...drafts },
+      typed = { ...values },
+      drafted = apiDraft();
     try {
       const { changes, credentials: stored } = owner.edits.saveConnection(
         m.view()!,
@@ -1293,7 +1301,9 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
         {
           api: initial.preset === "custom_api" ? api() : undefined,
           values: Object.fromEntries(
-            fields.map((f) => [f.key, owner.readField(f, values[f.key])]),
+            fields
+              .filter((f) => f.key in typed)
+              .map((f) => [f.key, owner.readField(f, typed[f.key])]),
           ),
           client: Object.fromEntries(
             clientFields.map((c) => [
@@ -1314,11 +1324,17 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
           ),
         },
       );
-      if (
-        (!changes.length && !Object.keys(stored).length) ||
-        !(await m.edit(changes, undefined, { [props.name]: stored }))
-      )
-        return;
+      const forget = () => {
+        for (const [key, text] of Object.entries(typed))
+          if (values[key] === text)
+            setValues((values) => {
+              delete values[key];
+            });
+        if (apiDraft() === drafted) setApi();
+      };
+      if (!changes.length && !Object.keys(stored).length) return forget();
+      if (!(await m.edit(changes, undefined, { [props.name]: stored }))) return;
+      forget();
       for (const [key, text] of Object.entries(entered))
         if (drafts[key] === text)
           setDrafts((drafts) => {
@@ -1377,7 +1393,7 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                 {(field) => (
                   <Field
                     field={field}
-                    value={values[field.key]}
+                    value={values[field.key] ?? saved()[field.key]}
                     onInput={(value) =>
                       setValues((values) => {
                         values[field.key] = value;
@@ -1678,7 +1694,7 @@ function TinfoilKeySelect(props: {
   );
 }
 
-function Connection(props: { name: string }) {
+export function Connection(props: { name: string; bunkerAccess?: boolean }) {
   const m = useMonitor(),
     connection = () => m.view()!.config.connections?.[props.name];
   const setups = createMemo(() => {
@@ -1758,26 +1774,28 @@ function Connection(props: { name: string }) {
             </section>
           )}
         </Show>
-        <section class="connection-section">
-          <SectionHeading title="Bunker access" />
-          <div class="connection-access">
-            <For
-              each={owner.sandboxNames(m.view()!)}
-              fallback={
-                <p class="muted">Enroll a bunker to use this connection.</p>
-              }
-            >
-              {(name) => (
-                <AgentConnectionAccess
-                  name={name}
-                  connection={props.name}
-                  title={name}
-                  defaultOpen
-                />
-              )}
-            </For>
-          </div>
-        </section>
+        <Show when={props.bunkerAccess}>
+          <section class="connection-section">
+            <SectionHeading title="Bunker access" />
+            <div class="connection-access">
+              <For
+                each={owner.sandboxNames(m.view()!)}
+                fallback={
+                  <p class="muted">Enroll a bunker to use this connection.</p>
+                }
+              >
+                {(name) => (
+                  <AgentConnectionAccess
+                    name={name}
+                    connection={props.name}
+                    title={name}
+                    defaultOpen
+                  />
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
         <MatchOnlySetting name={props.name} />
         <ConnectionForm
           name={props.name}

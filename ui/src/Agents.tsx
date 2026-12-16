@@ -45,6 +45,7 @@ import {
   href,
 } from "./components";
 import { useMonitor } from "./monitor";
+import { Connection } from "./Connections";
 
 const DASHBOARD_BUNKERS = "https://dash.tinfoil.sh/?tab=sandboxes";
 export function Agents(props: { expanded?: string; group?: string }) {
@@ -888,6 +889,7 @@ export function AgentConnectionAccess(props: {
   access?: ReturnType<typeof owner.agentAccess>[number];
   onActions?: (actions: Record<string, owner.Mode | null>) => void;
   control?: JSX.Element;
+  settings?: boolean;
   index?: number;
   ref?: (row: HTMLDivElement) => void;
 }) {
@@ -927,7 +929,7 @@ export function AgentConnectionAccess(props: {
   const effectRows = () =>
     !owner.isBuiltin(props.connection) && entry().effects.length > 0;
   const expandable = () =>
-    !singleAction() || rules().length > 0 || effectRows();
+    props.settings || !singleAction() || rules().length > 0 || effectRows();
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
@@ -1107,6 +1109,11 @@ export function AgentConnectionAccess(props: {
                 </For>
               </div>
             </Show>
+            <Show when={props.settings}>
+              <div class="access-block">
+                <Connection name={props.connection} />
+              </div>
+            </Show>
           </Show>
         </div>
       </div>
@@ -1184,6 +1191,7 @@ function AgentAccess(props: { name: string; holder?: owner.Holder }) {
                 name={props.name}
                 holder={props.holder}
                 connection={connection}
+                settings={owner.serviceNames(m.view()!).includes(connection)}
                 title={
                   connection === owner.BUNKERS
                     ? m.view()!.presets[owner.BUNKERS].title
