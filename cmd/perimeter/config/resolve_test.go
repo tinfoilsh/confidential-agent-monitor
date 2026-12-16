@@ -39,6 +39,8 @@ var (
 	boundParams    = []map[string]any{nil, {"repo": "r1"}, {"repo": "r2"}}
 	boundGroupSets = [][]string{nil, {"g1"}, {"g2"}, {"g1", "g2"}}
 	boundRuleIDs   = []string{"r1", "r2", "r3"}
+	// The effects the web connector gives a request no operation matched.
+	boundCustomEffects = []string{"execute", "send"}
 )
 
 type boundPolicy struct {
@@ -54,21 +56,7 @@ type boundRequest struct {
 
 // Whatever policy write Reframes and Exceeds accept, no principal resolves any request higher than before or than the writer's standing access does.
 func TestExceedsBoundsAccess(t *testing.T) {
-	preset, err := catalog.Decode([]byte(boundPreset))
-	if err != nil {
-		t.Fatal(err)
-	}
-	keys := map[string]string{}
-	for i, name := range boundNames {
-		if name == boundCertified {
-			continue
-		}
-		key, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{byte(i + 1)}, ed25519.SeedSize)).Public())
-		if err != nil {
-			t.Fatal(err)
-		}
-		keys[name] = string(ssh.MarshalAuthorizedKey(key))
-	}
+	preset, keys := boundSetup(t)
 	accepted := 0
 	for seed := range uint64(boundCases) {
 		r := rand.New(rand.NewPCG(seed, seed))
@@ -113,6 +101,72 @@ func TestExceedsBoundsAccess(t *testing.T) {
 	if accepted < boundMinAccepted {
 		t.Fatalf("only %d of %d writes were accepted, too few to check", accepted, boundCases)
 	}
+}
+
+// A request no reviewed operation matched could be any of them, so it gets no more than the most restricted one that did.
+func TestUnmatchedRequestsGetNoMore(t *testing.T) {
+	preset, keys := boundSetup(t)
+	unmatched := []*facts.Operation{nil, {Action: facts.CustomAction, Effects: boundCustomEffects}}
+	for seed := range uint64(boundCases) {
+		r := rand.New(rand.NewPCG(seed, seed))
+		drawn := drawPolicy(r, keys, nil)
+		// Entries may also name what a request no operation matched becomes.
+		var blocks []Access
+		for _, name := range slices.Sorted(maps.Keys(drawn.identities)) {
+			blocks = append(blocks, drawn.identities[name].Connections[boundConnection])
+		}
+		for _, name := range slices.Sorted(maps.Keys(drawn.groups)) {
+			blocks = append(blocks, drawn.groups[name].Connections[boundConnection])
+		}
+		for _, a := range blocks {
+			if a.Actions != nil && r.IntN(2) == 0 {
+				a.Actions[facts.CustomAction] = boundModes[r.IntN(len(boundModes))]
+				for _, e := range boundCustomEffects {
+					a.Effects[e] = boundModes[r.IntN(len(boundModes))]
+				}
+			}
+		}
+		c := boundConfig(t, preset, drawn)
+		principals := map[string][][]string{boundStranger: boundGroupSets}
+		for name, id := range c.Identities {
+			principals[name] = [][]string{id.Groups}
+		}
+		for name, mixes := range principals {
+			for _, groups := range mixes {
+				least := modeRank[ModeAllow]
+				for _, q := range boundRequests(c) {
+					if q.op != nil && len(q.op.Effects) != 0 {
+						least = min(least, modeRank[strictest(c.EffectModes(name, groups, boundConnection, q.op, KindOperation, nil)).Mode])
+					}
+				}
+				for _, op := range unmatched {
+					if got := strictest(c.EffectModes(name, groups, boundConnection, op, KindOperation, nil)); modeRank[got.Mode] > least {
+						t.Fatalf("seed %d: %s in %v gets %s on %+v, more than on every recognized operation", seed, name, groups, got.Mode, op)
+					}
+				}
+			}
+		}
+	}
+}
+
+func boundSetup(t *testing.T) (*catalog.Preset, map[string]string) {
+	t.Helper()
+	preset, err := catalog.Decode([]byte(boundPreset))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{}
+	for i, name := range boundNames {
+		if name == boundCertified {
+			continue
+		}
+		key, err := ssh.NewPublicKey(ed25519.NewKeyFromSeed(bytes.Repeat([]byte{byte(i + 1)}, ed25519.SeedSize)).Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys[name] = string(ssh.MarshalAuthorizedKey(key))
+	}
+	return preset, keys
 }
 
 // Without a base every part is drawn; with one each part is kept from it but one time in boundKeepOdds.
