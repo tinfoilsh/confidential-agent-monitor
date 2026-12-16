@@ -88,6 +88,11 @@ type block struct {
 
 // The most specific key decides: an action before an effect, and pay.metered before pay.
 func (b block) cover(lineage []string, effect string) (Setting, bool) {
+	// A request no reviewed operation matched could be any of them, so only a level decides it, and every entry caps it.
+	if unmatched(lineage, []string{effect}) {
+		m, ok := levelMode(b.access.Level, EffectUnknown)
+		return Setting{m, tomlPath(b.path, "level")}, ok
+	}
 	for _, a := range lineage {
 		if m, ok := b.access.Actions[a]; ok {
 			return Setting{m, tomlPath(b.path, "actions", a)}, true
