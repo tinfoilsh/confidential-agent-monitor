@@ -283,7 +283,7 @@ function MyConnections(props: { expanded?: string }) {
                 >
                   {() => (
                     <div class="connection-inline">
-                      <Connection name={name} />
+                      <Connection name={name} bunkerAccess />
                     </div>
                   )}
                 </Disclosure>
@@ -1678,7 +1678,7 @@ function TinfoilKeySelect(props: {
   );
 }
 
-function Connection(props: { name: string }) {
+export function Connection(props: { name: string; bunkerAccess?: boolean }) {
   const m = useMonitor(),
     connection = () => m.view()!.config.connections?.[props.name];
   const setups = createMemo(() => {
@@ -1758,26 +1758,28 @@ function Connection(props: { name: string }) {
             </section>
           )}
         </Show>
-        <section class="connection-section">
-          <SectionHeading title="Bunker access" />
-          <div class="connection-access">
-            <For
-              each={owner.sandboxNames(m.view()!)}
-              fallback={
-                <p class="muted">Enroll a bunker to use this connection.</p>
-              }
-            >
-              {(name) => (
-                <AgentConnectionAccess
-                  name={name}
-                  connection={props.name}
-                  title={name}
-                  defaultOpen
-                />
-              )}
-            </For>
-          </div>
-        </section>
+        <Show when={props.bunkerAccess}>
+          <section class="connection-section">
+            <SectionHeading title="Bunker access" />
+            <div class="connection-access">
+              <For
+                each={owner.sandboxNames(m.view()!)}
+                fallback={
+                  <p class="muted">Enroll a bunker to use this connection.</p>
+                }
+              >
+                {(name) => (
+                  <AgentConnectionAccess
+                    name={name}
+                    connection={props.name}
+                    title={name}
+                    defaultOpen
+                  />
+                )}
+              </For>
+            </div>
+          </section>
+        </Show>
         <MatchOnlySetting name={props.name} />
         <ConnectionForm
           name={props.name}
