@@ -96,7 +96,13 @@ func (p *Preset) UnmarshalJSON(raw []byte) error {
 	return p.compile()
 }
 
-func Operations(definition json.RawMessage, matchOnly bool) (map[string]facts.Observation, error) {
+func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]facts.Observation, error) {
+	var c struct {
+		Endpoints []endpoint `json:"endpoints"`
+	}
+	if err := json.Unmarshal(config, &c); err != nil {
+		return nil, err
+	}
 	var preset struct {
 		HTTP *struct {
 			Operations map[string]Operation `json:"operations"`
@@ -105,17 +111,63 @@ func Operations(definition json.RawMessage, matchOnly bool) (map[string]facts.Ob
 	if err := json.Unmarshal(definition, &preset); err != nil || preset.HTTP == nil {
 		return nil, err
 	}
+	operations := preset.HTTP.Operations
+	if c.Endpoints != nil {
+		var err error
+		if operations, err = listEndpoints(operations, c.Endpoints); err != nil {
+			return nil, err
+		}
+	}
 	ops := map[string]facts.Observation{}
-	for id, o := range preset.HTTP.Operations {
+	for id, o := range operations {
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		ops[id] = facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
+		// A listed endpoint's ID is its method and path, which titles its action.
+		if c.Endpoints != nil {
+			listed.Title = id
+		}
+		ops[id] = listed
 	}
 	if matchOnly {
 		ops[facts.CustomAction] = facts.Observation{Operation: &facts.Operation{ID: facts.CustomAction, Action: facts.CustomAction, Effects: customEffects}}
 	}
 	return ops, nil
+}
+
+type endpoint struct {
+	Methods []string `json:"methods"`
+	Path    string   `json:"path"`
+}
+
+var errNoCatchAll = errors.New("only a preset whose one operation is a catch-all request can list endpoints")
+
+// Listed endpoints replace a preset's catch-all request operation with one copy per method and path,
+// each under an action of its own, so access and approvals treat them apart.
+func listEndpoints(ops map[string]Operation, endpoints []endpoint) (map[string]Operation, error) {
+	catchAll, ok := ops[facts.CustomAction]
+	if !ok || len(ops) != 1 || catchAll.Method != "*" || catchAll.Path != "*" {
+		return nil, errNoCatchAll
+	}
+	listed := map[string]Operation{}
+	for _, e := range endpoints {
+		if !strings.HasPrefix(e.Path, "/") || len(e.Methods) == 0 {
+			return nil, fmt.Errorf("endpoint %q needs an absolute path and at least one method", e.Path)
+		}
+		for _, method := range e.Methods {
+			if !slices.Contains(methods, method) {
+				return nil, fmt.Errorf("endpoint %s has an unknown method %q", e.Path, method)
+			}
+			id := method + " " + e.Path
+			o := catchAll
+			o.Method, o.Path = method, e.Path
+			// A dot would start another level of the action tree.
+			o.Action = catchAll.Action + "." + strings.ReplaceAll(id, ".", "%2E")
+			listed[id] = o
+		}
+	}
+	return listed, nil
 }
 
 func (p *Preset) validate() error {

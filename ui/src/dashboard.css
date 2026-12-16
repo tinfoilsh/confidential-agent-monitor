@@ -2852,6 +2852,77 @@ th {
   display: block;
   font-weight: 500;
 }
+.inline-radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.inline-radios > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.inline-radios > label > input {
+  flex-shrink: 0;
+  width: auto;
+  margin: 0;
+  accent-color: var(--tinfoil-accent-light);
+}
+.endpoint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.endpoint-methods {
+  grid-area: 1 / 1;
+}
+.endpoint-methods > .icon-button {
+  width: auto;
+  height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 400;
+}
+.method-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.method-badge {
+  font-weight: 500;
+}
+.method-badge[data-method="GET"] {
+  color: var(--emerald-800);
+}
+.method-badge[data-method="POST"] {
+  color: var(--blue-800);
+}
+.method-badge:is([data-method="PUT"], [data-method="PATCH"]) {
+  color: var(--amber-800);
+}
+.method-badge[data-method="DELETE"] {
+  color: var(--red-800);
+}
+.endpoint-method {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: var(--font-body);
+  line-height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.endpoint-method:hover {
+  background: var(--hover);
+}
 .network-option small {
   display: block;
   margin-top: 2px;

@@ -382,12 +382,25 @@ export type CredentialField = PresetField & {
   signIn: boolean;
   grant?: { oauth: Json };
 };
+export const HTTP_METHODS = [
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+] as const;
+export type Endpoint = { methods: string[]; path: string };
+export const newEndpoint = (): Endpoint => ({ methods: ["GET"], path: "" });
 export type ApiSettings = {
   url: string;
   auth: "bearer" | "header" | "query";
   header: string;
   prefix: string;
   query: string;
+  // Without endpoints, the connection allows every path and method under its URL.
+  endpoints?: Endpoint[];
 };
 export type ConnectionAnswers = {
   contents: Audience;
@@ -1671,7 +1684,42 @@ export function apiSettings(view: View, name?: string): ApiSettings {
     header: auth === "header" ? slot.header! : "X-API-Key",
     prefix: auth === "header" ? (slot.prefix ?? "") : "",
     query: slot.query ?? "api_key",
+    endpoints:
+      name === undefined
+        ? [newEndpoint()]
+        : (setupOf(connections(view)[name])?.endpoints as
+            Endpoint[] | undefined),
   };
+}
+
+// The method and path of a request a custom API refused for matching none of its listed endpoints.
+export function unlistedEndpoint(view: View, r: RequestRecord) {
+  const http = r.facts.details?.http;
+  if (
+    http &&
+    !r.facts.operation &&
+    connections(view)[r.facts.connection]?.preset === "custom_api" &&
+    apiSettings(view, r.facts.connection).endpoints
+  )
+    return { method: http.method, path: http.path };
+}
+
+function apiEndpoints(endpoints: Endpoint[] | undefined, base: string) {
+  if (!endpoints) return null;
+  if (!endpoints.length)
+    throw new Error("Add an endpoint, or allow the whole API.");
+  return endpoints.map(({ methods, path }) => {
+    path = path.trim();
+    if (
+      !/^\/[^\s?#]*$/.test(path) ||
+      !(base === "/" || path === base || path.startsWith(base + "/"))
+    )
+      throw new Error(
+        `Enter each endpoint as a path under ${base}, such as ${base.replace(/\/$/, "")}/items/{id}.`,
+      );
+    if (!methods.length) throw new Error(`Choose a method for ${path}.`);
+    return { methods, path };
+  });
 }
 
 export function apiSlot(
@@ -2326,15 +2374,13 @@ export const edits = {
       name,
       api,
       token,
-      agent,
-      level,
+      access,
       answers,
     }: {
       name: string;
       api: Partial<ApiSettings>;
       token: string;
-      agent?: string;
-      level?: Level;
+      access: Record<string, Level>;
       answers: ConnectionAnswers;
     },
   ): { changes: Change[]; credentials: Credentials } {
@@ -2347,18 +2393,40 @@ export const edits = {
       throw new Error(
         "A connection with that name already exists. Choose another name.",
       );
-    const http = { slots: [apiSlot(api)] };
+    const slot = apiSlot(api),
+      endpoints = apiEndpoints(api.endpoints, slot.path);
+    const http = { slots: [slot], ...(endpoints && { endpoints }) };
     const body: { [key: string]: unknown } = {
       connections: {
         [name]: { preset: "custom_api", ...answers, http },
       },
     };
-    if (agent)
-      body.identities = { [agent]: { connections: { [name]: { level } } } };
+    const granted = Object.entries(access).filter(([, l]) => l !== "off");
+    if (granted.length)
+      body.identities = Object.fromEntries(
+        granted.map(([agent, level]) => [
+          agent,
+          { connections: { [name]: { level } } },
+        ]),
+      );
     return {
       changes: sourceChanges(body),
       credentials: token.trim() ? { token } : {},
     };
+  },
+  allowEndpoint(view: View, name: string, method: string, path: string) {
+    const api = apiSettings(view, name),
+      listed = api.endpoints!.find((e) => e.path === path);
+    return edits.saveConnection(view, name, {
+      api: {
+        ...api,
+        endpoints: listed
+          ? api.endpoints!.map((e) =>
+              e === listed ? { ...e, methods: [...e.methods, method] } : e,
+            )
+          : [...api.endpoints!, { methods: [method], path }],
+      },
+    }).changes;
   },
   saveConnection(
     view: View,
@@ -2382,18 +2450,25 @@ export const edits = {
       changed = new Set<string>(),
       stored: Credentials = {};
     const set = (path: string[], value: unknown) => {
-      if (same(atPath(c, path), value)) return;
+      if (same(atPath(c, path) ?? null, value)) return;
       putPath(updated, path, value);
       const n = path.findIndex(
         (_, i) => i > 0 && Array.isArray(atPath(updated, path.slice(0, i))),
       );
       changed.add(JSON.stringify(n < 0 ? path : path.slice(0, n)));
     };
-    if (c.preset === "custom_api" && api && !same(api, apiSettings(view, name)))
-      set(
-        ["http", "slots"],
-        [apiSlot(api, (setupOf(c)?.slots as Slot[] | undefined)?.[0]?.value)],
+    if (
+      c.preset === "custom_api" &&
+      api &&
+      !same(api, apiSettings(view, name))
+    ) {
+      const slot = apiSlot(
+        api,
+        (setupOf(c)?.slots as Slot[] | undefined)?.[0]?.value,
       );
+      set(["http", "slots"], [slot]);
+      set(["http", "endpoints"], apiEndpoints(api.endpoints, slot.path));
+    }
     for (const f of plainFields(view, name))
       if (Object.hasOwn(values, f.key) && !same(f.value, values[f.key]))
         for (const path of paths(f))

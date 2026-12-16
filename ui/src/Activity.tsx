@@ -496,6 +496,39 @@ function RequestDetail(props: { id: string; active: boolean }) {
                     </a>
                   </div>
                 </Show>
+                <Show
+                  when={
+                    state() !== "pending" &&
+                    owner.unlistedEndpoint(m.view()!, r())
+                  }
+                >
+                  {(endpoint) => (
+                    <div class="request-access">
+                      <p class="muted">
+                        {r().facts.connection} does not list this endpoint.
+                      </p>
+                      <button
+                        disabled={m.busy()}
+                        onClick={async () => {
+                          try {
+                            await m.edit(
+                              owner.edits.allowEndpoint(
+                                m.view()!,
+                                r().facts.connection,
+                                endpoint().method,
+                                endpoint().path,
+                              ),
+                            );
+                          } catch (cause) {
+                            m.report(cause);
+                          }
+                        }}
+                      >
+                        Add {endpoint().method} {endpoint().path}
+                      </button>
+                    </div>
+                  )}
+                </Show>
                 <Show when={state() === "expired"}>
                   <ApprovalActions
                     record={r()}

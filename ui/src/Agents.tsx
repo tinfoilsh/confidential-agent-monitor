@@ -664,7 +664,7 @@ export function AddAgent() {
 }
 // One compact choice per row, the same width in every row so they line up;
 // a dot marks the level. A mixed group has no single value until one is chosen.
-function AccessSelect<T extends string>(props: {
+export function AccessSelect<T extends string>(props: {
   label: string;
   value: T | null;
   options: { [K in T]?: string };

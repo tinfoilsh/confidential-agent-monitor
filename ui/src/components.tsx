@@ -813,6 +813,7 @@ export function RowMenu(props: {
   icon?: JSX.Element;
   class?: string;
   disabled?: boolean;
+  keepOpen?: boolean;
   // The menu spans from this element to its trigger.
   from?: () => HTMLElement;
 }) {
@@ -839,7 +840,7 @@ export function RowMenu(props: {
         id={id}
         class="popover-menu"
         popover
-        onClick={close}
+        onClick={props.keepOpen ? undefined : close}
         onBeforeToggle={(event) => {
           if (event.newState !== "open") return;
           const anchor = trigger.getBoundingClientRect();

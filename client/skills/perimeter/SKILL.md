@@ -69,7 +69,8 @@ again. After an uncertain write times out, check the destination before retrying
 
 A refusal saying a request has no recognized operation means the connection's
 preset does not cover that endpoint, and retrying will not help. Use a covered
-endpoint or propose a connection that covers it, such as `custom_api`.
+endpoint or propose a connection that covers it, such as `custom_api`. On a
+`custom_api` connection that lists `http.endpoints`, propose adding the endpoint.
 
 ## Get access
 
