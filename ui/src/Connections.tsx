@@ -854,14 +854,24 @@ function Endpoints(props: {
                     keepOpen
                     label={`Methods for ${endpoint().path || "this endpoint"}`}
                     icon={
-                      <span class="method-stack">
-                        <For
-                          each={endpoint().methods}
-                          fallback={<span class="muted">Methods</span>}
-                        >
-                          {(method) => <MethodBadge method={method} />}
-                        </For>
-                      </span>
+                      <Show
+                        when={endpoint().methods[0]}
+                        fallback={<span class="muted">Methods</span>}
+                      >
+                        {(first) => (
+                          <span
+                            class="method-summary"
+                            title={endpoint().methods.join(", ")}
+                          >
+                            <MethodBadge method={first()} />
+                            <Show when={endpoint().methods.length > 1}>
+                              <span class="muted">
+                                +{endpoint().methods.length - 1}
+                              </span>
+                            </Show>
+                          </span>
+                        )}
+                      </Show>
                     }
                   >
                     <For each={owner.HTTP_METHODS}>
@@ -913,7 +923,7 @@ function Endpoints(props: {
 }
 function MethodBadge(props: { method: string }) {
   return (
-    <span class="badge mono method-badge" data-method={props.method}>
+    <span class="mono method-badge" data-method={props.method}>
       {props.method}
     </span>
   );

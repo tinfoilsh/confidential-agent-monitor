@@ -2882,21 +2882,20 @@ th {
 }
 .endpoint-methods > .icon-button {
   width: auto;
-  height: auto;
-  min-height: var(--control-height);
-  padding: 4px;
-  border: 1px solid var(--edge);
+  height: var(--control-height);
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 400;
 }
-.method-stack {
-  display: flex;
+.method-summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
 }
 .method-badge {
-  padding: 2px 8px;
-  border: 0;
-  background: none;
-}
-.method-stack > .method-badge + .method-badge {
-  margin-left: -12px;
+  font-weight: 500;
 }
 .method-badge[data-method="GET"] {
   color: var(--emerald-800);
@@ -2915,7 +2914,9 @@ th {
   align-items: center;
   gap: 8px;
   margin: 0;
-  padding: 6px 8px;
+  padding: 6px 10px;
+  font-size: var(--font-body);
+  line-height: 20px;
   border-radius: 4px;
   cursor: pointer;
 }
