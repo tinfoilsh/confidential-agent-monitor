@@ -281,6 +281,26 @@
     "group": "api",
     "order": 14
   },
+  "resource": {
+    "list": {
+      "items": "files",
+      "label": "name",
+      "operation": "files.list",
+      "query": {
+        "orderBy": "modifiedTime desc",
+        "pageSize": "100",
+        "q": "trashed = false"
+      },
+      "value": "id"
+    },
+    "scope": [
+      [
+        "fileId",
+        "file"
+      ]
+    ],
+    "title": "file"
+  },
   "title": "Google Drive",
   "http": {
     "operations": {

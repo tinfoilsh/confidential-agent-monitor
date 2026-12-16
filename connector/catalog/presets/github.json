@@ -6342,6 +6342,26 @@
     "owner",
     "repo"
   ],
+  "resource": {
+    "list": {
+      "operation": "repos.list.mine",
+      "query": {
+        "per_page": "100",
+        "sort": "pushed"
+      },
+      "value": "full_name"
+    },
+    "scope": [
+      [
+        "owner",
+        "org"
+      ],
+      [
+        "repo"
+      ]
+    ],
+    "title": "repository"
+  },
   "title": "GitHub",
   "http": {
     "operations": {
@@ -7043,7 +7063,7 @@
       "gists/update": {"action":"gists.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/gists/{gist_id}","scope":{"gist_id":{"at":"gist_id","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
       "gists/update-comment": {"action":"gists.comments.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://api.github.com","path":"/gists/{gist_id}/comments/{comment_id}","scope":{"comment_id":{"at":"comment_id","from":"path"},"gist_id":{"at":"gist_id","from":"path"},"request":{"at":"","from":"body","type":"object"}}},
       "git.discover.fetch": {"action":"read","effects":["read"],"method":"GET","origin":"https://github.com","path":"/{owner}/{repo}/info/refs","query":{"service":"git-upload-pack"},"scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path","trim_suffix":".git"}}},
-      "git.discover.push": {"action":"read","effects":["read"],"method":"GET","origin":"https://github.com","path":"/{owner}/{repo}/info/refs","query":{"service":"git-receive-pack"},"scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path","trim_suffix":".git"}}},
+      "git.discover.push": {"action":"push","effects":["read"],"method":"GET","origin":"https://github.com","path":"/{owner}/{repo}/info/refs","query":{"service":"git-receive-pack"},"scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path","trim_suffix":".git"}}},
       "git.fetch": {"action":"read","body":"any","effects":["read"],"method":"POST","origin":"https://github.com","path":"/{owner}/{repo}/git-upload-pack","scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path","trim_suffix":".git"}}},
       "git.push": {"action":"push","body":"any","effects":["write"],"method":"POST","origin":"https://github.com","path":"/{owner}/{repo}/git-receive-pack","scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path","trim_suffix":".git"}}},
       "git/create-blob": {"action":"repos.git.blobs.write","body":"json","effects":["write"],"method":"POST","origin":"https://api.github.com","path":"/repos/{owner}/{repo}/git/blobs","scope":{"owner":{"at":"owner","from":"path"},"repo":{"at":"repo","from":"path"},"request":{"at":"","from":"body","type":"object"}}},

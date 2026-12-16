@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"path"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
@@ -36,6 +38,8 @@ type Access struct {
 	Level   Level           `json:"level,omitempty"`
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
+	// Access to one resource, keyed by the leading values of the preset's public scope joined by /.
+	Resources map[string]Access `json:"resources,omitempty"`
 }
 
 type Group struct {
@@ -177,10 +181,37 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 			return fmt.Errorf("%s: connection %s does not exist", at, connection)
 		}
 		// A level there would grant every action of the Perimeter's API, root included.
-		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil) {
+		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil || a.Resources != nil) {
 			return fmt.Errorf("%s: the %s connection is granted by actions only", at, PerimeterConnection)
 		}
 		if err := validateBlock(at, a); err != nil {
+			return err
+		}
+		if err := c.validateResources(at, connection, a.Resources); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Config) validateResources(at, connection string, resources map[string]Access) error {
+	var names []string
+	if p := c.Preset(connection); p != nil && p.Resource != nil {
+		names = p.Resource.Names()
+	}
+	if len(resources) != 0 && len(names) == 0 {
+		return fmt.Errorf("%s.resources: connection %s names no resources", at, connection)
+	}
+	for scope, a := range resources {
+		where := tomlPath(at, "resources", scope)
+		segments := strings.Split(scope, "/")
+		if len(segments) > len(names) || slices.ContainsFunc(segments, func(s string) bool { _, err := path.Match(s, ""); return s == "" || err != nil }) {
+			return fmt.Errorf("%s: a resource is up to %d values or globs of %s joined by /", where, len(names), strings.Join(names, "/"))
+		}
+		if a.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(a.Actions)), ModeOff) || a.Effects != nil || a.Resources != nil {
+			return fmt.Errorf("%s only adds a level and actions, so it cannot be off or hold effects or resources", where)
+		}
+		if err := validateBlock(where, a); err != nil {
 			return err
 		}
 	}
@@ -484,6 +515,8 @@ type ownerResolved struct {
 	Resolved
 	Settings []Setting `json:"settings,omitempty"`
 	Nodes    []int     `json:"nodes,omitempty"`
+	// What requests naming each resource listed in the holder's blocks get.
+	Resources map[string]ownerResolved `json:"resources,omitempty"`
 }
 
 type OwnerConfig struct {
@@ -506,9 +539,21 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		v.Connections[name] = connection
 	}
 	owned := func(identity string, groups []string, connection string) ownerResolved {
-		r, t := c.resolve(identity, groups, connection)
-		o := ownerResolved{Resolved: r}
-		o.Settings, o.Nodes = t.indexed(c.trees[connection])
+		pack := func(r Resolved, t tiers) ownerResolved {
+			o := ownerResolved{Resolved: r}
+			o.Settings, o.Nodes = t.indexed(c.trees[connection])
+			return o
+		}
+		r, t := c.resolve(identity, groups, connection, nil)
+		o := pack(r, t)
+		for _, b := range slices.Concat(t.blocks...) {
+			for key := range b.access.Resources {
+				if o.Resources == nil {
+					o.Resources = map[string]ownerResolved{}
+				}
+				o.Resources[key] = pack(c.resolve(identity, groups, connection, within(strings.Split(key, "/"))))
+			}
+		}
 		return o
 	}
 	resolved := map[string]map[string]ownerResolved{}
@@ -688,7 +733,7 @@ type Enrollment struct {
 
 func (c *Config) ActionOff(p facts.Principal, action string) bool {
 	op := c.ResolveAction(PerimeterConnection, action)
-	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation, nil)).Mode == ModeOff
+	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation, nil, nil)).Mode == ModeOff
 }
 
 func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, fields map[string]func(json.RawMessage) error) ([]tomledit.Change, error) {

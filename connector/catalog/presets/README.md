@@ -42,6 +42,7 @@ Protocol definitions have their own sections:
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
 - `public_scope` names the extracted parameters that identify public or private resources across protocols.
+- `resource` names what an access block's `resources` table keys: a `title`, such as `repository`, and a `scope` listing the parameters that may carry each level of a key, the first present winning, such as `[["owner", "org"], ["repo"]]`. Its optional `list` names a GET operation on a fixed path, its `query`, the `items` field holding the answer's array (the answer itself when omitted), and each item's `value` and optional `label`; the console suggests what it lists, fetched with the connection's credentials.
 - `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
@@ -207,6 +208,14 @@ Use a stable ID for each requirement. A new requirement that appears while a
 request waits cannot be covered by an approval of the earlier requirements.
 Saved approvals survive policy and data edits: a requirement they do not name
 still asks. An edit to a connection's setup or preset removes its saved approvals.
+
+An access block's `resources` table adds access to the resources of a connection whose preset
+names a `resource`. Its keys are the leading levels of its scope joined by `/`, each a value or
+a glob in which `*` matches any part of one value, such as `tinfoilsh`, `tinfoilsh/noise` or
+`tinfoilsh/api-*`, and each holds a level and actions. Such a block only adds: each effect of a
+request whose resource starts with values the key matches gets the more permissive of the
+identity's access and the block, so it cannot be `off`. A request that names no resource, such
+as a GraphQL call, is decided by the identity's access alone.
 
 Approval rules can inspect `data.perimeter.base_gaps`, the remaining built-in
 requirements after saved waivers. Allow rules can inspect `data.perimeter.gaps`,

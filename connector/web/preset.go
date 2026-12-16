@@ -123,7 +123,12 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
+		// A listed operation names the parameters it extracts, without values.
+		parameters := map[string]any{}
+		for name := range o.Scope {
+			parameters[name] = nil
+		}
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Parameters: parameters}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
 			listed.Title = id

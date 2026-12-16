@@ -212,9 +212,10 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	for _, r := range rules {
 		approved = append(approved, gapIDs(r.Requirements)...)
 	}
+	resource := st.Resource(connection, f.Parameters)
 	input := config.DecisionInput{
 		Facts: in,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, resource),
 			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},

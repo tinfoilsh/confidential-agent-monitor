@@ -1957,6 +1957,26 @@
     "group": "api",
     "order": 18
   },
+  "resource": {
+    "list": {
+      "items": "channels",
+      "label": "name",
+      "operation": "conversations.list",
+      "query": {
+        "exclude_archived": "true",
+        "limit": "1000",
+        "types": "public_channel,private_channel"
+      },
+      "value": "id"
+    },
+    "scope": [
+      [
+        "channel",
+        "channel_id"
+      ]
+    ],
+    "title": "channel"
+  },
   "title": "Slack",
   "http": {
     "origins": {"origin":["https://slack.com","https://slack-gov.com"]},

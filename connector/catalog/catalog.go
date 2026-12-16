@@ -27,8 +27,26 @@ type Preset struct {
 	Title       string            `json:"title"`
 	Catalog     *Catalog          `json:"catalog"`
 	PublicScope []string          `json:"public_scope,omitempty"`
+	Resource    *Resource         `json:"resource,omitempty"`
 	Fragments   map[string]string `json:"fragments,omitempty"`
 	Source      json.RawMessage   `json:"-"`
+}
+
+// Resource keys an access block's resources table. Each level of a key is the first of its parameters a request carries, such as owner or org, then repo.
+type Resource struct {
+	Title string     `json:"title"`
+	Scope [][]string `json:"scope"`
+	// A GET operation whose answer lists the resources the connection's credentials reach.
+	List json.RawMessage `json:"list,omitempty"`
+}
+
+// Names gives each level's first parameter.
+func (r *Resource) Names() []string {
+	names := make([]string, len(r.Scope))
+	for i, level := range r.Scope {
+		names[i] = level[0]
+	}
+	return names
 }
 
 type Catalog struct {

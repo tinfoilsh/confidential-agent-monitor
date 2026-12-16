@@ -11,9 +11,11 @@ import (
 
 // ActionNode is one action of a connection's tree, which is the same for every identity.
 type ActionNode struct {
-	Key      string       `json:"key"`
-	Title    string       `json:"title"`
-	Effects  []string     `json:"effects"`
+	Key     string   `json:"key"`
+	Title   string   `json:"title"`
+	Effects []string `json:"effects"`
+	// The most levels of a resource key any of its operations names; a resource block with up to that many decides them.
+	Depth    int          `json:"depth,omitempty"`
 	Children []ActionNode `json:"children,omitempty"`
 }
 
@@ -64,8 +66,13 @@ func (c *Config) actionTree(connection string) []ActionNode {
 	for key := range titles {
 		add(key, nil)
 	}
+	depth := map[string]int{}
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
+		named := len(c.resourceNames(connection, func(name string) bool { _, ok := o.Parameters[name]; return ok }))
+		for _, a := range catalog.Lineage(o.Operation.Action) {
+			depth[a] = max(depth[a], named)
+		}
 	}
 	for _, key := range slices.Collect(maps.Keys(effects)) {
 		if op := preset.Catalog.Resolve("", key, nil); op != nil {
@@ -88,7 +95,7 @@ func (c *Config) actionTree(connection string) []ActionNode {
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Children: build(key)})
+			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Depth: depth[key], Children: build(key)})
 		}
 		return nodes
 	}

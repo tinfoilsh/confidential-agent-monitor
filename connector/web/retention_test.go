@@ -53,6 +53,9 @@ func (noSlots) Bind(*http.Request, string, func(string) string) ([]string, []str
 func (noSlots) Answer(*http.Request, string, url.Values, func(string) string) http.HandlerFunc {
 	return nil
 }
+func (noSlots) Place(r *http.Request, _ string, _ func(string) string, _ func(context.Context, string) (string, error)) (*http.Request, error) {
+	return r, nil
+}
 
 func layer(o facts.Observation) map[string]any {
 	details, _ := o.Details.(map[string]any)

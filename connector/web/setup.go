@@ -18,6 +18,16 @@ type Slots interface {
 	Covers(origin, path string) bool
 	Bind(r *http.Request, origin string, placeholder func(string) string) (names, query []string, place func(*http.Request, func(context.Context, string) (string, error)) (*http.Request, error), err error)
 	Answer(r *http.Request, origin string, form url.Values, placeholder func(string) string) http.HandlerFunc
+	Place(r *http.Request, origin string, placeholder func(string) string, value func(context.Context, string) (string, error)) (*http.Request, error)
+}
+
+// A resource list is a GET operation whose answer, or the array in its Items field, holds objects naming resources by their Value and Label fields.
+type resourceList struct {
+	Operation string            `json:"operation"`
+	Query     map[string]string `json:"query,omitempty"`
+	Items     string            `json:"items,omitempty"`
+	Value     string            `json:"value"`
+	Label     string            `json:"label,omitempty"`
 }
 
 func Parse(config, definition, options json.RawMessage, slots func(json.RawMessage) (Slots, error)) (*Setup, error) {
@@ -48,8 +58,11 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
 	var preset struct {
-		Title string  `json:"title"`
-		HTTP  *Preset `json:"http"`
+		Title    string  `json:"title"`
+		HTTP     *Preset `json:"http"`
+		Resource struct {
+			List *resourceList `json:"list"`
+		} `json:"resource"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
@@ -69,7 +82,16 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 			return nil, fmt.Errorf("origin %s may add only a canonical base path", option.Origin)
 		}
 	}
-	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots}, nil
+	if l := preset.Resource.List; l != nil {
+		op, ok := Operation{}, preset.HTTP != nil
+		if ok {
+			op, ok = preset.HTTP.Operations[l.Operation]
+		}
+		if !ok || op.Method != http.MethodGet || strings.Contains(op.Path, "{") || strings.HasPrefix(op.Origin, "{") && op.Origin != "{origin}" || l.Value == "" {
+			return nil, fmt.Errorf("resource list %s must name a GET operation on a fixed path and origin, and the field holding each value", l.Operation)
+		}
+	}
+	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, list: preset.Resource.List}, nil
 }
 
 func (h *Setup) Claim(target connector.Target) int {

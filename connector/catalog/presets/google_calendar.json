@@ -186,6 +186,21 @@
     "group": "api",
     "order": 15
   },
+  "resource": {
+    "list": {
+      "items": "items",
+      "label": "summary",
+      "operation": "calendarList.list",
+      "value": "id"
+    },
+    "scope": [
+      [
+        "calendarId",
+        "calendar"
+      ]
+    ],
+    "title": "calendar"
+  },
   "title": "Google Calendar",
   "http": {
     "operations": {

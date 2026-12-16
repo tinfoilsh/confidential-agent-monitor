@@ -184,7 +184,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
-				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules), Approved: approved},
+				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, nil), Approved: approved},
 				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Private: conn.PolicyOptions.Private, Resources: append([]string{}, c.Preset(boundConnection).PublicScope...)}})
 			if err != nil {
 				t.Fatal(err)
@@ -369,9 +369,9 @@ func grade(c *Config, name string, groups []string, q boundRequest, rules bool) 
 		covering = c.LiveRules(name, boundConnection)
 		maps.DeleteFunc(covering, func(_ string, r Rule) bool { return !r.Covers(q.op, nil, q.params) })
 	}
-	modes := c.EffectModes(name, groups, boundConnection, q.op, q.kind, covering)
+	modes := c.EffectModes(name, groups, boundConnection, q.op, q.kind, covering, nil)
 	if q.kind == KindAdmission && !rules {
-		modes = c.tiersFor(name, groups, boundConnection, nil).modes(nil, []string{"session"})
+		modes = c.tiersFor(name, groups, boundConnection, nil, nil).modes(nil, []string{"session"})
 	}
 	grades := map[string]int{}
 	for effect, s := range modes {
