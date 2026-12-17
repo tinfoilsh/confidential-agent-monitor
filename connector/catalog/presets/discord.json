@@ -1040,11 +1040,6 @@
       ]
     },
     "server": {
-      "list": {
-        "label": "name",
-        "operation": "list_my_guilds",
-        "value": "id"
-      },
       "names": [
         [
           "guild_id"

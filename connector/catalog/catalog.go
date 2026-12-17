@@ -36,8 +36,6 @@ type ResourceKind struct {
 	Names [][]string `json:"names"`
 	// Resources of the kind are public unless the connection's private globs match them.
 	Public bool `json:"public,omitempty"`
-	// A GET operation whose answer lists the resources the connection's credentials reach.
-	List json.RawMessage `json:"list,omitempty"`
 }
 
 // Depth is how many values name a resource of the kind fully.

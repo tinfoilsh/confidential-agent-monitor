@@ -6340,14 +6340,6 @@
   },
   "resources": {
     "repository": {
-      "list": {
-        "operation": "repos.list.mine",
-        "query": {
-          "per_page": "100",
-          "sort": "pushed"
-        },
-        "value": "full_name"
-      },
       "names": [
         [
           "owner",

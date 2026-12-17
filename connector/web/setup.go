@@ -18,22 +18,10 @@ type Slots interface {
 	Covers(origin, path string) bool
 	Bind(r *http.Request, origin string, placeholder func(string) string) (names, query []string, place func(*http.Request, func(context.Context, string) (string, error)) (*http.Request, error), err error)
 	Answer(r *http.Request, origin string, form url.Values, placeholder func(string) string) http.HandlerFunc
-	Place(r *http.Request, origin string, placeholder func(string) string, value func(context.Context, string) (string, error)) (*http.Request, error)
 }
 
-// A resource list is a GET operation whose answer, or the array in its Items field, holds objects naming resources by their Value and Label fields.
-type resourceList struct {
-	Operation string            `json:"operation"`
-	Query     map[string]string `json:"query,omitempty"`
-	Items     string            `json:"items,omitempty"`
-	Value     string            `json:"value"`
-	Label     string            `json:"label,omitempty"`
-}
-
-// A kind of resource names each one by the parameters of one of Names, outermost first; List suggests the ones the credentials reach.
 type resourceKind struct {
-	Names [][]string    `json:"names"`
-	List  *resourceList `json:"list,omitempty"`
+	Names [][]string `json:"names"`
 }
 
 func Parse(config, definition, options json.RawMessage, slots func(json.RawMessage) (Slots, error)) (*Setup, error) {
@@ -84,19 +72,6 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 		origin, base = u.Scheme+"://"+u.Host, strings.TrimSuffix(u.Path, "/")
 		if origin+u.Path != option.Origin || canonicalPath(u) != nil || strings.Contains(u.Path, "//") {
 			return nil, fmt.Errorf("origin %s may add only a canonical base path", option.Origin)
-		}
-	}
-	for _, k := range preset.Resources {
-		l := k.List
-		if l == nil {
-			continue
-		}
-		op, ok := Operation{}, preset.HTTP != nil
-		if ok {
-			op, ok = preset.HTTP.Operations[l.Operation]
-		}
-		if !ok || op.Method != http.MethodGet || strings.Contains(op.Path, "{") || strings.HasPrefix(op.Origin, "{") && op.Origin != "{origin}" || l.Value == "" {
-			return nil, fmt.Errorf("resource list %s must name a GET operation on a fixed path and origin, and the field holding each value", l.Operation)
 		}
 	}
 	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, resources: preset.Resources}, nil

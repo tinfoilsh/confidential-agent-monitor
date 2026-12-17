@@ -454,12 +454,6 @@
   },
   "resources": {
     "base": {
-      "list": {
-        "items": "bases",
-        "label": "name",
-        "operation": "list-bases",
-        "value": "id"
-      },
       "names": [
         [
           "base",

@@ -188,12 +188,6 @@
   },
   "resources": {
     "calendar": {
-      "list": {
-        "items": "items",
-        "label": "summary",
-        "operation": "calendarList.list",
-        "value": "id"
-      },
       "names": [
         [
           "calendarId"

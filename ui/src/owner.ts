@@ -146,7 +146,7 @@ export type Preset = {
   actions?: Record<string, PresetAction>;
   resources?: Record<string, ResourceKind>;
 };
-export type ResourceKind = { names: string[][]; list?: Json };
+export type ResourceKind = { names: string[][] };
 export type Label = {
   audience: Audience;
   trust: Trust;
@@ -240,6 +240,7 @@ export type RequestRecord = {
     connection: string;
     service?: string;
     operation: { id: string; action: string; effects?: string[] } | null;
+    resources?: { kind: string; name: string }[];
     parameters?: { [key: string]: Json };
     details?: RequestDetails;
   };
@@ -277,11 +278,6 @@ export type OwnerApi = {
     signal?: AbortSignal,
   ): Promise<RequestRecord>;
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
-  resources(
-    connection: string,
-    kind: string,
-    signal?: AbortSignal,
-  ): Promise<{ value: string; label?: string }[]>;
   unlock(generation?: number, signal?: AbortSignal): Promise<View>;
   onboard(
     view: View,
@@ -658,11 +654,6 @@ export function ownerApi(
         signal,
       ),
     catalogUpdates: (signal) => get("/catalogs/updates", signal),
-    resources: (connection, kind, signal) =>
-      get(
-        `/connections/${encodeURIComponent(connection)}/resources/${encodeURIComponent(kind)}`,
-        signal,
-      ),
     unlock,
     async onboard(view, choices, signal) {
       if (onboarded(view)) return view;

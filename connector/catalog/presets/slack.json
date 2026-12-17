@@ -1959,17 +1959,6 @@
   },
   "resources": {
     "channel": {
-      "list": {
-        "items": "channels",
-        "label": "name",
-        "operation": "conversations.list",
-        "query": {
-          "exclude_archived": "true",
-          "limit": "1000",
-          "types": "public_channel,private_channel"
-        },
-        "value": "id"
-      },
       "names": [
         [
           "channel"

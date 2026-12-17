@@ -4,7 +4,6 @@ import {
   Show,
   Switch,
   createEffect,
-  createDeferred,
   createMemo,
   createOptimistic,
   createSignal,
@@ -1224,17 +1223,17 @@ function ResourceKind(props: {
         .join("/"),
     );
   const depth = () => Math.max(...spec().names.map((list) => list.length));
-  const listable = createMemo(() => !!spec().list);
-  const listed = createDeferred(
-    () =>
-      listable()
-        ? m
-            .api()!
-            .resources(props.connection, props.kind)
-            .catch(() => [])
-        : [],
-    { loadingValue: [], lazy: true },
-  );
+  // Suggestions are the resources that requests on the connection have named.
+  const seen = createMemo(() => [
+    ...new Set(
+      m
+        .requests()
+        .filter((r) => r.facts.connection === props.connection)
+        .flatMap((r) => r.facts.resources ?? [])
+        .filter((r) => r.kind === props.kind)
+        .map((r) => r.name),
+    ),
+  ]);
   const resources = () =>
     props.entry.resources.filter((r) => r.kind === props.kind);
   const [resource, setResource] = createSignal("");
@@ -1292,11 +1291,11 @@ function ResourceKind(props: {
             </button>
             <datalist id={`${id}-resources`}>
               <For
-                each={listed().filter(
-                  (r) => !resources().some((own) => own.key === r.value),
+                each={seen().filter(
+                  (name) => !resources().some((own) => own.key === name),
                 )}
               >
-                {(r) => <option value={r.value}>{r.label}</option>}
+                {(name) => <option value={name} />}
               </For>
             </datalist>
           </form>
@@ -1318,7 +1317,6 @@ function ResourceKind(props: {
                 connection={props.connection}
                 persist={`${props.persist}/resources/${props.kind}/${selector}`}
                 resource={resources().find((r) => r.key === selector)!}
-                label={listed().find((r) => r.value === selector)?.label}
                 levels={props.entry.levels}
                 floor={props.entry.level}
                 onSet={(access) => props.onSet(selector, access)}
@@ -1336,7 +1334,6 @@ function ResourceAccess(props: {
   connection: string;
   persist: string;
   resource: ReturnType<typeof owner.agentAccess>[number]["resources"][number];
-  label?: string;
   levels: [owner.Level, string][];
   floor: owner.Level;
   onSet: (access: owner.AccessEdit) => Promise<boolean>;
@@ -1354,10 +1351,7 @@ function ResourceAccess(props: {
         <>
           <span class="access-action-title access-group-title">
             <Icon name="arrow" />
-            {props.label ?? props.resource.key}
-            <Show when={props.label}>
-              <small class="access-action-leaf"> · {props.resource.key}</small>
-            </Show>
+            {props.resource.key}
             <Show when={set()}>
               <small class="access-action-leaf">
                 {" "}

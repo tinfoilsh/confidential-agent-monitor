@@ -283,17 +283,6 @@
   },
   "resources": {
     "file": {
-      "list": {
-        "items": "files",
-        "label": "name",
-        "operation": "files.list",
-        "query": {
-          "orderBy": "modifiedTime desc",
-          "pageSize": "100",
-          "q": "trashed = false"
-        },
-        "value": "id"
-      },
       "names": [
         [
           "fileId"

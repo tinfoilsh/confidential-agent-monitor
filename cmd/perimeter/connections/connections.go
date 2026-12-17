@@ -218,10 +218,9 @@ func parseHTTP(spec config.ConnectionSpec, p *Setup) error {
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		// Streams share upstream connections, which carry the connection's credentials whichever agent asks.
 		transport, parsing, holding := netx.Transport(h.Dial), semaphore.NewWeighted(parseBudgetBytes), semaphore.NewWeighted(holdBudgetBytes)
-		handler := web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes, Parsing: parsing, Holding: holding}
-		listing := handler
-		listing.Transport = UserAgentTransport{transport}
-		return connector.Instance{Serve: handler.Serve, Control: listing.Control(), Close: func() error {
+		return connector.Instance{Serve: func(ctx context.Context, conn net.Conn, name string, target connector.Target, gate connector.Gate) {
+			web.Handler{Setup: setup, Transport: transport, TLS: h.TLS, Placeholder: h.Placeholder, Secret: h.Secret, MaxBody: maxBodyBytes, ParseLimit: maxParsedBodyBytes, Parsing: parsing, Holding: holding}.Serve(ctx, conn, name, target, gate)
+		}, Close: func() error {
 			transport.CloseIdleConnections()
 			return nil
 		}}, nil

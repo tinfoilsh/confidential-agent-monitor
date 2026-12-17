@@ -101,12 +101,13 @@ type summaryFacts struct {
 	Connection string           `json:"connection"`
 	Service    string           `json:"service"`
 	Operation  *facts.Operation `json:"operation"`
+	Resources  []facts.Resource `json:"resources,omitempty"`
 	Title      string           `json:"title"`
 }
 
 func (r *record) summaryFacts() (f summaryFacts) {
 	if l := r.facts; l != nil {
-		return summaryFacts{Kind: l.Kind, Principal: l.Principal, Connection: l.Connection, Service: l.Service, Operation: l.Operation, Title: l.Title}
+		return summaryFacts{Kind: l.Kind, Principal: l.Principal, Connection: l.Connection, Service: l.Service, Operation: l.Operation, Resources: l.Resources, Title: l.Title}
 	}
 	if r.segment != "" {
 		return r.summary

@@ -328,18 +328,6 @@ func (s Set) Bind(r *http.Request, origin string, placeholder func(string) strin
 	}, nil
 }
 
-// Place puts each configured credential whose header, query or Basic slot serves r's origin and path into r, as if r carried its placeholder.
-func (s Set) Place(r *http.Request, origin string, placeholder func(string) string, value func(context.Context, string) (string, error)) (*http.Request, error) {
-	var serving []*Slot
-	for i := range s.slots {
-		slot := &s.slots[i]
-		if (slot.Header != "" || slot.Query != "" || slot.Basic != "") && placeholder(slot.Value) != "" && slot.serves(origin) && under(r.URL.Path, slot.Path) {
-			serving = append(serving, slot)
-		}
-	}
-	return place(r, serving, value, s.MaxSignedBody)
-}
-
 // Answer serves a client that signs in to the credential's provider itself, and gives it the placeholder as its tokens.
 func (s Set) Answer(r *http.Request, origin string, form url.Values, placeholder func(string) string) http.HandlerFunc {
 	query := r.URL.Query()
