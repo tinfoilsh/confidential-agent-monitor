@@ -47,40 +47,43 @@ denied_mode := {"mode": "off", "from": "the Perimeter"}
 
 mode_of(effect) := object.get(auth.modes, effect, denied_mode)
 
-# A preset's resource lists the parameters that together name one resource, such as owner and repo.
-names := [v | some key in conn.resource; v := facts.parameters[key]; is_string(v); v != ""]
-
-resource := concat("/", names) if {
-	names != []
-	count(names) == count(conn.resource)
+# Each resource the request names of a kind that can be public, when its values name one fully, such as acme/api.
+named contains concat("/", r.name) if {
+	some r in facts.resources
+	count(r.name) == conn.public[r.kind]
 }
 
-# The owner marks resources private with globs such as tinfoilsh/*; any other named resource is public.
-private if {
-	some pattern in conn.private
-	glob.match(pattern, ["/"], resource)
+# Every resource of such a kind is fully named; one named only by its owner, say, may be public.
+whole if {
+	count(named) != 0
+	every r in facts.resources { count(r.name) >= object.get(conn.public, r.kind, 0) }
 }
 
+# The owner marks resources private with globs such as tinfoilsh/*; any other fully named resource is public.
+public_names contains name if {
+	some name in named
+	count({p | some p in conn.private; glob.match(p, ["/"], name)}) == 0
+}
+
+# Every resource the request acts on is fully named and public.
 public if {
-	resource
-	not private
+	whole
+	public_names == named
 }
 
-target := resource if stores
-
-# Data stored in a public resource reaches anyone, whatever the connector hints; so does data stored in a resource
-# the request does not fully name, which may be public, and a delivery to unnamed recipients.
+# Data stored in a public resource reaches anyone, whatever the connector hints; so does data stored where the request
+# does not fully name the resources it acts on, which may be public, and a delivery to unnamed recipients.
 sends_to := "anyone" if {
 	stores
-	public
+	count(public_names) != 0
 } else := "anyone" if {
 	stores
-	count(conn.resource) != 0
-	not resource
+	count(conn.public) != 0
+	not whole
 } else := "anyone" if {
 	flow.sends_to == ""
 	delivers
-	not target
+	not whole
 } else := conn.sends_to if {
 	flow.sends_to in {"", "connection"}
 } else := flow.sends_to
@@ -91,7 +94,7 @@ stated := object.union(
 	{axis: level | some axis, _ in rank; level := flow.returns[axis]; level != ""},
 )
 
-# An unrecognized request may return anything; a public resource holds nothing private.
+# An unrecognized request may return anything; public resources hold nothing private.
 returns := {"audience": "me", "trust": "untrusted"} if {
 	unknown
 } else := object.union(stated, {"audience": "anyone"}) if {

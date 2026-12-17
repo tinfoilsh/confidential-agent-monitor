@@ -27,7 +27,7 @@ const (
 	boundStranger      = "stranger"
 	boundCertified     = "certified"
 	boundOwnerPolicy   = "package sentinel\n\nallow := true\n"
-	boundPreset        = `{"title":"T","public_scope":["repo"],"catalog":{"actions":{
+	boundPreset        = `{"title":"T","resources":{"repository":{"names":[["repo"]],"public":true}},"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
 		"doc.write.force":{"title":"Force","effects":["write","delete"]},
@@ -62,6 +62,7 @@ type boundFacts struct {
 	Connection string           `json:"connection"`
 	Operation  *facts.Operation `json:"operation"`
 	Parameters map[string]any   `json:"parameters"`
+	Resources  []facts.Resource `json:"resources,omitempty"`
 	Label      format.Label     `json:"label"`
 	Flow       boundFlow        `json:"flow"`
 	Title      string           `json:"title"`
@@ -184,8 +185,8 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 				t.Fatal(err)
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
-				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, nil), Approved: approved},
-				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Private: conn.PolicyOptions.Private, Resources: append([]string{}, c.Preset(boundConnection).PublicScope...)}})
+				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, f.Resources), Approved: approved},
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Private: conn.PolicyOptions.Private, Public: c.Preset(boundConnection).Public()}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,7 +203,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 						continue
 					}
 					full := boundFacts{Version: FactsVersion, Kind: q.kind, Principal: facts.Principal{Name: name, Groups: groups}, Service: conn.Preset, Connection: boundConnection,
-						Operation: q.op, Parameters: maps.Clone(q.params), Label: format.Label{Audience: pick(Audiences), Trust: pick(Trusts)},
+						Operation: q.op, Parameters: maps.Clone(q.params), Resources: facts.NameResources(map[string][][]string{"repository": {{"repo"}}}, q.params), Label: format.Label{Audience: pick(Audiences), Trust: pick(Trusts)},
 						Flow: boundFlow{SendsTo: pick(append([]string{"", SendsToConnection}, Audiences...)), Returns: format.Label{Audience: pick(append([]string{""}, Audiences...)), Trust: pick(append([]string{""}, Trusts...))}}}
 					if full.Parameters == nil {
 						full.Parameters = map[string]any{}
@@ -217,6 +218,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 							f.Operation = &facts.Operation{Action: facts.CustomAction, Effects: boundCustomEffects}
 						}},
 						{"its parameters", func(f *boundFacts) { f.Parameters = map[string]any{} }},
+						{"its resources", func(f *boundFacts) { f.Resources = nil }},
 						{"what the agent has seen", func(f *boundFacts) { f.Label = format.Label{Audience: seen.Audience, Trust: seen.Trust} }},
 					}
 					for _, w := range withheld {

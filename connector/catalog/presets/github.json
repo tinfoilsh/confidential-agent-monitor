@@ -6338,10 +6338,6 @@
     "order": 4,
     "popular": true
   },
-  "public_scope": [
-    "owner",
-    "repo"
-  ],
   "resources": {
     "repository": {
       "list": {
@@ -6360,7 +6356,8 @@
         [
           "org"
         ]
-      ]
+      ],
+      "public": true
     }
   },
   "title": "GitHub",

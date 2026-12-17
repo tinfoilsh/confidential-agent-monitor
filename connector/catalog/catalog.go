@@ -24,17 +24,18 @@ var Shipped, _ = fs.Sub(embedded, "presets")
 var fragmentKey = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 
 type Preset struct {
-	Title       string                  `json:"title"`
-	Catalog     *Catalog                `json:"catalog"`
-	PublicScope []string                `json:"public_scope,omitempty"`
-	Resources   map[string]ResourceKind `json:"resources,omitempty"`
-	Fragments   map[string]string       `json:"fragments,omitempty"`
-	Source      json.RawMessage         `json:"-"`
+	Title     string                  `json:"title"`
+	Catalog   *Catalog                `json:"catalog"`
+	Resources map[string]ResourceKind `json:"resources,omitempty"`
+	Fragments map[string]string       `json:"fragments,omitempty"`
+	Source    json.RawMessage         `json:"-"`
 }
 
 // A kind of resource that requests name, such as a repository. Each list of Names gives the parameters that name one, outermost first, as far as a request carries them, such as owner then repo.
 type ResourceKind struct {
 	Names [][]string `json:"names"`
+	// Resources of the kind are public unless the connection's private globs match them.
+	Public bool `json:"public,omitempty"`
 	// A GET operation whose answer lists the resources the connection's credentials reach.
 	List json.RawMessage `json:"list,omitempty"`
 }
@@ -46,6 +47,17 @@ func (k ResourceKind) Depth() int {
 		depth = max(depth, len(list))
 	}
 	return depth
+}
+
+// Public gives how many values fully name a resource of each kind that can be public.
+func (p *Preset) Public() map[string]int {
+	public := map[string]int{}
+	for kind, k := range p.Resources {
+		if k.Public {
+			public[kind] = k.Depth()
+		}
+	}
+	return public
 }
 
 type Catalog struct {
@@ -124,9 +136,9 @@ type composite struct {
 		SensitiveQuery []string                      `json:"sensitive_query,omitempty"`
 		Rest           map[string]json.RawMessage    `json:",embed"`
 	} `json:"http"`
-	PublicScope []string                   `json:"public_scope,omitempty"`
-	Fragments   map[string]string          `json:"fragments,omitempty"`
-	Rest        map[string]json.RawMessage `json:",embed"`
+	Resources map[string]json.RawMessage `json:"resources,omitempty"`
+	Fragments map[string]string          `json:"fragments,omitempty"`
+	Rest      map[string]json.RawMessage `json:",embed"`
 }
 
 type compositeOperation struct {
@@ -158,8 +170,8 @@ func compose(provider *Preset, presets map[string]*Preset) (*Preset, error) {
 	actions, operations, origins := map[string]json.RawMessage{}, map[string]compositeOperation{}, map[string]json.RawMessage{}
 	for key, name := range c.Fragments {
 		fragment, f := presets[name], composite{}
-		if fragment == nil || !fragmentKey.MatchString(key) || json.Unmarshal(fragment.Source, &f) != nil || len(f.Fragments) != 0 || len(f.HTTP.Operations) == 0 || len(f.PublicScope) != 0 {
-			return nil, fmt.Errorf("fragment %s must name a preset with HTTP operations, no fragments and no public scope under a lowercase key", key)
+		if fragment == nil || !fragmentKey.MatchString(key) || json.Unmarshal(fragment.Source, &f) != nil || len(f.Fragments) != 0 || len(f.HTTP.Operations) == 0 || len(f.Resources) != 0 {
+			return nil, fmt.Errorf("fragment %s must name a preset with HTTP operations, no fragments and no resources under a lowercase key", key)
 		}
 		rename := func(action string) string {
 			if action == key || strings.HasPrefix(action, key+".") {

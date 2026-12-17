@@ -1,6 +1,6 @@
 {
   "title": "GitHub",
-  "public_scope": ["owner", "repo"],
+  "resources": {"repository": {"names": [["owner", "repo"]], "public": true}},
   "catalog": {
     "group": "mcp",
     "order": 42,

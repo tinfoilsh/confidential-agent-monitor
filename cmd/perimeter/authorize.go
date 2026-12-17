@@ -218,7 +218,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, f.Resources),
 			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
-			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},
+			Private: append([]string{}, conn.PolicyOptions.Private...), Public: st.Preset(connection).Public()},
 	}
 	d, err := st.policy.Decide(ctx, input)
 	if err != nil {
