@@ -263,7 +263,7 @@ func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 	preset, keys := boundSetup(t)
 	c := boundConfig(t, preset, boundPolicy{})
 	accepts := func(kind, selector string) bool {
-		return c.validateResources("", boundConnection, map[string]map[string]ResourceAccess{kind: {selector: {}}}) == nil
+		return c.validateResources("", boundConnection, map[string]map[string]Access{kind: {selector: {}}}) == nil
 	}
 	for kind, selectors := range map[string][]string{boundKind: {"", "a", "a/", "a/r/1", "*/r1", "a*/r1"}, boundPath: {"a/r", "a/r/", "*/r/main"}, boundParent: {"a*"}} {
 		for _, selector := range selectors {
@@ -276,7 +276,7 @@ func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 		boundKind: {{"a/r1", "A/R1", "a/r*", "a/*r*", "a/*", "*/*", "a/*1", "a/r*1", "a/r?", "a/r[1]"}, {"a/r", "a/r1", "a/r2", "a/r11", "a/x1", "a/xr", "b/r1"}},
 		boundPath: {{"a/r/main", "a/r/*", "a/r/x/*", "a/r/*/y", "a/r/x*", "a/*/*", "*/*/*"}, {"a/r/main", "a/r/x", "a/r/xy", "a/r/x/y", "a/r/x/y/z", "a/r/x/z/y", "a/s/x", "b/r/main"}},
 	} {
-		k, selectors := preset.Resources[kind], examples[0]
+		k, selectors := preset.Kinds[kind], examples[0]
 		for _, wide := range selectors {
 			if !accepts(kind, wide) {
 				t.Errorf("%s selector %q was refused", kind, wide)
@@ -287,7 +287,7 @@ func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 					t.Errorf("%s matches %s as a name: %v; it covers every resource %s does: %v", wide, narrow, !every, narrow, every)
 				}
 				if every && !k.Matches(narrow, wide) {
-					cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {Resources: map[string]map[string]ResourceAccess{kind: {wide: {Level: LevelAllow}, narrow: {Level: LevelAsk}}}}}}}})
+					cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {ByResource: map[string]map[string]Access{kind: {wide: {Level: LevelAllow}, narrow: {Level: LevelAsk}}}}}}}})
 					if got := cfg.EffectModes("x", nil, boundConnection, cfg.ResolveAction(boundConnection, "doc.write"), KindOperation, nil, []facts.Resource{{Kind: kind, Name: narrow}})["write"].Mode; got != ModeAsk {
 						t.Errorf("%s set to ask under %s set to allow leaves write at %s", narrow, wide, got)
 					}
@@ -306,24 +306,24 @@ func TestResourceGrantsDecide(t *testing.T) {
 	for _, c := range []struct {
 		what      string
 		own       Level
-		grants    map[string]map[string]ResourceAccess
-		global    map[string]map[string]ResourceAccess
+		grants    map[string]map[string]Access
+		global    map[string]map[string]Access
 		resources []facts.Resource
 		want      Mode
 	}{
-		{"a peer no grant covers", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1"), org("b")}, ModeOff},
-		{"peers both granted", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelAllow}}, boundParent: {"b": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1"), org("b")}, ModeAsk},
-		{"a grant on what holds the resource", LevelRead, map[string]map[string]ResourceAccess{boundParent: {"a": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
-		{"a narrower selector set lower", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"a/*": {Level: LevelAllow}, "a/r1": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1")}, ModeAsk},
-		{"a longer pattern set lower", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"a/r*": {Level: LevelAllow}, "a/r1*": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1")}, ModeAsk},
-		{"off on the resource's own kind", LevelRead, map[string]map[string]ResourceAccess{boundParent: {"a": {Level: LevelAllow}}, boundKind: {"a/r1": {Level: LevelOff}}}, nil, []facts.Resource{repo("a/r1")}, ModeOff},
-		{"the identity's selector set lower than the global group's", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelAsk}}}, map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelAllow}}}, []facts.Resource{repo("a/r1")}, ModeAsk},
-		{"an unnamed resource", LevelRead, map[string]map[string]ResourceAccess{boundKind: {"*/*": {Level: LevelAllow}}, boundParent: {"*": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1"), org("")}, ModeOff},
-		{"a grant below the holder's access", LevelAllow, map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelRead}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
-		{"a holder with only a grant", "", map[string]map[string]ResourceAccess{boundKind: {"a/r1": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
+		{"a peer no grant covers", LevelRead, map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1"), org("b")}, ModeOff},
+		{"peers both granted", LevelRead, map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelAllow}}, boundParent: {"b": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1"), org("b")}, ModeAsk},
+		{"a grant on what holds the resource", LevelRead, map[string]map[string]Access{boundParent: {"a": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
+		{"a narrower selector set lower", LevelRead, map[string]map[string]Access{boundKind: {"a/*": {Level: LevelAllow}, "a/r1": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1")}, ModeAsk},
+		{"a longer pattern set lower", LevelRead, map[string]map[string]Access{boundKind: {"a/r*": {Level: LevelAllow}, "a/r1*": {Level: LevelAsk}}}, nil, []facts.Resource{repo("a/r1")}, ModeAsk},
+		{"off on the resource's own kind", LevelRead, map[string]map[string]Access{boundParent: {"a": {Level: LevelAllow}}, boundKind: {"a/r1": {Level: LevelOff}}}, nil, []facts.Resource{repo("a/r1")}, ModeOff},
+		{"the identity's selector set lower than the global group's", LevelRead, map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelAsk}}}, map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelAllow}}}, []facts.Resource{repo("a/r1")}, ModeAsk},
+		{"an unnamed resource", LevelRead, map[string]map[string]Access{boundKind: {"*/*": {Level: LevelAllow}}, boundParent: {"*": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1"), org("")}, ModeOff},
+		{"a grant below the holder's access", LevelAllow, map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelRead}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
+		{"a holder with only a grant", "", map[string]map[string]Access{boundKind: {"a/r1": {Level: LevelAllow}}}, nil, []facts.Resource{repo("a/r1")}, ModeAllow},
 	} {
-		cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {Level: c.own, Resources: c.grants}}}},
-			groups: map[string]Group{GlobalGroup: {Connections: map[string]Access{boundConnection: {Resources: c.global}}}}})
+		cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {Level: c.own, ByResource: c.grants}}}},
+			groups: map[string]Group{GlobalGroup: {Connections: map[string]Access{boundConnection: {ByResource: c.global}}}}})
 		if got := cfg.EffectModes("x", nil, boundConnection, cfg.ResolveAction(boundConnection, "doc.write"), KindOperation, nil, c.resources)["write"].Mode; got != c.want {
 			t.Errorf("%s: write is %s, want %s", c.what, got, c.want)
 		}
@@ -448,7 +448,7 @@ func drawAccess(r *rand.Rand) (Access, bool) {
 		if r.IntN(8) != 0 {
 			continue
 		}
-		g := ResourceAccess{Actions: map[string]Mode{}}
+		g := Access{Actions: map[string]Mode{}}
 		if r.IntN(2) == 0 {
 			g.Level = accessLevels[r.IntN(len(accessLevels))]
 		}
@@ -457,13 +457,13 @@ func drawAccess(r *rand.Rand) (Access, bool) {
 				g.Actions[k] = boundModes[r.IntN(len(boundModes))]
 			}
 		}
-		if a.Resources == nil {
-			a.Resources = map[string]map[string]ResourceAccess{}
+		if a.ByResource == nil {
+			a.ByResource = map[string]map[string]Access{}
 		}
-		if a.Resources[s[0]] == nil {
-			a.Resources[s[0]] = map[string]ResourceAccess{}
+		if a.ByResource[s[0]] == nil {
+			a.ByResource[s[0]] = map[string]Access{}
 		}
-		a.Resources[s[0]][s[1]] = g
+		a.ByResource[s[0]][s[1]] = g
 	}
 	return a, true
 }
@@ -522,7 +522,7 @@ func boundResources(preset *catalog.Preset, params map[string]any) []facts.Resou
 	for name := range params {
 		scope[name] = facts.Selector{}
 	}
-	return facts.NameResources(preset.Resources, scope, params)
+	return facts.NameResources(preset.Kinds, scope, params)
 }
 
 // How authorization resolves each effect: its mode under the live rules and resource blocks that cover the request, an ask those rules waive counting as allow.

@@ -226,54 +226,54 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 	return t
 }
 
-// The resource blocks to which rank gives a rank, given the tier of the block holding each, one tier per rank in rank order.
-func (t tiers) grants(rank func(tier int, kind, selector string) ([]int, bool)) [][]block {
-	type ranked struct {
-		rank []int
-		block
-	}
-	var found []ranked
-	for tier, blocks := range t.blocks {
-		for _, b := range blocks {
-			for kind, selectors := range b.access.Resources {
-				for selector, g := range selectors {
-					if r, ok := rank(tier, kind, selector); ok {
-						found = append(found, ranked{r, block{tomlPath(b.path, "resources", kind, selector), Access{Level: g.Level, Actions: g.Actions}}})
-					}
-				}
+func (t tiers) grants() []block {
+	var all []block
+	for _, b := range slices.Concat(t.blocks...) {
+		for kind, selectors := range b.access.ByResource {
+			for selector, g := range selectors {
+				all = append(all, block{tomlPath(b.path, "resources", kind, selector), g})
 			}
 		}
 	}
-	slices.SortFunc(found, func(a, b ranked) int { return slices.Compare(a.rank, b.rank) })
-	var sorted [][]block
-	for i, g := range found {
-		if i == 0 || !slices.Equal(g.rank, found[i-1].rank) {
-			sorted = append(sorted, nil)
-		}
-		sorted[len(sorted)-1] = append(sorted[len(sorted)-1], g.block)
-	}
-	return sorted
+	return all
 }
-
-func everyResource(int, string, string) ([]int, bool) { return nil, true }
 
 // A grant on a resource's own kind decides before one on a kind holding it, then, part by part, a selector before any that
 // covers more, then the holder's own block before its groups'.
 func (c *Config) naming(t tiers, connection string, resources []facts.Resource) tiers {
+	type ranked struct {
+		rank []int
+		block
+	}
 	kinds := c.kinds(connection)
 	for _, x := range resources {
 		held := append([]facts.Resource{x}, facts.Ancestors(kinds, x)...)
-		t.covering = append(t.covering, tiers{blocks: t.grants(func(tier int, kind, selector string) ([]int, bool) {
-			i := slices.IndexFunc(held, func(r facts.Resource) bool { return r.Kind == kind })
-			if i < 0 || !kinds[kind].Matches(selector, held[i].Name) {
-				return nil, false
+		var found []ranked
+		for tier, blocks := range t.blocks {
+			for _, b := range blocks {
+				for i, h := range held {
+					for selector, g := range b.access.ByResource[h.Kind] {
+						if !kinds[h.Kind].Matches(selector, h.Name) {
+							continue
+						}
+						rank := []int{i}
+						for _, part := range kinds[h.Kind].Split(selector) {
+							rank = append(rank, strings.Count(part, "*")-len(part), len(strings.FieldsFunc(part, func(r rune) bool { return r != '*' })))
+						}
+						found = append(found, ranked{append(rank, tier), block{tomlPath(b.path, "resources", h.Kind, selector), g}})
+					}
+				}
 			}
-			rank := []int{i}
-			for _, part := range kinds[kind].Split(selector) {
-				rank = append(rank, strings.Count(part, "*")-len(part), len(strings.FieldsFunc(part, func(r rune) bool { return r != '*' })))
+		}
+		slices.SortFunc(found, func(a, b ranked) int { return slices.Compare(a.rank, b.rank) })
+		var sorted [][]block
+		for i, g := range found {
+			if i == 0 || !slices.Equal(g.rank, found[i-1].rank) {
+				sorted = append(sorted, nil)
 			}
-			return append(rank, tier), true
-		})})
+			sorted[len(sorted)-1] = append(sorted[len(sorted)-1], g.block)
+		}
+		t.covering = append(t.covering, tiers{blocks: sorted})
 	}
 	return t
 }
@@ -292,7 +292,7 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 	// A configured action lists its own setting, whatever caps an unrecognized request.
 	t.floored = false
 	actions := map[string]Setting{}
-	for _, b := range slices.Concat(slices.Concat(t.blocks...), slices.Concat(t.grants(everyResource)...)) {
+	for _, b := range slices.Concat(slices.Concat(t.blocks...), t.grants()) {
 		for a := range b.access.Actions {
 			var effects []string
 			if op := c.ResolveAction(connection, a); op != nil {
@@ -344,7 +344,7 @@ func (t tiers) level() Level {
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
 	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
-	t.covering = []tiers{{blocks: t.grants(everyResource)}}
+	t.covering = []tiers{{blocks: [][]block{t.grants()}}}
 	settings := slices.Collect(maps.Values(c.actionSettings(t, connection)))
 	for e := range Vocabulary {
 		settings = append(settings, t.modes(nil, []string{e})[e])
@@ -364,7 +364,7 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 func (c *Config) HeldModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule, resources []facts.Resource) map[string]Setting {
 	t := c.tiersFor(identity, groups, connection, rules)
 	if kind == KindAdmission {
-		t.covering = []tiers{{blocks: t.grants(everyResource)}}
+		t.covering = []tiers{{blocks: [][]block{t.grants()}}}
 		return t.modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)
@@ -457,7 +457,7 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 		}
 		// Exceeds does not weigh resource blocks, and removing one can widen access as adding one can, so only the owner changes them.
 		rescoped := func(who string, was, now tiers) error {
-			had, has := slices.Concat(was.grants(everyResource)...), slices.Concat(now.grants(everyResource)...)
+			had, has := was.grants(), now.grants()
 			in := func(blocks []block, g block) bool {
 				return slices.ContainsFunc(blocks, func(h block) bool { return h.path == g.path && same(h.access, g.access) })
 			}

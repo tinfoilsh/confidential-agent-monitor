@@ -11,11 +11,11 @@ import (
 
 // ActionNode is one action of a connection's tree, which is the same for every identity.
 type ActionNode struct {
-	Key       string       `json:"key"`
-	Title     string       `json:"title"`
-	Effects   []string     `json:"effects"`
-	Resources []string     `json:"resources,omitempty"`
-	Children  []ActionNode `json:"children,omitempty"`
+	Key      string       `json:"key"`
+	Title    string       `json:"title"`
+	Effects  []string     `json:"effects"`
+	Kinds    []string     `json:"resources,omitempty"`
+	Children []ActionNode `json:"children,omitempty"`
 }
 
 type ResolvedNode struct {
@@ -97,7 +97,7 @@ func (c *Config) actionTree(connection string) []ActionNode {
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Resources: slices.Sorted(slices.Values(kinds[key])), Children: build(key)})
+			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Kinds: slices.Sorted(slices.Values(kinds[key])), Children: build(key)})
 		}
 		return nodes
 	}

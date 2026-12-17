@@ -26,7 +26,7 @@ var fragmentKey = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 type Preset struct {
 	Title     string                        `json:"title"`
 	Catalog   *Catalog                      `json:"catalog"`
-	Resources map[string]facts.ResourceKind `json:"resources,omitempty"`
+	Kinds     map[string]facts.ResourceKind `json:"resources,omitempty"`
 	Fragments map[string]string             `json:"fragments,omitempty"`
 	Source    json.RawMessage               `json:"-"`
 }
@@ -41,9 +41,9 @@ func (p *Preset) Recipients() []string {
 
 func (p *Preset) kinds(flagged func(facts.ResourceKind) bool) []string {
 	kinds := []string{}
-	for _, kind := range slices.Sorted(maps.Keys(p.Resources)) {
-		for k := kind; k != ""; k = p.Resources[k].Parent {
-			if flagged(p.Resources[k]) {
+	for _, kind := range slices.Sorted(maps.Keys(p.Kinds)) {
+		for k := kind; k != ""; k = p.Kinds[k].Parent {
+			if flagged(p.Kinds[k]) {
 				kinds = append(kinds, kind)
 				break
 			}
@@ -80,8 +80,8 @@ func Decode(raw []byte) (*Preset, error) {
 	if p.Catalog == nil {
 		return nil, errors.New("catalog must be an object")
 	}
-	for kind, k := range p.Resources {
-		parent, ok := p.Resources[k.Parent]
+	for kind, k := range p.Kinds {
+		parent, ok := p.Kinds[k.Parent]
 		valid := len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*") && parent.IgnoreCase == k.IgnoreCase)
 		for _, list := range k.Names {
 			for i, name := range list {

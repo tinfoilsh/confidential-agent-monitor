@@ -38,12 +38,7 @@ type Access struct {
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
 	// Access to the resources of a kind that a selector covers, by kind, then selector, such as repository, then acme/api-*.
-	Resources map[string]map[string]ResourceAccess `json:"resources,omitempty"`
-}
-
-type ResourceAccess struct {
-	Level   Level           `json:"level,omitempty"`
-	Actions map[string]Mode `json:"actions,omitempty"`
+	ByResource map[string]map[string]Access `json:"resources,omitempty"`
 }
 
 type Group struct {
@@ -185,13 +180,13 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 			return fmt.Errorf("%s: connection %s does not exist", at, connection)
 		}
 		// A level there would grant every action of the Perimeter's API, root included.
-		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil || a.Resources != nil) {
+		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil || a.ByResource != nil) {
 			return fmt.Errorf("%s: the %s connection is granted by actions only", at, PerimeterConnection)
 		}
 		if err := validateBlock(at, a); err != nil {
 			return err
 		}
-		if err := c.validateResources(at, connection, a.Resources); err != nil {
+		if err := c.validateResources(at, connection, a.ByResource); err != nil {
 			return err
 		}
 	}
@@ -200,12 +195,12 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 
 func (c *Config) kinds(connection string) map[string]facts.ResourceKind {
 	if p := c.Preset(connection); p != nil {
-		return p.Resources
+		return p.Kinds
 	}
 	return nil
 }
 
-func (c *Config) validateResources(at, connection string, resources map[string]map[string]ResourceAccess) error {
+func (c *Config) validateResources(at, connection string, resources map[string]map[string]Access) error {
 	kinds := c.kinds(connection)
 	for kind, selectors := range resources {
 		k, ok := kinds[kind]
@@ -223,7 +218,10 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
 				return fmt.Errorf("%s: write the first part of the %s in full, unless every part is *", where, kind)
 			}
-			if err := validateBlock(where, Access{Level: g.Level, Actions: g.Actions}); err != nil {
+			if g.Effects != nil || g.ByResource != nil {
+				return fmt.Errorf("%s: a resource is granted by a level and actions only", where)
+			}
+			if err := validateBlock(where, g); err != nil {
 				return err
 			}
 		}
@@ -529,7 +527,7 @@ type ownerResolved struct {
 	Settings []Setting `json:"settings,omitempty"`
 	Nodes    []int     `json:"nodes,omitempty"`
 	// What requests naming each resource listed in the holder's blocks get, by kind, then selector.
-	Resources map[string]map[string]ownerResolved `json:"resources,omitempty"`
+	ByResource map[string]map[string]ownerResolved `json:"resources,omitempty"`
 }
 
 type OwnerConfig struct {
@@ -560,16 +558,16 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		r, t := c.resolve(identity, groups, connection, nil)
 		o := pack(r, t)
 		for _, b := range slices.Concat(t.blocks...) {
-			for kind, selectors := range b.access.Resources {
-				if o.Resources == nil {
-					o.Resources = map[string]map[string]ownerResolved{}
+			for kind, selectors := range b.access.ByResource {
+				if o.ByResource == nil {
+					o.ByResource = map[string]map[string]ownerResolved{}
 				}
-				if o.Resources[kind] == nil {
-					o.Resources[kind] = map[string]ownerResolved{}
+				if o.ByResource[kind] == nil {
+					o.ByResource[kind] = map[string]ownerResolved{}
 				}
 				for selector := range selectors {
 					// As * is their only wildcard, the selectors that match another as a name are those that cover it.
-					o.Resources[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: selector}}))
+					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: selector}}))
 				}
 			}
 		}
