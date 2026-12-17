@@ -41,7 +41,8 @@ Protocol definitions have their own sections:
 - `mcp.scope` selects service resource identifiers from MCP tool arguments.
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
-- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, outermost first, such as `[["owner", "repo"], ["org"]]`. A request names a resource for each list by as many of its leading parameters as it carries: an HTTP operation those its scope always selects as strings, an MCP tool those its arguments hold. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` globs match their values joined by `/`.- `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
+- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, such as `[["owner", "repo"]]`, whose values joined by `/` are its name; the first list gives the name's shape. A request names a resource for each list it carries in full: an HTTP operation when its scope always selects every parameter as a string, an MCP tool when its arguments hold them all. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` globs match their names.
+- `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
 
@@ -208,11 +209,11 @@ Saved approvals survive policy and data edits: a requirement they do not name
 still asks. An edit to a connection's setup or preset removes its saved approvals.
 
 An access block's `resources` table adds access to the resources a connection's requests name,
-by kind, then selector. A selector is up to as many values as name one resource joined by `/`,
-each a value or a glob in which `*` matches any part of one value, such as `tinfoilsh`,
-`tinfoilsh/noise` or `tinfoilsh/api-*`, and holds a level and actions. Such a block only adds:
-each effect of a request that names resources of its kind, all starting with values the selector
-matches, gets the more permissive of the identity's access and the block, so it cannot be `off`.
+by kind, then selector. A selector is a resource's name, or a glob over it in which `*` matches
+any part of one value, such as `tinfoilsh/noise`, `tinfoilsh/api-*` or `tinfoilsh/*`, and holds
+a level and actions. Such a block only adds: each effect of a request that names resources of
+its kind, all matching the selector, gets the more permissive of the identity's access and the
+block, so it cannot be `off`.
 A request that names no resource of the kind, such as a GraphQL call, is decided by the
 identity's access alone.
 

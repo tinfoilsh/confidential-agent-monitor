@@ -456,6 +456,13 @@
     "base": {
       "names": [
         [
+          "base"
+        ]
+      ]
+    },
+    "table": {
+      "names": [
+        [
           "base",
           "table"
         ]

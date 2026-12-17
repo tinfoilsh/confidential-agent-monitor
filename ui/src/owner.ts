@@ -38,8 +38,8 @@ export type ResolvedNode = Setting & {
   key: string;
   title: string;
   effects: string[];
-  // The most values of each kind of resource its operations name.
-  depth?: Record<string, number>;
+  // The kinds of resource its operations name.
+  resources?: string[];
   children?: ResolvedNode[];
 };
 export type ActionNode = Omit<ResolvedNode, keyof Setting | "children"> & {
@@ -1354,17 +1354,10 @@ export function agentAccess(
       ...node,
       children: (children ?? []).map(describe),
     });
-    const scoped = (
-      nodes: AccessNode[],
-      kind: string,
-      levels: number,
-    ): AccessNode[] =>
+    const scoped = (nodes: AccessNode[], kind: string): AccessNode[] =>
       nodes
-        .filter((node) => (node.depth?.[kind] ?? 0) >= levels)
-        .map((node) => ({
-          ...node,
-          children: scoped(node.children, kind, levels),
-        }));
+        .filter((node) => node.resources?.includes(kind))
+        .map((node) => ({ ...node, children: scoped(node.children, kind) }));
     // A lone group nobody named repeats the connection's own row.
     const ungrouped = (nodes: AccessNode[]): AccessNode[] =>
       nodes.length === 1 &&
@@ -1416,7 +1409,6 @@ export function agentAccess(
               scoped(
                 resolvedTree(view, connection, resolved).map(describe),
                 kind,
-                key.split("/").length,
               ),
             );
           },

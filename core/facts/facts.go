@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
 
 type Principal struct {
@@ -27,26 +28,23 @@ type Operation struct {
 
 const CustomAction = "request"
 
-// Resource is an object a request acts on, such as a repository, named by its values outermost first, such as acme then api.
+// Resource is an object a request acts on, such as a repository, named by its values joined by /, such as acme/api.
 type Resource struct {
-	Kind string   `json:"kind"`
-	Name []string `json:"name"`
+	Kind string `json:"kind"`
+	Name string `json:"name"`
 }
 
-// NameResources names a resource of each kind by each of its lists' longest run of leading parameters that hold nonempty strings.
+// NameResources names a resource of each kind for each of its lists whose parameters all hold nonempty strings.
 func NameResources(kinds map[string][][]string, parameters map[string]any) []Resource {
 	var named []Resource
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
 		for _, list := range kinds[kind] {
-			r := Resource{Kind: kind}
-			for _, name := range list {
-				value, _ := parameters[name].(string)
-				if value == "" {
-					break
-				}
-				r.Name = append(r.Name, value)
+			values := make([]string, len(list))
+			for i, name := range list {
+				values[i], _ = parameters[name].(string)
 			}
-			if r.Name != nil && !slices.ContainsFunc(named, func(n Resource) bool { return n.Kind == kind && slices.Equal(n.Name, r.Name) }) {
+			r := Resource{Kind: kind, Name: strings.Join(values, "/")}
+			if r.Name != "" && !slices.Contains(values, "") && !slices.Contains(named, r) {
 				named = append(named, r)
 			}
 		}

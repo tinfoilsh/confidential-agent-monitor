@@ -31,28 +31,18 @@ type Preset struct {
 	Source    json.RawMessage         `json:"-"`
 }
 
-// A kind of resource that requests name, such as a repository. Each list of Names gives the parameters that name one, outermost first, as far as a request carries them, such as owner then repo.
+// A kind of resource that requests name, such as a repository. Each list of Names gives parameters whose values, joined by /, name one, such as owner then repo.
 type ResourceKind struct {
 	Names [][]string `json:"names"`
 	// Resources of the kind are public unless the connection's private globs match them.
 	Public bool `json:"public,omitempty"`
 }
 
-// Depth is how many values name a resource of the kind fully.
-func (k ResourceKind) Depth() int {
-	depth := 0
-	for _, list := range k.Names {
-		depth = max(depth, len(list))
-	}
-	return depth
-}
-
-// Public gives how many values fully name a resource of each kind that can be public.
-func (p *Preset) Public() map[string]int {
-	public := map[string]int{}
-	for kind, k := range p.Resources {
-		if k.Public {
-			public[kind] = k.Depth()
+func (p *Preset) Public() []string {
+	public := []string{}
+	for _, kind := range slices.Sorted(maps.Keys(p.Resources)) {
+		if p.Resources[kind].Public {
+			public = append(public, kind)
 		}
 	}
 	return public

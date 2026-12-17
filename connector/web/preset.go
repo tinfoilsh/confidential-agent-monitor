@@ -125,11 +125,9 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
 		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
-		// A listed operation names its resources by the parameters that carry them.
-		for kind, lists := range o.names(preset.Resources) {
-			for _, list := range lists {
-				listed.Resources = append(listed.Resources, facts.Resource{Kind: kind, Name: list})
-			}
+		// A listed operation names only the kinds of resource it acts on.
+		for kind := range o.names(preset.Resources) {
+			listed.Resources = append(listed.Resources, facts.Resource{Kind: kind})
 		}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
@@ -249,21 +247,16 @@ type Operation struct {
 	Sends        json.RawMessage     `json:"sends,omitempty"`
 }
 
-// The parameters that name each kind's resources: as many of a list's leading parameters as the operation selects from every request as strings.
+// A list names a kind's resource only where the operation selects all of its parameters from every request as strings.
 func (o Operation) names(kinds map[string]resourceKind) map[string][][]string {
-	required := func(name string) bool {
-		s, ok := o.Scope[name]
-		return ok && !s.Optional && (s.Type == "" || s.Type == "string")
-	}
 	named := map[string][][]string{}
 	for kind, k := range kinds {
 		for _, list := range k.Names {
-			n := 0
-			for n < len(list) && required(list[n]) {
-				n++
-			}
-			if n != 0 {
-				named[kind] = append(named[kind], list[:n])
+			if !slices.ContainsFunc(list, func(name string) bool {
+				s, ok := o.Scope[name]
+				return !ok || s.Optional || s.Type != "" && s.Type != "string"
+			}) {
+				named[kind] = append(named[kind], list)
 			}
 		}
 	}

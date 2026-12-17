@@ -6339,14 +6339,21 @@
     "popular": true
   },
   "resources": {
+    "organization": {
+      "names": [
+        [
+          "org"
+        ],
+        [
+          "owner"
+        ]
+      ]
+    },
     "repository": {
       "names": [
         [
           "owner",
           "repo"
-        ],
-        [
-          "org"
         ]
       ],
       "public": true

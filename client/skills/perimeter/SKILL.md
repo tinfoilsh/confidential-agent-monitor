@@ -103,8 +103,8 @@ endpoint or propose a connection that covers it, such as `custom_api`. On a
    name one, such as a GitHub repository, under
    `["identities", NAME, "connections", CONNECTION, "resources", KIND, SELECTOR]`,
    where the kinds are the `resources` `perimeter catalog --json` lists for its
-   preset, such as `repository`. A selector is the leading values that name one, joined by `/`,
-   where `*` matches any part of one value: `acme` covers every repository of
+   preset, such as `repository`. A selector is the values that name one, joined by `/`,
+   where `*` matches any part of one value: `acme/*` covers every repository of
    acme, `acme/api-*` those whose names start with `api-`, and `acme/api` one
    of them. A resource block holds a level and actions and only adds to your
    access, so it cannot be `off`. Requests that name

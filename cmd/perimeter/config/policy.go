@@ -184,8 +184,8 @@ type ConnectionInput struct {
 	Returns format.Label `json:"returns"`
 	SendsTo string       `json:"sends_to"`
 	Private []string     `json:"private"`
-	// How many values fully name a resource of each kind that can be public.
-	Public map[string]int `json:"public"`
+	// The kinds of resource that can be public.
+	Public []string `json:"public"`
 }
 
 type Outcome string

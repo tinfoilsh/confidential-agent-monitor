@@ -6,7 +6,6 @@ import (
 	"maps"
 	"path"
 	"slices"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -218,14 +217,13 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 	return t
 }
 
-// Resource blocks add to the access where match accepts their kind and selector.
 func (t tiers) with(match func(kind, selector string) bool) tiers {
 	t.grants = slices.Clone(t.grants)
 	for _, b := range slices.Concat(t.blocks...) {
 		for _, kind := range slices.Sorted(maps.Keys(b.access.Resources)) {
 			for _, selector := range slices.Sorted(maps.Keys(b.access.Resources[kind])) {
-				if g := b.access.Resources[kind][selector]; match(kind, selector) {
-					t.grants = append(t.grants, block{tomlPath(b.path, "resources", kind, selector), Access{Level: g.Level, Actions: g.Actions}})
+				if match(kind, selector) {
+					t.grants = append(t.grants, block{tomlPath(b.path, "resources", kind, selector), b.access.Resources[kind][selector]})
 				}
 			}
 		}
@@ -310,21 +308,18 @@ func (c *Config) Reaches(identity string, groups []string, connection string) bo
 
 func everyResource(string, string) bool { return true }
 
-// A resource block applies to a request that names resources of its kind when its selector's globs match the leading values of each.
+// A resource block applies to a request that names resources of its kind when its selector matches each.
 func within(resources []facts.Resource) func(kind, selector string) bool {
 	return func(kind, selector string) bool {
-		patterns, named := strings.Split(selector, "/"), false
+		named := false
 		for _, r := range resources {
 			if r.Kind != kind {
 				continue
 			}
-			named = true
-			if len(patterns) > len(r.Name) || !slices.EqualFunc(patterns, r.Name[:len(patterns)], func(pattern, value string) bool {
-				ok, _ := path.Match(pattern, value)
-				return ok
-			}) {
+			if ok, _ := path.Match(selector, r.Name); !ok {
 				return false
 			}
+			named = true
 		}
 		return named
 	}

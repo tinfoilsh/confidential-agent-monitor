@@ -1216,13 +1216,7 @@ function ResourceKind(props: {
   const id = createUniqueId();
   const spec = () =>
     owner.presetOf(m.view()!, props.connection).resources![props.kind];
-  const scopes = () =>
-    spec().names[0].map((_, i) =>
-      spec()
-        .names[0].slice(0, i + 1)
-        .join("/"),
-    );
-  const depth = () => Math.max(...spec().names.map((list) => list.length));
+  const shape = () => spec().names[0];
   // Suggestions are the resources that requests on the connection have named.
   const seen = createMemo(() => [
     ...new Set(
@@ -1274,8 +1268,8 @@ function ResourceKind(props: {
               ref={addField}
               aria-label={`Add ${props.kind}`}
               list={`${id}-resources`}
-              placeholder={scopes().join(" or ")}
-              pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){0,${depth() - 1}}`}
+              placeholder={shape().join("/")}
+              pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){${shape().length - 1}}`}
               required
               value={resource()}
               onInput={(event) => setResource(event.currentTarget.value)}

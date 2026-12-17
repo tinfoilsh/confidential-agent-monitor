@@ -14,9 +14,9 @@ type ActionNode struct {
 	Key     string   `json:"key"`
 	Title   string   `json:"title"`
 	Effects []string `json:"effects"`
-	// The most values of each kind of resource any of its operations names; a resource block with up to that many decides them.
-	Depth    map[string]int `json:"depth,omitempty"`
-	Children []ActionNode   `json:"children,omitempty"`
+	// The kinds of resource its operations name.
+	Resources []string     `json:"resources,omitempty"`
+	Children  []ActionNode `json:"children,omitempty"`
 }
 
 type ResolvedNode struct {
@@ -66,15 +66,14 @@ func (c *Config) actionTree(connection string) []ActionNode {
 	for key := range titles {
 		add(key, nil)
 	}
-	depth := map[string]map[string]int{}
+	kinds := map[string][]string{}
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
 		for _, r := range o.Resources {
 			for _, a := range catalog.Lineage(o.Operation.Action) {
-				if depth[a] == nil {
-					depth[a] = map[string]int{}
+				if !slices.Contains(kinds[a], r.Kind) {
+					kinds[a] = append(kinds[a], r.Kind)
 				}
-				depth[a][r.Kind] = max(depth[a][r.Kind], len(r.Name))
 			}
 		}
 	}
@@ -99,7 +98,7 @@ func (c *Config) actionTree(connection string) []ActionNode {
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Depth: depth[key], Children: build(key)})
+			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Resources: slices.Sorted(slices.Values(kinds[key])), Children: build(key)})
 		}
 		return nodes
 	}
