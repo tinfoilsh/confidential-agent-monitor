@@ -99,7 +99,8 @@ function Shell() {
   const heading = () => headings[kind()] ?? headings[section()];
   const permissionView = () => {
     const [kind, view] = parse(page());
-    return kind === "connections" && (view === "catalog" || view === "rules")
+    return kind === "connections" &&
+      (view === "catalog" || view === "rules" || view === "keys")
       ? view
       : undefined;
   };
@@ -500,7 +501,11 @@ function Page(props: { path: string }) {
       </Match>
       <Match when={kind === "connections"}>
         <Connections
-          view={name === "catalog" || name === "rules" ? name : undefined}
+          view={
+            name === "catalog" || name === "rules" || name === "keys"
+              ? name
+              : undefined
+          }
         />
       </Match>
       <Match when={kind === "connection"}>
