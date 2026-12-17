@@ -109,8 +109,7 @@ endpoint or propose a connection that covers it, such as `custom_api`. On a
    of them. A resource block holds a level and actions and only adds to your
    access, so it cannot be `off`. Requests that name
    no resource, such as the GitHub GraphQL calls `gh pr create` makes, follow
-   your access to the whole connection. `perimeter policy explain CONNECTION ACTION --resource KIND NAME`
-   shows the decision for one resource.
+   your access to the whole connection.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or
    `outdated`. Propose again if the ID is gone after a Perimeter restart.
 

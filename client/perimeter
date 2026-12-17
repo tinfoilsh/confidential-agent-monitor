@@ -826,8 +826,6 @@ def explain_command(client, args):
     query = {"connection": args.connection}
     if args.action:
         query["action"] = args.action
-    if args.resource:
-        query["kind"], query["resource"] = args.resource
     result = json.loads(client.request("GET", "/explain?" + urlencode(query)))
     if args.json:
         print(json.dumps(result, indent=2))
@@ -963,7 +961,6 @@ def parser():
     explain = policy_commands.add_parser("explain", help="show why this identity gets each effect's mode on a connection")
     explain.add_argument("connection", help="connection name")
     explain.add_argument("action", nargs="?", help="catalog action, unknown, or admission; adds the decision a request would get")
-    explain.add_argument("--resource", nargs=2, metavar=("KIND", "NAME"), help="one resource the connection's requests name, such as repository OWNER/REPO for GitHub")
     explain.add_argument("--json", action="store_true", help="show the response as JSON")
     propose = policy_commands.add_parser("propose", help="submit connection changes for owner review")
     propose.add_argument("file", nargs="?", help="TOML file, or - for stdin")

@@ -4,9 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
-	"slices"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -18,9 +15,7 @@ type explanation struct {
 	Decision *config.Decision          `json:"decision,omitempty"`
 }
 
-// A query may name one resource by its kind and its values joined by /, such as repository and acme/api.
-func (s held) explain(ctx context.Context, p facts.Principal, query url.Values) (explanation, error) {
-	connection, action := query.Get("connection"), query.Get("action")
+func (s held) explain(ctx context.Context, p facts.Principal, connection, action string) (explanation, error) {
 	st := s.settings.Load()
 	if _, ok := st.Connection(connection); !ok {
 		return explanation{}, httpError{fmt.Errorf("no connection %s", connection), http.StatusNotFound}
@@ -30,13 +25,6 @@ func (s held) explain(ctx context.Context, p facts.Principal, query url.Values) 
 		return e, nil
 	}
 	kind, f := config.KindOperation, &requestFacts{}
-	if named := query.Get("kind"); named != "" {
-		name := strings.Split(query.Get("resource"), "/")
-		if k, ok := st.Preset(connection).Resources[named]; !ok || len(name) > k.Depth() || slices.Contains(name, "") {
-			return explanation{}, fmt.Errorf("connection %s names no %s %s", connection, named, query.Get("resource"))
-		}
-		f.Resources = []facts.Resource{{Kind: named, Name: name}}
-	}
 	switch action {
 	case config.KindAdmission:
 		kind = config.KindAdmission
@@ -51,7 +39,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, query url.Values) 
 	if refused != nil {
 		return explanation{}, refused
 	}
-	e.Modes, e.Decision = st.EffectModes(p.Name, p.Groups, connection, f.Operation, kind, rules, f.Resources), r.Decision
+	e.Modes, e.Decision = st.EffectModes(p.Name, p.Groups, connection, f.Operation, kind, rules, nil), r.Decision
 	return e, nil
 }
 
@@ -73,7 +61,7 @@ func (s held) explainIdentity(r *http.Request, _ struct{}) (any, error) {
 	if _, declared := s.settings.Load().Identities[name]; !declared {
 		return nil, httpError{fmt.Errorf("no identity %s", name), http.StatusNotFound}
 	}
-	return s.explain(r.Context(), s.settings.Load().declaredPrincipal(name), query)
+	return s.explain(r.Context(), s.settings.Load().declaredPrincipal(name), query.Get("connection"), query.Get("action"))
 }
 
 // An identity explains only connections it reaches, as its policy view lists only those.
@@ -83,5 +71,5 @@ func (s held) explainSelf(r *http.Request, _ struct{}, p facts.Principal) (any, 
 	if !s.settings.Load().Reaches(p.Name, p.Groups, connection) {
 		return nil, httpError{fmt.Errorf("no connection %s", connection), http.StatusNotFound}
 	}
-	return s.explain(r.Context(), p, query)
+	return s.explain(r.Context(), p, connection, query.Get("action"))
 }
