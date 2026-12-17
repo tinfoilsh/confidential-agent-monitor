@@ -186,18 +186,20 @@ type ConnectionInput struct {
 	SendsTo string       `json:"sends_to"`
 	// The kinds of resource that can be public.
 	Public []string `json:"public"`
+	// The kinds of resource that receive what a request delivers.
+	Recipients []string `json:"recipients"`
 }
 
 // A private pattern holding any of these, or **, uses glob syntax the matcher does not read, so it covers every resource rather than none.
 const privateGlob = "?[{\\"
 
-// MarkPrivate marks each named resource of a kind that can be public that one of the connection's private patterns covers.
+// MarkPrivate marks each named resource of a kind that can be public, or of recipients, that one of the connection's private patterns covers.
 func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []facts.Resource {
 	conn, _ := c.Connection(connection)
 	kinds, marked := c.kinds(connection), slices.Clone(resources)
 	for i, r := range marked {
 		k := kinds[r.Kind]
-		marked[i].Private = k.Public && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
+		marked[i].Private = (k.Public || k.Recipient) && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
 			return strings.ContainsAny(pattern, privateGlob) || strings.Contains(pattern, "**") || k.Matches(pattern, r.Name)
 		})
 	}

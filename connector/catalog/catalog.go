@@ -32,13 +32,21 @@ type Preset struct {
 }
 
 func (p *Preset) Public() []string {
-	public := []string{}
+	return p.kinds(func(k facts.ResourceKind) bool { return k.Public })
+}
+
+func (p *Preset) Recipients() []string {
+	return p.kinds(func(k facts.ResourceKind) bool { return k.Recipient })
+}
+
+func (p *Preset) kinds(flagged func(facts.ResourceKind) bool) []string {
+	kinds := []string{}
 	for _, kind := range slices.Sorted(maps.Keys(p.Resources)) {
-		if p.Resources[kind].Public {
-			public = append(public, kind)
+		if flagged(p.Resources[kind]) {
+			kinds = append(kinds, kind)
 		}
 	}
-	return public
+	return kinds
 }
 
 type Catalog struct {

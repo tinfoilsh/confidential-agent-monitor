@@ -41,7 +41,7 @@ Protocol definitions have their own sections:
 - `mcp.scope` selects service resource identifiers from MCP tool arguments.
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
-- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, such as `[["owner", "repo"]]`, whose values joined by `/` are its name; the first list gives the name's shape. A request names a resource for each list it carries in full: an HTTP operation when its scope always selects every parameter as a string, an MCP tool when its arguments hold them all. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` globs match their names.
+- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, such as `[["owner", "repo"]]`, whose values joined by `/` are its name; the first list gives the name's shape. A request names a resource for each list it carries in full: an HTTP operation when its scope always selects every parameter as a string, an MCP tool when its arguments hold them all. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` globs match their names. A kind marked `recipient`, such as a user, receives what a request delivers: sending or sharing to one those globs do not match, or that the request leaves unnamed, reaches anyone.
 - `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
@@ -73,6 +73,7 @@ MCP selectors always read arguments, so they need only `at`, an optional `type`,
 and `optional`. Missing optional values are accepted; present values must have
 the declared type. The default type is `string`. Unknown configuration fields
 are rejected.
+An HTTP `array` selector with `split`, such as `","`, reads a list written as one string, split at those characters and at whitespace.
 
 Each connector describes its own parsed requests in Go. HTTP and GraphQL matching
 live in `connector/web`; MCP argument selection lives in `connector/mcp`.

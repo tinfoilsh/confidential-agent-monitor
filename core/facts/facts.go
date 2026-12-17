@@ -32,7 +32,7 @@ const CustomAction = "request"
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// The connection's owner marked it private, though resources of its kind can be public.
+	// The connection's owner marked it private, though resources of its kind can be public or recipients.
 	Private bool `json:"private,omitempty"`
 }
 
@@ -44,6 +44,8 @@ type ResourceKind struct {
 	Parent string `json:"parent,omitempty"`
 	// Resources of the kind are public unless the connection's private patterns match them.
 	Public bool `json:"public,omitempty"`
+	// Resources of the kind, such as users, receive what a request delivers, which reaches anyone unless the connection's private patterns match them.
+	Recipient bool `json:"recipient,omitempty"`
 	// Names that differ only in letter case name the same resource.
 	IgnoreCase bool `json:"ignore_case,omitempty"`
 }

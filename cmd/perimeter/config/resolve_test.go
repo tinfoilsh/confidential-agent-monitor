@@ -31,7 +31,7 @@ const (
 	boundKind          = "repository"
 	boundParent        = "organization"
 	boundPath          = "branch"
-	boundPreset        = `{"title":"T","resources":{"` + boundParent + `":{"names":[["org"],["to"]],"ignore_case":true},
+	boundPreset        = `{"title":"T","resources":{"` + boundParent + `":{"names":[["org"],["to"]],"recipient":true,"ignore_case":true},
 		"` + boundKind + `":{"names":[["org","repo"]],"parent":"` + boundParent + `","public":true,"ignore_case":true},
 		"` + boundPath + `":{"names":[["org","repo","branch*"]],"parent":"` + boundKind + `"}},"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
@@ -52,7 +52,7 @@ var (
 	boundRuleIDs   = []string{"r1", "r2", "r3"}
 	// The effects the web connector gives a request no operation matched.
 	boundCustomEffects = []string{"execute", "send"}
-	boundPrivate       = []string{"a/r1"}
+	boundPrivate       = []string{"a/r*"}
 )
 
 type boundPolicy struct {
@@ -195,7 +195,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
 				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, f.Resources), Approved: approved},
-				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.Preset(boundConnection).Public()}})
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.Preset(boundConnection).Public(), Recipients: c.Preset(boundConnection).Recipients()}})
 			if err != nil {
 				t.Fatal(err)
 			}

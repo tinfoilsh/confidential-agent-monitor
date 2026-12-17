@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -261,6 +262,8 @@ type Selector struct {
 	From       string `json:"from,omitempty"`
 	Header     string `json:"header,omitempty"`
 	TrimSuffix string `json:"trim_suffix,omitempty"`
+	// An array given as one string is split at any of these characters or whitespace.
+	Split string `json:"split,omitempty"`
 	facts.Selector
 }
 
@@ -363,7 +366,7 @@ func condition(values map[string][]string, key string, want any) bool {
 
 func (spec Selector) Compile() (facts.Selector, func(any) (any, bool), error) {
 	source, ok := selectorSources[spec.From]
-	if !ok || !spec.Valid() || !source.json && slices.Contains([]string{"number", "boolean", "null"}, spec.Type) {
+	if !ok || !spec.Valid() || !source.json && slices.Contains([]string{"number", "boolean", "null"}, spec.Type) || spec.Split != "" && spec.Type != "array" {
 		return spec.Selector, nil, fmt.Errorf("invalid selector source %q or type %q", spec.From, spec.Type)
 	}
 	var pointer func(any) (any, bool)
@@ -376,7 +379,13 @@ func (spec Selector) Compile() (facts.Selector, func(any) (any, bool), error) {
 	checked := spec.Selector
 	checked.Optional = checked.Optional && source.optional
 	spec.Header = http.CanonicalHeaderKey(spec.Header)
-	return checked, func(doc any) (any, bool) { return spec.value(doc.(*selection), pointer) }, nil
+	return checked, func(doc any) (any, bool) {
+		v, ok := spec.value(doc.(*selection), pointer)
+		if s, isString := v.(string); isString && spec.Split != "" {
+			v, _ = facts.JSON[[]any](strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(spec.Split, r) }))
+		}
+		return v, ok
+	}, nil
 }
 
 func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bool) {
@@ -416,7 +425,7 @@ func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bo
 			return object, true
 		}
 		v, ok := values[at]
-		if spec.Type == "array" {
+		if spec.Type == "array" && spec.Split == "" {
 			items, _ := facts.JSON[[]any](v)
 			return items, ok
 		}
@@ -821,7 +830,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	for name, s := range o.Scope {
 		switch parameters[name].(type) {
 		case map[string]any, []any:
-			if s.From == "body" {
+			if s.From == "body" && s.Split == "" {
 				f.Shared[name] = "/http/body" + s.At
 			}
 		}
