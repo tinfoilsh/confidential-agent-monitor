@@ -39,7 +39,12 @@ type Access struct {
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
 	// Access added for requests whose resources of a kind all match a selector, by kind, then selector, such as repository, then acme/api-*.
-	Resources map[string]map[string]Access `json:"resources,omitempty"`
+	Resources map[string]map[string]ResourceAccess `json:"resources,omitempty"`
+}
+
+type ResourceAccess struct {
+	Level   Level           `json:"level,omitempty"`
+	Actions map[string]Mode `json:"actions,omitempty"`
 }
 
 type Group struct {
@@ -194,7 +199,7 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 	return nil
 }
 
-func (c *Config) validateResources(at, connection string, resources map[string]map[string]Access) error {
+func (c *Config) validateResources(at, connection string, resources map[string]map[string]ResourceAccess) error {
 	var kinds map[string]facts.ResourceKind
 	if p := c.Preset(connection); p != nil {
 		kinds = p.Resources
@@ -210,13 +215,10 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 			if _, err := path.Match(selector, ""); err != nil || len(segments) != len(k.Names[0]) || slices.Contains(segments, "") {
 				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(k.Names[0], "/"))
 			}
-			if g.Effects != nil || g.Resources != nil {
-				return fmt.Errorf("%s holds only a level and actions", where)
-			}
 			if g.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(g.Actions)), ModeOff) {
 				return fmt.Errorf("%s only adds access, so it cannot be off", where)
 			}
-			if err := validateBlock(where, g); err != nil {
+			if err := validateBlock(where, Access{Level: g.Level, Actions: g.Actions}); err != nil {
 				return err
 			}
 		}

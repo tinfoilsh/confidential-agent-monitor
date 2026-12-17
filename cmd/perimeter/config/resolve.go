@@ -222,8 +222,8 @@ func (t tiers) with(match func(kind, selector string) bool) tiers {
 	for _, b := range slices.Concat(t.blocks...) {
 		for _, kind := range slices.Sorted(maps.Keys(b.access.Resources)) {
 			for _, selector := range slices.Sorted(maps.Keys(b.access.Resources[kind])) {
-				if match(kind, selector) {
-					t.grants = append(t.grants, block{tomlPath(b.path, "resources", kind, selector), b.access.Resources[kind][selector]})
+				if g := b.access.Resources[kind][selector]; match(kind, selector) {
+					t.grants = append(t.grants, block{tomlPath(b.path, "resources", kind, selector), Access{Level: g.Level, Actions: g.Actions}})
 				}
 			}
 		}
