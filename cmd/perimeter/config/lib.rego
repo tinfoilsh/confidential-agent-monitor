@@ -53,10 +53,10 @@ named contains r.name if {
 	r.kind in conn.public
 }
 
-# The owner marks resources private with globs such as tinfoilsh/*; any other named resource is public.
+# The owner marks resources private with globs such as tinfoilsh/*, in any case; any other named resource is public.
 public_names contains name if {
 	some name in named
-	count({p | some p in conn.private; glob.match(p, ["/"], name)}) == 0
+	count({p | some p in conn.private; glob.match(lower(p), ["/"], lower(name))}) == 0
 }
 
 # Every resource the request acts on is named and public.

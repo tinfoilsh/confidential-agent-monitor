@@ -8,6 +8,7 @@ import (
 	"maps"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -221,6 +222,12 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 						}},
 						{"its parameters", func(f *boundFacts) { f.Parameters = map[string]any{} }},
 						{"its resources", func(f *boundFacts) { f.Resources = nil }},
+						{"how its resources' names are cased", func(f *boundFacts) {
+							f.Resources = slices.Clone(f.Resources)
+							for i := range f.Resources {
+								f.Resources[i].Name = strings.ToUpper(f.Resources[i].Name)
+							}
+						}},
 						{"what the agent has seen", func(f *boundFacts) { f.Label = format.Label{Audience: seen.Audience, Trust: seen.Trust} }},
 					}
 					for _, w := range withheld {
