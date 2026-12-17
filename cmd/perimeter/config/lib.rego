@@ -62,9 +62,8 @@ public if {
 	}
 }
 
-# Data stored in a resource that may be public, or delivered to a recipient the owner has not marked private, reaches anyone,
-# whatever the connector hints; so does data stored where the request acts on no resource of a public kind, which may be
-# one, and a delivery to unnamed recipients.
+# Whatever the connector hints, data stored in a resource that may be public, or delivered to a recipient the owner has not
+# marked private, reaches anyone; a request that names no resource of a public kind may still act on one.
 sends_to := "anyone" if {
 	stores
 	some r in of_public_kind

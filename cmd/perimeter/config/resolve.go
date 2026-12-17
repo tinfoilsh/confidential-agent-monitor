@@ -257,10 +257,8 @@ func (t tiers) grants(rank func(tier int, kind, selector string) ([]int, bool)) 
 
 func everyResource(int, string, string) ([]int, bool) { return nil, true }
 
-// Each resource a request names gets the grants that cover it: those on its kind before those on each kind holding it,
-// then, part by part, a selector with more characters besides * before one with fewer, and one with fewer runs of *
-// before one with more, so a selector decides before any that covers more; then the holder's own block before its groups'.
-// No selector covers an unnamed resource, so a request that leaves one unnamed gets its holder's access.
+// A grant on a resource's own kind decides before one on a kind holding it, then, part by part, a selector before any that
+// covers more, then the holder's own block before its groups'.
 func (c *Config) naming(t tiers, connection string, resources []facts.Resource) tiers {
 	kinds := c.kinds(connection)
 	for _, x := range resources {

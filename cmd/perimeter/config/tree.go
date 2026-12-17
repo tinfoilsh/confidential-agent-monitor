@@ -11,10 +11,9 @@ import (
 
 // ActionNode is one action of a connection's tree, which is the same for every identity.
 type ActionNode struct {
-	Key     string   `json:"key"`
-	Title   string   `json:"title"`
-	Effects []string `json:"effects"`
-	// The kinds of resource its operations name.
+	Key       string       `json:"key"`
+	Title     string       `json:"title"`
+	Effects   []string     `json:"effects"`
 	Resources []string     `json:"resources,omitempty"`
 	Children  []ActionNode `json:"children,omitempty"`
 }

@@ -58,7 +58,6 @@ var (
 
 	errNoncanonicalPath = errors.New("the path is not canonical")
 
-	// A Git object ID is a SHA-1 or SHA-256 hash in hex.
 	objectID = regexp.MustCompile(`\A(?:[[:xdigit:]]{40}|[[:xdigit:]]{64})\z`)
 
 	customEffects = []string{"execute", "send"}
