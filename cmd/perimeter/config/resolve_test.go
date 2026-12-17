@@ -42,6 +42,7 @@ var (
 	boundGroups    = []string{"g1", "g2"}
 	boundNames     = []string{boundWriter, "x", "y", boundCertified}
 	boundParams    = []map[string]any{nil, {"repo": "r1"}, {"repo": "r2"}}
+	boundSelectors = []string{"r1", "r2", "r*"}
 	boundGroupSets = [][]string{nil, {"g1"}, {"g2"}, {"g1", "g2"}}
 	boundRuleIDs   = []string{"r1", "r2", "r3"}
 	// The effects the web connector gives a request no operation matched.
@@ -344,6 +345,25 @@ func drawAccess(r *rand.Rand) (Access, bool) {
 			a.Actions[k] = boundModes[r.IntN(len(boundModes))]
 		}
 	}
+	for _, selector := range boundSelectors {
+		if r.IntN(8) != 0 {
+			continue
+		}
+		g := ResourceAccess{Level: accessLevels[r.IntN(len(accessLevels))], Actions: map[string]Mode{}}
+		// A resource block cannot be off, so that draw leaves its level unset.
+		if g.Level == LevelOff {
+			g.Level = ""
+		}
+		for _, k := range boundActions {
+			if r.IntN(4) == 0 {
+				g.Actions[k] = boundModes[1+r.IntN(len(boundModes)-1)]
+			}
+		}
+		if a.Resources == nil {
+			a.Resources = map[string]map[string]ResourceAccess{boundKind: {}}
+		}
+		a.Resources[boundKind][selector] = g
+	}
 	return a, true
 }
 
@@ -395,14 +415,16 @@ func boundRequests(c *Config) []boundRequest {
 	return requests
 }
 
-// How authorization resolves each effect: its mode under the live rules that cover the request, an ask those rules waive counting as allow.
+// How authorization resolves each effect: its mode under the live rules and resource blocks that cover the request, an ask those rules waive counting as allow.
 func grade(c *Config, name string, groups []string, q boundRequest, rules bool) map[string]int {
 	covering := map[string]Rule{}
+	var resources []facts.Resource
 	if rules {
 		covering = c.LiveRules(name, boundConnection)
 		maps.DeleteFunc(covering, func(_ string, r Rule) bool { return !r.Covers(q.op, nil, q.params) })
+		resources = facts.NameResources(c.Preset(boundConnection).Resources, q.params)
 	}
-	modes := c.EffectModes(name, groups, boundConnection, q.op, q.kind, covering, nil)
+	modes := c.EffectModes(name, groups, boundConnection, q.op, q.kind, covering, resources)
 	if q.kind == KindAdmission && !rules {
 		modes = c.tiersFor(name, groups, boundConnection, nil).modes(nil, []string{"session"})
 	}
