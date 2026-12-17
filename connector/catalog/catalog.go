@@ -42,8 +42,11 @@ func (p *Preset) Recipients() []string {
 func (p *Preset) kinds(flagged func(facts.ResourceKind) bool) []string {
 	kinds := []string{}
 	for _, kind := range slices.Sorted(maps.Keys(p.Resources)) {
-		if flagged(p.Resources[kind]) {
-			kinds = append(kinds, kind)
+		for k := kind; k != ""; k = p.Resources[k].Parent {
+			if flagged(p.Resources[k]) {
+				kinds = append(kinds, kind)
+				break
+			}
 		}
 	}
 	return kinds
@@ -79,7 +82,7 @@ func Decode(raw []byte) (*Preset, error) {
 	}
 	for kind, k := range p.Resources {
 		parent, ok := p.Resources[k.Parent]
-		valid := len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*"))
+		valid := len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*") && parent.IgnoreCase == k.IgnoreCase)
 		for _, list := range k.Names {
 			for i, name := range list {
 				parameter, path := strings.CutSuffix(name, "*")
@@ -87,7 +90,7 @@ func Decode(raw []byte) (*Preset, error) {
 			}
 		}
 		if !valid {
-			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, and a parent with fewer that is not a path", kind)
+			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, and a parent with fewer that is not a path and agrees on ignore_case", kind)
 		}
 	}
 	return &p, nil

@@ -198,7 +198,8 @@
         [
           "destination"
         ]
-      ]
+      ],
+      "ignore_case": true
     },
     "user": {
       "names": [

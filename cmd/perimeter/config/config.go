@@ -212,6 +212,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 		if !ok {
 			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
 		}
+		holds := slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(other facts.ResourceKind) bool { return other.Parent == kind })
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
 			parts := k.Split(selector)
@@ -219,7 +220,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.TrimSuffix(strings.Join(k.Names[0], "/"), "*"))
 			}
 			// Anyone can take a name in an account that is not theirs.
-			if len(parts) > 1 && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
+			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
 				return fmt.Errorf("%s: write the first part of the %s in full, unless every part is *", where, kind)
 			}
 			if err := validateBlock(where, Access{Level: g.Level, Actions: g.Actions}); err != nil {

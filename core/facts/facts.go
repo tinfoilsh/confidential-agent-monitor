@@ -32,7 +32,7 @@ const CustomAction = "request"
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// The connection's owner marked it private, though resources of its kind can be public or recipients.
+	// One of the connection's private globs matches the nearest of it and the resources holding it whose kind can be public or receive.
 	Private bool `json:"private,omitempty"`
 }
 
@@ -118,12 +118,11 @@ func ActsOn(kinds map[string]ResourceKind, scope map[string]Selector) []Resource
 	return kinded
 }
 
-// NameResources names what a request acts on: for each list of a kind's names that the scope selects, a resource named by
-// the list's values, with one for each element of a list and none for an absent or empty list parameter. A missing value,
-// a / outside a path, or an empty, . or .. segment, which no real name holds, leaves it unnamed. A resource that holds
-// another named one is left out, as the request acts on what it holds.
+// NameResources leaves a resource unnamed where a value is missing or is no real name, holding a / outside a path or an
+// empty, . or .. segment, and drops a resource holding another named one, as the request acts on the one it holds.
 func NameResources(kinds map[string]ResourceKind, scope map[string]Selector, parameters map[string]any) []Resource {
 	var named []Resource
+	seen := map[Resource]bool{}
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
 		k := kinds[kind]
 		for _, list := range k.Names {
@@ -157,19 +156,20 @@ func NameResources(kinds map[string]ResourceKind, scope map[string]Selector, par
 				if k.IgnoreCase {
 					r.Name = strings.ToLower(r.Name)
 				}
-				if !slices.Contains(named, r) {
+				if !seen[r] {
+					seen[r] = true
 					named = append(named, r)
 				}
 			}
 		}
 	}
-	held := map[Resource]bool{}
+	holders := map[Resource]bool{}
 	for _, r := range named {
 		for _, a := range Ancestors(kinds, r) {
-			held[a] = true
+			holders[a] = true
 		}
 	}
-	return slices.DeleteFunc(named, func(r Resource) bool { return held[r] })
+	return slices.DeleteFunc(named, func(r Resource) bool { return holders[r] })
 }
 
 type Observation struct {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -182,25 +183,26 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns format.Label `json:"returns"`
-	SendsTo string       `json:"sends_to"`
-	// The kinds of resource that can be public.
-	Public []string `json:"public"`
-	// The kinds of resource that receive what a request delivers.
-	Recipients []string `json:"recipients"`
+	Returns    format.Label `json:"returns"`
+	SendsTo    string       `json:"sends_to"`
+	Public     []string     `json:"public"`
+	Recipients []string     `json:"recipients"`
 }
 
-// A private pattern holding any of these, or **, uses glob syntax the matcher does not read, so it covers every resource rather than none.
-const privateGlob = "?[{\\"
-
-// MarkPrivate marks each named resource of a kind that can be public, or of recipients, that one of the connection's private patterns covers.
+// MarkPrivate marks each named resource private where one of the connection's private globs matches the nearest of it and
+// the resources holding it whose kind can be public or receive.
 func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []facts.Resource {
 	conn, _ := c.Connection(connection)
 	kinds, marked := c.kinds(connection), slices.Clone(resources)
 	for i, r := range marked {
-		k := kinds[r.Kind]
-		marked[i].Private = (k.Public || k.Recipient) && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
-			return strings.ContainsAny(pattern, privateGlob) || strings.Contains(pattern, "**") || k.Matches(pattern, r.Name)
+		chain := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
+		at := slices.IndexFunc(chain, func(h facts.Resource) bool { return kinds[h.Kind].Public || kinds[h.Kind].Recipient })
+		marked[i].Private = at >= 0 && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
+			if kinds[chain[at].Kind].IgnoreCase {
+				pattern = strings.ToLower(pattern)
+			}
+			g, err := glob.Compile(pattern, '/')
+			return err == nil && g.Match(chain[at].Name)
 		})
 	}
 	return marked
