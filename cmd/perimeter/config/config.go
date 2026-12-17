@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
-	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -26,6 +25,8 @@ const (
 	OwnerName          = "owner"
 	maxPolicyBytes     = 2 << 20
 	maxProposalChanges = 256
+	// The characters besides * that path.Match gives a meaning, which no resource selector may hold.
+	selectorReserved = "?[\\"
 )
 
 type ConnectionSpec struct {
@@ -212,7 +213,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
 			segments := strings.Split(selector, "/")
-			if _, err := path.Match(selector, ""); err != nil || len(segments) != len(k.Names[0]) || slices.Contains(segments, "") {
+			if strings.ContainsAny(selector, selectorReserved) || len(segments) != len(k.Names[0]) || slices.Contains(segments, "") {
 				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(k.Names[0], "/"))
 			}
 			if g.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(g.Actions)), ModeOff) {
@@ -563,6 +564,7 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 					o.Resources[kind] = map[string]ownerResolved{}
 				}
 				for selector := range selectors {
+					// As * is their only wildcard, the selectors that match another as a name are those that cover it.
 					o.Resources[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: selector}}))
 				}
 			}

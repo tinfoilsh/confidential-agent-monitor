@@ -27,7 +27,8 @@ const (
 	boundStranger      = "stranger"
 	boundCertified     = "certified"
 	boundOwnerPolicy   = "package sentinel\n\nallow := true\n"
-	boundPreset        = `{"title":"T","resources":{"repository":{"names":[["repo"]],"public":true}},"catalog":{"actions":{
+	boundKind          = "repository"
+	boundPreset        = `{"title":"T","resources":{"` + boundKind + `":{"names":[["repo"]],"public":true}},"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
 		"doc.write.force":{"title":"Force","effects":["write","delete"]},
@@ -229,6 +230,36 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 						}
 					}
 				}
+			}
+		}
+	}
+}
+
+// As * is a selector's only wildcard, it matches another selector as a name exactly when it covers every resource the other does.
+func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
+	preset, _ := boundSetup(t)
+	c := boundConfig(t, preset, boundPolicy{})
+	for _, selector := range []string{"", "r?", "r[12]", `r\*`, "r/1"} {
+		if c.validateResources("", boundConnection, map[string]map[string]ResourceAccess{boundKind: {selector: {}}}) == nil {
+			t.Errorf("selector %q was accepted", selector)
+		}
+	}
+	covers := func(selector string, names ...string) bool {
+		var resources []facts.Resource
+		for _, name := range names {
+			resources = append(resources, facts.Resource{Kind: boundKind, Name: name})
+		}
+		return within(resources)(boundKind, selector)
+	}
+	if covers("*") || covers("r1", "r1", "r2") || !covers("r*", "r1", "r2") {
+		t.Error("a selector covers a request that names resources of its kind when it matches each")
+	}
+	selectors, names := []string{"r1", "r*", "*", "*1", "r*1"}, []string{"r", "r1", "r2", "r11", "x1"}
+	for _, wide := range selectors {
+		for _, narrow := range selectors {
+			every := !slices.ContainsFunc(names, func(name string) bool { return covers(narrow, name) && !covers(wide, name) })
+			if covers(wide, narrow) != every {
+				t.Errorf("%s matches %s as a name: %v; it covers every resource %s does: %v", wide, narrow, !every, narrow, every)
 			}
 		}
 	}
