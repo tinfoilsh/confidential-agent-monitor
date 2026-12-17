@@ -41,7 +41,7 @@ Protocol definitions have their own sections:
 - `mcp.scope` selects service resource identifiers from MCP tool arguments.
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
-- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, such as `[["owner", "repo"]]`, whose values joined by `/` are its name; the first list gives the name's shape. A request names a resource for each list it carries in full: an HTTP operation when its scope always selects every parameter as a string, an MCP tool when its arguments hold them all. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` globs match their names. A kind marked `recipient`, such as a user, receives what a request delivers: sending or sharing to one those globs do not match, or that the request leaves unnamed, reaches anyone.
+- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: lists of parameters, such as `[["owner", "repo"]]`, whose values joined by `/` are its name; the first list gives the name's shape, and a last parameter written with a trailing `*`, such as `path*`, takes a value that may hold `/`. A request acts on a resource for each list its operation can select: an HTTP operation whose scope selects every parameter as a string or an array, optional or not, and an MCP tool whose pinned input schema declares them all, or any tool that is not pinned. A missing value leaves the resource unnamed; an array names one for each element, and none where it is absent or empty. A kind's `parent` is the kind whose resources hold its own, such as `organization` for `repository`, and a request that names both acts on the one held. A kind marked `ignore_case` names its resources in lowercase. A kind marked `public` holds resources anyone may see unless the connection's `policy_options.private` patterns, written as selectors are, match their names. A kind marked `recipient`, such as a user, receives what a request delivers: sending or sharing to one those patterns do not match, or that the request leaves unnamed, reaches anyone.
 - `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
@@ -209,14 +209,17 @@ request waits cannot be covered by an approval of the earlier requirements.
 Saved approvals survive policy and data edits: a requirement they do not name
 still asks. An edit to a connection's setup or preset removes its saved approvals.
 
-An access block's `resources` table adds access to the resources a connection's requests name,
-by kind, then selector. A selector is a resource's name, or a glob over it in which `*` matches
-any part of one value, such as `tinfoilsh/noise`, `tinfoilsh/api-*` or `tinfoilsh/*`, and holds
-a level and actions. Such a block only adds: each effect of a request that names resources of
-its kind, all matching the selector, gets the more permissive of the identity's access and the
-block, so it cannot be `off`.
-A request that names no resource of the kind, such as a GraphQL call, is decided by the
-identity's access alone.
+An access block's `resources` table sets access to the resources a connection's requests act on,
+by kind, then selector. A selector is a resource's name in which `*` matches any run of characters
+within one part, and across `/` in a last part that is a path, such as `tinfoilsh/noise`,
+`tinfoilsh/api-*` or `tinfoilsh/*`, and holds a level and actions. Its first part is written in
+full unless every part is `*`. A resource gets the access of the most specific selector that
+matches it, on its own kind before the kinds that hold it and the identity's own before its
+groups', or the identity's access where that is more permissive, so `off` keeps a broader selector
+from a resource. A request gets the least of what its resources get. A selector reaches only
+requests that name its resource: one on a branch leaves a request that names only the repository
+to the repository's access. A request that leaves a resource unnamed or acts on none, such as a
+GraphQL call, is decided by the identity's access alone.
 
 Approval rules can inspect `data.perimeter.base_gaps`, the remaining built-in
 requirements after saved waivers. Allow rules can inspect `data.perimeter.gaps`,

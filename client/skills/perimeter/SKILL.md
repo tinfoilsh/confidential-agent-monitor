@@ -106,10 +106,11 @@ endpoint or propose a connection that covers it, such as `custom_api`. On a
    preset, such as `repository`. A selector is the values that name one, joined by `/`,
    where `*` matches any part of one value: `acme/*` covers every repository of
    acme, `acme/api-*` those whose names start with `api-`, and `acme/api` one
-   of them. A resource block holds a level and actions and only adds to your
-   access, so it cannot be `off`. Requests that name
-   no resource, such as the GitHub GraphQL calls `gh pr create` makes, follow
-   your access to the whole connection.
+   of them. A resource block holds a level and actions. The closest matching
+   selector decides a resource's access, never below your access to the whole
+   connection, and a request gets the least of what its resources get. Requests
+   that name no resource, such as the GitHub GraphQL calls `gh pr create` makes,
+   or leave one unnamed follow your access to the whole connection.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or
    `outdated`. Propose again if the ID is gone after a Perimeter restart.
 
