@@ -452,12 +452,12 @@ func GenerateCredential(kind string) (json.RawMessage, error) {
 }
 
 // Only a key stored as text has one to show; a key in a file is not read for a view.
-func PublicKey(protocol, connection string, raw json.RawMessage) string {
+func PublicKey(name string, raw json.RawMessage) string {
 	var private string
-	if protocol != "ssh" && protocol != "sftp" || json.Unmarshal(raw, &private) != nil {
+	if json.Unmarshal(raw, &private) != nil {
 		return ""
 	}
-	return ssh.AuthorizedKey(private, keyComment(connection))
+	return ssh.AuthorizedKey(private, keyComment(name))
 }
 
 // A Tinfoil API key is long and random, so a short hash can name it without revealing it.

@@ -176,6 +176,7 @@ export type View = {
   push_key?: string;
   ca: string;
   used?: Record<string, Record<string, number>>;
+  keys?: Record<string, string>;
   config: {
     groups?: Record<string, { connections?: Record<string, Access> }>;
     data?: { [key: string]: Json };
@@ -201,6 +202,7 @@ export type View = {
       account?: string;
       public_key?: string;
       fingerprint?: string;
+      shared_key?: string;
     }[]
   >;
   presets: Record<string, Preset>;
@@ -280,6 +282,7 @@ export type OwnerApi = {
   edit(
     changes: Change[],
     credentials?: { [connection: string]: Credentials },
+    keys?: Credentials,
     signal?: AbortSignal,
   ): Promise<View>;
   importSSHConfig(
@@ -376,6 +379,7 @@ export type CredentialField = PresetField & {
   account?: string;
   public_key?: string;
   fingerprint?: string;
+  shared_key?: string;
   status: string;
   stored: boolean;
   ready: boolean;
@@ -659,11 +663,11 @@ export function ownerApi(
         signal,
       );
     },
-    edit: (changes, credentials, signal) =>
+    edit: (changes, credentials, keys, signal) =>
       snapshot(
         "POST",
         "/policy/edits",
-        { changes, credentials, revision },
+        { changes, credentials, keys, revision },
         signal,
       ),
     async importSSHConfig(view, config, knownHosts, signal) {
@@ -895,6 +899,7 @@ const connections = (view: View) => view.config.connections ?? {};
 export const PERIMETER = "perimeter";
 export const isBuiltin = (name: string) => name === PERIMETER;
 export const SSH_PRESET = "ssh";
+export const keyNames = (view: View) => Object.keys(view.keys ?? {}).sort();
 const SHARED_SSH_KEY = "ssh-config";
 export const serviceNames = (view: View) =>
   Object.keys(connections(view)).filter((name) => !isBuiltin(name));

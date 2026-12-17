@@ -137,7 +137,7 @@ export function DeviceSignInDialog(props: {
 }
 
 // Shown in the page header, so the views stay in reach while the page scrolls.
-export function PermissionTabs(props: { view?: "catalog" | "rules" }) {
+export function PermissionTabs(props: { view?: "catalog" | "rules" | "keys" }) {
   return (
     <TabBar
       class="page-tabs"
@@ -147,12 +147,13 @@ export function PermissionTabs(props: { view?: "catalog" | "rules" }) {
         { value: "mine", label: "Mine", href: "#connections" },
         { value: "catalog", label: "Catalog", href: "#connections/catalog" },
         { value: "rules", label: "Saved rules", href: "#connections/rules" },
+        { value: "keys", label: "Keys", href: "#connections/keys" },
       ]}
     />
   );
 }
 export function Connections(props: {
-  view?: "catalog" | "rules";
+  view?: "catalog" | "rules" | "keys";
   expanded?: string;
 }) {
   return (
@@ -160,9 +161,14 @@ export function Connections(props: {
       when={props.view}
       fallback={<MyConnections expanded={props.expanded} />}
     >
-      <Show when={props.view === "catalog"} fallback={<SavedRules />}>
-        <Catalog />
-      </Show>
+      <Switch fallback={<SavedRules />}>
+        <Match when={props.view === "catalog"}>
+          <Catalog />
+        </Match>
+        <Match when={props.view === "keys"}>
+          <Keys />
+        </Match>
+      </Switch>
     </Show>
   );
 }
@@ -1070,6 +1076,7 @@ export function AddConnection(props: { preset: string }) {
     !!m.options.product && owner.loopbackSignIn(f, values);
   const signIns = () =>
     fields.filter((f) => f.oauth && !tokens[f.key] && !local(f));
+  const [savedKey, setSavedKey] = createSignal("");
   const add = async (signInKey?: string) => {
     try {
       const connection = name().trim();
@@ -1080,7 +1087,12 @@ export function AddConnection(props: { preset: string }) {
           name: connection,
           answers: preset.defaults,
           values: Object.fromEntries(
-            fields.map((f) => [f.key, owner.readField(f, values[f.key])]),
+            fields.map((f) => [
+              f.key,
+              f.generate && savedKey()
+                ? { key: savedKey() }
+                : owner.readField(f, values[f.key]),
+            ]),
           ),
           oauth: fields
             .filter((f) => f.oauth && !tokens[f.key])
@@ -1130,7 +1142,27 @@ export function AddConnection(props: { preset: string }) {
             const id = createUniqueId();
             return (
               <>
-                <div id={id} hidden={!!field.oauth && !tokens[field.key]}>
+                <Show when={field.generate && owner.keyNames(m.view()!).length}>
+                  <label>
+                    Saved key
+                    <select
+                      value={savedKey()}
+                      onChange={(e) => setSavedKey(e.currentTarget.value)}
+                    >
+                      <option value="">None</option>
+                      <For each={owner.keyNames(m.view()!)}>
+                        {(key) => <option>{key}</option>}
+                      </For>
+                    </select>
+                  </label>
+                </Show>
+                <div
+                  id={id}
+                  hidden={
+                    (!!field.oauth && !tokens[field.key]) ||
+                    (!!field.generate && !!savedKey())
+                  }
+                >
                   <Field
                     field={
                       field.oauth
@@ -1256,6 +1288,151 @@ function ImportSSHConfig() {
         </button>
       </div>
     </form>
+  );
+}
+function Keys() {
+  const m = useMonitor();
+  const types =
+    owner.setupFields(m.view()!, owner.SSH_PRESET).find((f) => f.generate)
+      ?.generate ?? [];
+  const [name, setName] = createSignal(""),
+    [type, setType] = createSignal(""),
+    [privateKey, setPrivateKey] = createSignal("");
+  const users = (key: string) =>
+    owner
+      .serviceNames(m.view()!)
+      .filter((c) => m.view()!.fields[c]?.some((f) => f.shared_key === key));
+  const add = async () => {
+    const key = name().trim();
+    if (Object.hasOwn(m.view()!.keys ?? {}, key))
+      return m.report(
+        new Error("A key with that name already exists. Choose another name."),
+      );
+    if (
+      await m.edit([], undefined, undefined, {
+        [key]: privateKey() || { generate: type() || types[0] },
+      })
+    ) {
+      setName("");
+      setPrivateKey("");
+    }
+  };
+  return (
+    <div class="resource-list collection-list">
+      <div class="resource-heading">
+        <h2>
+          Keys <span class="count">{owner.keyNames(m.view()!).length}</span>
+        </h2>
+      </div>
+      <For
+        each={owner.keyNames(m.view()!)}
+        fallback={
+          <Empty title="No saved keys yet" icon="key">
+            An SSH connection can use a saved key instead of its own.
+          </Empty>
+        }
+      >
+        {(key) => (
+          <Disclosure
+            class="resource-disclosure connection-item"
+            summary={
+              <>
+                <Icon name="key" />
+                <strong class="collection-name">{key}</strong>
+                <span class="resource-meta muted">
+                  {users(key).length
+                    ? `Used by ${users(key).join(", ")}`
+                    : "Not used by any connection"}
+                </span>
+              </>
+            }
+          >
+            {() => (
+              <div class="agent-inline form-fields">
+                <CopyField
+                  label="Public key"
+                  value={m.view()!.keys![key]}
+                  copyLabel={`Copy public key for ${key}`}
+                />
+                <CopyField
+                  label="Command to authorize it on a server"
+                  value={authorizeKeyCommand(m.view()!.keys![key])}
+                  copyLabel={`Copy the command that authorizes ${key}`}
+                />
+                <div class="form-actions">
+                  <button
+                    type="button"
+                    disabled={m.busy() || !!users(key).length}
+                    onClick={async () => {
+                      if (
+                        await askConfirm({
+                          title: `Delete ${key}?`,
+                          description:
+                            "Its private half is deleted with it and cannot be recovered.",
+                          confirmLabel: "Delete key",
+                          destructive: true,
+                        })
+                      )
+                        void m.edit([], undefined, undefined, { [key]: null });
+                    }}
+                  >
+                    Delete key
+                  </button>
+                </div>
+              </div>
+            )}
+          </Disclosure>
+        )}
+      </For>
+      <form
+        class="form-fields"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void add();
+        }}
+      >
+        <SectionHeading
+          title="Add a key"
+          description="Its private half never leaves the Perimeter."
+        />
+        <label>
+          Name
+          <input
+            required
+            value={name()}
+            onInput={(e) => setName(e.currentTarget.value)}
+            autocomplete="off"
+          />
+        </label>
+        <Field
+          field={{
+            key: "private_key",
+            label: "Private key",
+            secret: true,
+            multiline: true,
+          }}
+          value={privateKey()}
+          onInput={setPrivateKey}
+          help="Leave blank to have the Perimeter generate a key."
+        />
+        <Show when={!privateKey()}>
+          <label>
+            Key type
+            <select
+              value={type() || types[0]}
+              onChange={(e) => setType(e.currentTarget.value)}
+            >
+              <For each={types}>{(t) => <option>{t}</option>}</For>
+            </select>
+          </label>
+        </Show>
+        <div class="form-actions">
+          <button class="primary" disabled={m.busy()}>
+            Add key
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
@@ -1435,6 +1612,29 @@ function ConnectionForm(props: { name: string; setup?: JSX.Element }) {
                   const [keyType, setKeyType] = createSignal("");
                   const generate = () => (
                     <Show when={field().generate}>
+                      <Show when={owner.keyNames(m.view()!).length}>
+                        <select
+                          aria-label="Saved key"
+                          value={field().shared_key ?? ""}
+                          disabled={m.busy()}
+                          onChange={(e) => {
+                            // The form saves on change too; this choice saves itself.
+                            e.stopPropagation();
+                            void m.edit([], undefined, {
+                              [props.name]: {
+                                [key]: { key: e.currentTarget.value },
+                              },
+                            });
+                          }}
+                        >
+                          <option value="" disabled>
+                            Use a saved key
+                          </option>
+                          <For each={owner.keyNames(m.view()!)}>
+                            {(name) => <option>{name}</option>}
+                          </For>
+                        </select>
+                      </Show>
                       <select
                         aria-label="Key type"
                         value={keyType() || field().generate![0]}

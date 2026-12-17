@@ -55,6 +55,7 @@ type settingsPlan struct {
 	next        *settings
 	source      string
 	credentials format.Secrets
+	keys        map[string]json.RawMessage
 	renamed     map[string]string
 	updates     []string
 	remove      []string
@@ -65,6 +66,7 @@ type settingsWrite struct {
 	changes     []tomledit.Change
 	derive      func(held) ([]tomledit.Change, error)
 	credentials format.Secrets
+	keys        map[string]json.RawMessage
 	check       func(held) error
 	saved       *savedAnswer
 }
@@ -101,6 +103,14 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 	if err == nil {
 		err = w.check(h)
 	}
+	reload := map[string]bool{}
+	for connection, values := range s.doc.Credentials {
+		for _, raw := range values {
+			if _, changed := w.keys[format.KeyName(raw)]; changed {
+				reload[connection] = true
+			}
+		}
+	}
 	s.mu.Unlock()
 	if err != nil {
 		return err
@@ -126,11 +136,11 @@ func (s *state) writeSettings(ctx context.Context, w settingsWrite) error {
 			return httpError{err, http.StatusForbidden}
 		}
 	}
-	plan, err := s.prepareSettings(ctx, cfg, source, rebuild, w.credentials, current.authority, current.hostKey)
+	plan, err := s.prepareSettings(ctx, cfg, source, func(name string) bool { return reload[name] || rebuild(name) }, w.credentials, current.authority, current.hostKey)
 	if err != nil {
 		return err
 	}
-	plan.renamed = renamed
+	plan.renamed, plan.keys = renamed, w.keys
 
 	s.mu.Lock()
 	if err = w.check(h); err == nil {
@@ -244,6 +254,27 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 		_, ok := plan.next.Connections[connection]
 		return !ok
 	})
+	keys := map[string]json.RawMessage{}
+	maps.Copy(keys, current.SharedKeys)
+	for name, raw := range plan.keys {
+		var text string
+		switch {
+		case raw == nil:
+			delete(keys, name)
+		case name == "" || json.Unmarshal(raw, &text) != nil:
+			return fmt.Errorf("key %q needs a name and text", name)
+		default:
+			keys[name] = raw
+		}
+	}
+	next.SharedKeys = keys
+	for connection, values := range next.Credentials {
+		for _, raw := range values {
+			if key := format.KeyName(raw); key != "" && keys[key] == nil {
+				return fmt.Errorf("connection %s uses key %s, which must exist", connection, key)
+			}
+		}
+	}
 	client := plan.next.guardedClient()
 	for _, connection := range plan.updates {
 		c := plan.next.connections[connection]
@@ -253,7 +284,7 @@ func (s held) commitSettings(ctx context.Context, plan *settingsPlan, saved *sav
 			}
 			id := format.SecretID{Connection: connection, Name: name}
 			var v *credential.Value
-			if v, err = credential.Parse(next.Credentials.Get(id), credential.Options{Files: secretFiles, Client: client, Timeout: credentialTimeout, Save: func(ctx context.Context, before, after json.RawMessage) error {
+			if v, err = credential.Parse(next.Credential(id), credential.Options{Files: secretFiles, Client: client, Timeout: credentialTimeout, Save: func(ctx context.Context, before, after json.RawMessage) error {
 				return s.replaceValue(ctx, id, v, before, after)
 			}}); err != nil {
 				return fmt.Errorf("credential %s/%s: %w", connection, name, err)

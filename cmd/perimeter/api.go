@@ -133,9 +133,10 @@ type sourceInput struct {
 }
 
 type editsInput struct {
-	Revision    *uint64           `json:"revision,omitempty"`
-	Changes     []tomledit.Change `json:"changes"`
-	Credentials format.Secrets    `json:"credentials,omitempty"`
+	Revision    *uint64                    `json:"revision,omitempty"`
+	Changes     []tomledit.Change          `json:"changes"`
+	Credentials format.Secrets             `json:"credentials,omitempty"`
+	Keys        map[string]json.RawMessage `json:"keys,omitempty"`
 }
 
 type sshConfigInput struct {
@@ -218,19 +219,20 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		return m.viewAfter(r, s.writeSettings(r.Context(), settingsWrite{source: &input.Source, check: reviewed(input.Revision)}))
 	}))
 	mux.Handle("POST /policy/edits", authorizedHandler(m, maxDocumentBytes, policyEditCalls, func(r *http.Request, input editsInput) (any, error) {
-		for _, values := range input.Credentials {
+		secrets := append(slices.Collect(maps.Values(input.Credentials)), input.Keys)
+		for _, values := range secrets {
 			for name, raw := range values {
 				if bytes.Equal(raw, []byte("null")) {
 					values[name] = nil
 				}
 			}
 		}
-		if err := generateCredentials(input.Credentials); err != nil {
+		if err := generateCredentials(secrets...); err != nil {
 			return nil, err
 		}
 		err := s.writeSettings(r.Context(), settingsWrite{derive: func(h held) ([]tomledit.Change, error) {
 			return h.settings.Load().Cascade(input.Changes), nil
-		}, credentials: input.Credentials, check: reviewed(input.Revision)})
+		}, credentials: input.Credentials, keys: input.Keys, check: reviewed(input.Revision)})
 		return m.viewAfter(r, err)
 	}))
 	mux.Handle("POST /ssh-config", authorizedHandler(m, maxDocumentBytes, pathCall(config.PolicyPreview), func(_ *http.Request, input sshConfigInput) (any, error) {
@@ -462,11 +464,12 @@ type fieldMetadata struct {
 	Account     string `json:"account,omitempty"`
 	PublicKey   string `json:"public_key,omitempty"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	SharedKey   string `json:"shared_key,omitempty"`
 }
 
 // A credential sent as {"generate": "ssh-ed25519"} is made here, so its private half never leaves the Perimeter.
 // Those sent with the same "share" in one request get one key.
-func generateCredentials(credentials format.Secrets) error {
+func generateCredentials(credentials ...map[string]json.RawMessage) error {
 	shared := map[string]json.RawMessage{}
 	for _, values := range credentials {
 		for name, raw := range values {
@@ -509,13 +512,14 @@ type ownerView struct {
 	Requests    []recordSummary                `json:"requests,omitzero"`
 	PushKey     string                         `json:"push_key"`
 	Used        map[string]map[string]int      `json:"used,omitempty"`
+	Keys        map[string]string              `json:"keys,omitempty"`
 }
 
 func (s held) view(r *http.Request) (ownerView, error) {
 	st, doc := s.settings.Load(), s.doc
 	v := ownerView{Generation: doc.Generation, Revision: doc.Revision, HostKey: string(ssh.MarshalAuthorizedKey(st.hostKey.PublicKey())), HostID: s.hostID, CA: doc.Keys.CACert,
 		Fields: map[string][]fieldMetadata{}, Status: map[string]core.Status{}, Labels: map[string]format.Label{},
-		CatalogID: st.catalogID, Presets: st.catalog, Used: doc.Used}
+		CatalogID: st.catalogID, Presets: st.catalog, Used: doc.Used, Keys: map[string]string{}}
 	if c, _ := callerFrom(r.Context()); c.Name == config.OwnerName {
 		v.PushKey = doc.Keys.PushPublicKey
 	}
@@ -529,11 +533,15 @@ func (s held) view(r *http.Request) (ownerView, error) {
 	for name, status := range s.table.Connections() {
 		v.Status[name] = status
 		for secret, placeholder := range st.connections[name].placeholders {
-			raw := doc.Credentials.Get(format.SecretID{Connection: name, Name: secret})
+			id := format.SecretID{Connection: name, Name: secret}
+			raw := doc.Credential(id)
 			kind, account := credential.Describe(raw)
 			v.Fields[name] = append(v.Fields[name], fieldMetadata{Name: secret, Kind: kind, Placeholder: placeholder, Account: account,
-				PublicKey: connections.PublicKey(st.connections[name].Protocol, name, raw), Fingerprint: connections.KeyFingerprint(st.connections[name].Protocol, raw)})
+				PublicKey: connections.PublicKey(name, raw), Fingerprint: connections.KeyFingerprint(st.connections[name].Protocol, raw), SharedKey: format.KeyName(doc.Credentials.Get(id))})
 		}
+	}
+	for name, raw := range doc.SharedKeys {
+		v.Keys[name] = connections.PublicKey(name, raw)
 	}
 	for _, fields := range v.Fields {
 		slices.SortFunc(fields, func(a, b fieldMetadata) int { return strings.Compare(a.Name, b.Name) })
@@ -582,7 +590,7 @@ func (s held) listing(p facts.Principal) any {
 		if len(c.secrets) != 0 {
 			l.Credentials = map[string]string{}
 			for secret := range c.secrets {
-				l.Credentials[secret], _ = credential.Describe(doc.Credentials.Get(format.SecretID{Connection: name, Name: secret}))
+				l.Credentials[secret], _ = credential.Describe(doc.Credential(format.SecretID{Connection: name, Name: secret}))
 			}
 		}
 		result.Connections = append(result.Connections, l)

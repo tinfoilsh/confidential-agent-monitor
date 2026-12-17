@@ -356,8 +356,9 @@ function createMonitor(options: MonitorOptions) {
     changes: owner.Change[],
     to?: string,
     credentials?: { [connection: string]: owner.Credentials },
+    keys?: owner.Credentials,
   ) =>
-    perform((client) => client.edit(changes, credentials), "", {
+    perform((client) => client.edit(changes, credentials, keys), "", {
       update: (state) => {
         owner.previewChanges(state.view, changes);
       },
