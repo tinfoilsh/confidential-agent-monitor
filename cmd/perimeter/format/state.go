@@ -58,6 +58,8 @@ type Document struct {
 	Used map[string]map[string]int `json:"used,omitempty"`
 	// Each admin's unlock slot by key fingerprint; only the admin's unlock key derives a slot's name.
 	UnlockSlots map[string]string `json:"unlock_slots,omitempty"`
+	// Keys connections share by name; a credential stored as {"key": name} uses one.
+	SharedKeys map[string]json.RawMessage `json:"shared_keys,omitempty"`
 }
 
 func DecodeDocument(plain []byte, upgrade func([]byte) ([]byte, error)) (Document, error) {
@@ -163,6 +165,22 @@ func Storage(bucket *blob.Bucket) sealedlog.Storage {
 }
 
 type SecretID struct{ Connection, Name string }
+
+func KeyName(raw json.RawMessage) string {
+	var ref struct {
+		Key string `json:"key"`
+	}
+	json.Unmarshal(raw, &ref)
+	return ref.Key
+}
+
+func (d Document) Credential(id SecretID) json.RawMessage {
+	raw := d.Credentials.Get(id)
+	if name := KeyName(raw); name != "" {
+		return d.SharedKeys[name]
+	}
+	return raw
+}
 
 type Secrets map[string]map[string]json.RawMessage
 
