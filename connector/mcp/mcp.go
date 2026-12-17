@@ -242,7 +242,7 @@ func (r *Request) Describe(s *Setup) (facts.Observation, error) {
 		maps.Copy(f.Parameters, scope)
 		f.Scope = facts.Project(scope, p.Grant)
 		_, pinned := s.Pin.pinned()
-		f.Resources = facts.NameResources(s.resources, p.selectable(pinned[r.Tool]), scope)
+		f.Resources = facts.NameResources(s.resources, p.selectable(r.Tool, pinned[r.Tool]), scope)
 		return f, err
 	}
 	return f, nil
@@ -292,7 +292,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	for _, t := range setup.Pin.Tools {
 		readOnly, destructive := toolHints(t)
 		op := toolOperation(t.Name, readOnly, destructive, preset.Catalog.Actions)
-		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: facts.ActsOn(preset.Resources, preset.MCP.selectable(t))}
+		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: facts.ActsOn(preset.Resources, preset.MCP.selectable(t.Name, t))}
 	}
 	return ops, nil
 }
@@ -303,6 +303,7 @@ type Preset struct {
 	Sends    json.RawMessage           `json:"sends,omitempty"`
 	Observes json.RawMessage           `json:"observes,omitempty"`
 	Token    *Placement                `json:"token,omitempty"`
+	Unscoped []string                  `json:"unscoped,omitempty"`
 	scope    []facts.Compiled
 }
 
@@ -313,10 +314,10 @@ type Placement struct {
 	Basic  string `json:"basic,omitempty"`
 }
 
-// A tool selects each parameter of the scope whose argument its pinned input schema declares, or any if it is not pinned,
-// and a parameter is a list only where that schema says its argument is one too.
-func (p *Preset) selectable(t *sdk.Tool) map[string]facts.Selector {
-	if p == nil {
+// A tool the preset does not list as unscoped selects each parameter of the scope whose argument its pinned input schema
+// declares, or any if it is not pinned, and a parameter is a list only where that schema says its argument is one too.
+func (p *Preset) selectable(tool string, t *sdk.Tool) map[string]facts.Selector {
+	if p == nil || slices.Contains(p.Unscoped, tool) {
 		return nil
 	}
 	var properties map[string]any
