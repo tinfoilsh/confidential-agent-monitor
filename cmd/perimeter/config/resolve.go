@@ -428,13 +428,12 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			}
 			return nil
 		}
-		// Exceeds does not weigh resource blocks, so a writer other than the owner may only remove them.
-		rescoped := func(who string, was, now Access) error {
-			for kind, selectors := range now.Resources {
-				for selector, g := range selectors {
-					if !same(was.Resources[kind][selector], g) {
-						return fmt.Errorf("%s would get access to %s %s on %s, which only the owner can grant", who, kind, selector, connection)
-					}
+		// Exceeds does not weigh resource blocks, so a writer other than the owner may leave a principal only those it had.
+		rescoped := func(who string, was, now tiers) error {
+			had := was.with(everyResource).grants
+			for _, g := range now.with(everyResource).grants {
+				if !slices.ContainsFunc(had, func(h block) bool { return h.path == g.path && same(h.access, g.access) }) {
+					return fmt.Errorf("%s would get the access of %s, which only the owner can grant", who, g.path)
 				}
 			}
 			return nil
@@ -459,8 +458,8 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 					}
 				}
 			}
-			who := "identity " + name
-			err := cmp.Or(rescoped(who, was.Connections[connection], now.Connections[connection]), beyond(who, now.Rules, before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, granted)))
+			who, prior := "identity "+name, before.tiersFor(name, was.Groups, connection, nil)
+			err := cmp.Or(rescoped(who, prior, after.tiersFor(name, now.Groups, connection, nil)), beyond(who, now.Rules, prior, after.tiersFor(name, now.Groups, connection, granted)))
 			if now.Certificate {
 				had, has := []block{{access: was.Connections[connection]}}, []block{{access: now.Connections[connection]}}
 				// What its block stops covering falls to its groups, uncapped, as a principal joins only some of them.
@@ -485,7 +484,8 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
 			who := "group " + name
 			had, has := []block{{access: before.Groups[name].Connections[connection]}}, []block{{access: after.Groups[name].Connections[connection]}}
-			err := cmp.Or(rescoped(who, had[0].access, has[0].access), beyond(who, answers, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)))
+			was, now := before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)
+			err := cmp.Or(rescoped(who, was, now), beyond(who, answers, was, now))
 			if err = cmp.Or(err, joinable(who, answers, alone(had), alone(has))); err != nil {
 				return err
 			}
