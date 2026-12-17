@@ -216,7 +216,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 			where := tomlPath(at, "resources", kind, selector)
 			parts := k.Split(selector)
 			if len(parts) != len(k.Names[0]) || slices.Contains(parts, "") {
-				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(k.Names[0], "/"))
+				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.TrimSuffix(strings.Join(k.Names[0], "/"), "*"))
 			}
 			// Anyone can take a name in an account that is not theirs.
 			if len(parts) > 1 && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
