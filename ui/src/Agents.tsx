@@ -947,10 +947,14 @@ export function AgentConnectionAccess(props: {
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
   const effectRows = () =>
     !owner.isBuiltin(props.connection) && entry().effects.length > 0;
-  // A kind's parent is named by fewer parts, so it sorts first.
+  // A kind's parent is named by fewer parts, so it sorts first; kinds that receive sort after those that hold.
   const kinds = () =>
     Object.entries(owner.presetOf(m.view()!, props.connection).resources ?? {})
-      .sort(([, a], [, b]) => a.names[0].length - b.names[0].length)
+      .sort(
+        ([, a], [, b]) =>
+          Number(!!a.recipient) - Number(!!b.recipient) ||
+          a.names[0].length - b.names[0].length,
+      )
       .map(([kind]) => kind);
   const ownResources = () =>
     Object.values(entry().own?.resources ?? {}).flatMap(Object.keys);
@@ -1269,7 +1273,11 @@ function ResourceKind(props: {
               ref={addField}
               aria-label={`Add ${props.kind}`}
               list={`${id}-resources`}
-              placeholder={spec().names[0].join("/").replace(/\*$/, "")}
+              placeholder={
+                spec().names[0].length > 1
+                  ? spec().names[0].join("/").replace(/\*$/, "")
+                  : props.kind
+              }
               required
               value={resource()}
               onInput={(event) => setResource(event.currentTarget.value)}
