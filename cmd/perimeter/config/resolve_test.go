@@ -371,7 +371,7 @@ func grade(c *Config, name string, groups []string, q boundRequest, rules bool) 
 	}
 	modes := c.EffectModes(name, groups, boundConnection, q.op, q.kind, covering, nil)
 	if q.kind == KindAdmission && !rules {
-		modes = c.tiersFor(name, groups, boundConnection, nil, nil).modes(nil, []string{"session"})
+		modes = c.tiersFor(name, groups, boundConnection, nil).modes(nil, []string{"session"})
 	}
 	grades := map[string]int{}
 	for effect, s := range modes {

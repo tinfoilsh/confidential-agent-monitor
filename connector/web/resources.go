@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,11 +17,11 @@ type Listed struct {
 	Label string `json:"label,omitempty"`
 }
 
-// Control serves GET /resources, which lists what the preset's resource list answers with the connection's credentials.
+// Control serves GET /resources/{kind}, which lists what the kind's resource list answers with the connection's credentials.
 func (h Handler) Control() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /resources", func(w http.ResponseWriter, r *http.Request) {
-		listed, err := h.resources(r.Context())
+	mux.HandleFunc("GET /resources/{kind}", func(w http.ResponseWriter, r *http.Request) {
+		listed, err := h.list(r.Context(), r.PathValue("kind"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
@@ -33,10 +32,10 @@ func (h Handler) Control() http.Handler {
 	return mux
 }
 
-func (h Handler) resources(ctx context.Context) ([]Listed, error) {
-	l := h.list
+func (h Handler) list(ctx context.Context, kind string) ([]Listed, error) {
+	l := h.resources[kind].List
 	if l == nil {
-		return nil, errors.New("this connection lists no resources")
+		return nil, fmt.Errorf("this connection lists no %s resources", kind)
 	}
 	op := h.Preset.Operations[l.Operation]
 	origin, base := op.Origin, ""

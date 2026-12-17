@@ -6342,25 +6342,26 @@
     "owner",
     "repo"
   ],
-  "resource": {
-    "list": {
-      "operation": "repos.list.mine",
-      "query": {
-        "per_page": "100",
-        "sort": "pushed"
+  "resources": {
+    "repository": {
+      "list": {
+        "operation": "repos.list.mine",
+        "query": {
+          "per_page": "100",
+          "sort": "pushed"
+        },
+        "value": "full_name"
       },
-      "value": "full_name"
-    },
-    "scope": [
-      [
-        "owner",
-        "org"
-      ],
-      [
-        "repo"
+      "names": [
+        [
+          "owner",
+          "repo"
+        ],
+        [
+          "org"
+        ]
       ]
-    ],
-    "title": "repository"
+    }
   },
   "title": "GitHub",
   "http": {

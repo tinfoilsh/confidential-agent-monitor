@@ -452,22 +452,21 @@
     "group": "api",
     "order": 32
   },
-  "resource": {
-    "list": {
-      "items": "bases",
-      "label": "name",
-      "operation": "list-bases",
-      "value": "id"
-    },
-    "scope": [
-      [
-        "base"
-      ],
-      [
-        "table"
+  "resources": {
+    "base": {
+      "list": {
+        "items": "bases",
+        "label": "name",
+        "operation": "list-bases",
+        "value": "id"
+      },
+      "names": [
+        [
+          "base",
+          "table"
+        ]
       ]
-    ],
-    "title": "base"
+    }
   },
   "title": "Airtable",
   "http": {

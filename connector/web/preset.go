@@ -107,6 +107,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		HTTP *struct {
 			Operations map[string]Operation `json:"operations"`
 		} `json:"http"`
+		Resources map[string]resourceKind `json:"resources"`
 	}
 	if err := json.Unmarshal(definition, &preset); err != nil || preset.HTTP == nil {
 		return nil, err
@@ -123,12 +124,13 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		// A listed operation names the parameters it extracts, without values.
-		parameters := map[string]any{}
-		for name := range o.Scope {
-			parameters[name] = nil
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
+		// A listed operation names its resources by the parameters that carry them.
+		for kind, lists := range o.names(preset.Resources) {
+			for _, list := range lists {
+				listed.Resources = append(listed.Resources, facts.Resource{Kind: kind, Name: list})
+			}
 		}
-		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Parameters: parameters}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
 			listed.Title = id
@@ -245,6 +247,27 @@ type Operation struct {
 	Scope        map[string]Selector `json:"scope"`
 	Grant        []string            `json:"grant,omitempty"`
 	Sends        json.RawMessage     `json:"sends,omitempty"`
+}
+
+// The parameters that name each kind's resources: as many of a list's leading parameters as the operation selects from every request as strings.
+func (o Operation) names(kinds map[string]resourceKind) map[string][][]string {
+	required := func(name string) bool {
+		s, ok := o.Scope[name]
+		return ok && !s.Optional && (s.Type == "" || s.Type == "string")
+	}
+	named := map[string][][]string{}
+	for kind, k := range kinds {
+		for _, list := range k.Names {
+			n := 0
+			for n < len(list) && required(list[n]) {
+				n++
+			}
+			if n != 0 {
+				named[kind] = append(named[kind], list[:n])
+			}
+		}
+	}
+	return named
 }
 
 type GraphQLMatch struct {
@@ -812,6 +835,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	f.Title = fmt.Sprintf("%s: %s", config.title, o.ID)
 	f.Parameters = parameters
 	f.Scope = grant
+	f.Resources = facts.NameResources(o.names(config.resources), parameters)
 	f.Shared = map[string]string{}
 	for name, s := range o.Scope {
 		switch parameters[name].(type) {

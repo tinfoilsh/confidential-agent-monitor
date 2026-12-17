@@ -62,7 +62,7 @@ type Setup struct {
 	title, origin string
 	base          string
 	slots         Slots
-	list          *resourceList
+	resources     map[string]resourceKind
 }
 
 type Handler struct {

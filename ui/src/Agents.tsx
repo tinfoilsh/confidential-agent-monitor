@@ -952,40 +952,17 @@ export function AgentConnectionAccess(props: {
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
   const effectRows = () =>
     !owner.isBuiltin(props.connection) && entry().effects.length > 0;
-  const defined = () => owner.presetOf(m.view()!, props.connection).resource;
-  const scopes = () =>
-    defined()!.scope.map((_, i) =>
-      defined()!
-        .scope.slice(0, i + 1)
-        .map((level) => level[0])
-        .join("/"),
-    );
-  const listable = createMemo(() => !!defined()?.list);
-  const listed = createDeferred(
-    () =>
-      listable()
-        ? m
-            .api()!
-            .resources(props.connection)
-            .catch(() => [])
-        : [],
-    { loadingValue: [], lazy: true },
-  );
-  const ownResources = () => Object.keys(entry().own?.resources ?? {});
+  const kinds = () =>
+    Object.keys(owner.presetOf(m.view()!, props.connection).resources ?? {});
+  const ownResources = () =>
+    Object.values(entry().own?.resources ?? {}).flatMap(Object.keys);
   const effectsSet = () => Object.keys(entry().own?.effects ?? {}).length;
-  const [resource, setResource] = createSignal("");
-  const [adding, setAdding] = createSignal(false);
-  let addField: HTMLInputElement | undefined;
-  const closeAdd = () => {
-    setResource("");
-    setAdding(false);
-  };
   const expandable = () =>
     props.settings ||
     !singleAction() ||
     rules().length > 0 ||
     effectRows() ||
-    !!defined();
+    kinds().length > 0;
   const open = () => expanded() && expandable();
   const id = createUniqueId();
   const [query, setQuery] = createSignal("");
@@ -1090,7 +1067,7 @@ export function AgentConnectionAccess(props: {
       </div>
     </Show>
   );
-  const scoped = () => !!defined() && !props.access;
+  const scoped = () => kinds().length > 0 && !props.access;
   const title = () => (
     <>
       <Show
@@ -1179,101 +1156,23 @@ export function AgentConnectionAccess(props: {
         <div>
           <Show when={open()}>
             <Show when={scoped()}>
-              <div class="access-block">
-                <div class="access-heading">
-                  <h4>By {defined()!.title}</h4>
-                  <Show
-                    when={adding()}
-                    fallback={
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAdding(true);
-                          flush();
-                          addField?.focus();
-                        }}
-                      >
-                        <Icon name="plus" />
-                        Add {defined()!.title}
-                      </button>
+              <For each={kinds()}>
+                {(kind) => (
+                  <ResourceKind
+                    name={props.name}
+                    holder={props.holder}
+                    connection={props.connection}
+                    kind={kind}
+                    persist={key}
+                    entry={entry()}
+                    onSet={(selector, access) =>
+                      setAccess({
+                        resources: { [kind]: { [selector]: access } },
+                      })
                     }
-                  >
-                    <form
-                      class="access-add"
-                      onSubmit={async (event) => {
-                        event.preventDefault();
-                        if (
-                          await setAccess({ resources: { [resource()]: {} } })
-                        )
-                          closeAdd();
-                      }}
-                    >
-                      <input
-                        ref={addField}
-                        aria-label={`Add ${defined()!.title}`}
-                        list={`${id}-resources`}
-                        placeholder={scopes().join(" or ")}
-                        pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){0,${defined()!.scope.length - 1}}`}
-                        required
-                        value={resource()}
-                        onInput={(event) =>
-                          setResource(event.currentTarget.value)
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Escape") closeAdd();
-                        }}
-                        onBlur={() => {
-                          if (!resource()) closeAdd();
-                        }}
-                      />
-                      <button type="submit" disabled={m.busy()}>
-                        Add
-                      </button>
-                      <datalist id={`${id}-resources`}>
-                        <For
-                          each={listed().filter(
-                            (r) =>
-                              !entry().resources.some(
-                                (own) => own.key === r.value,
-                              ),
-                          )}
-                        >
-                          {(r) => <option value={r.value}>{r.label}</option>}
-                        </For>
-                      </datalist>
-                    </form>
-                  </Show>
-                </div>
-                <Show when={adding()}>
-                  <p class="muted">
-                    Extra access for requests to a matching {defined()!.title}.
-                    Use * for any part.
-                  </p>
-                </Show>
-                <Show when={entry().resources.length}>
-                  <div class="access-actions">
-                    <For each={entry().resources.map((r) => r.key)}>
-                      {(name) => (
-                        <ResourceAccess
-                          name={props.name}
-                          holder={props.holder}
-                          connection={props.connection}
-                          persist={`${key}/resources/${name}`}
-                          resource={entry().resources.find(
-                            (r) => r.key === name,
-                          )!}
-                          label={listed().find((r) => r.value === name)?.label}
-                          levels={entry().levels}
-                          floor={entry().level}
-                          onSet={(access) =>
-                            setAccess({ resources: { [name]: access } })
-                          }
-                        />
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </div>
+                  />
+                )}
+              </For>
             </Show>
             {general()}
             <Show when={rules().length}>
@@ -1301,6 +1200,133 @@ export function AgentConnectionAccess(props: {
           </Show>
         </div>
       </div>
+    </div>
+  );
+}
+// The resources of one kind a holder has extra access to, and a box to add another.
+function ResourceKind(props: {
+  name: string;
+  holder?: owner.Holder;
+  connection: string;
+  kind: string;
+  persist: string;
+  entry: ReturnType<typeof owner.agentAccess>[number];
+  onSet: (selector: string, access: owner.AccessEdit) => Promise<boolean>;
+}) {
+  const m = useMonitor();
+  const id = createUniqueId();
+  const spec = () =>
+    owner.presetOf(m.view()!, props.connection).resources![props.kind];
+  const scopes = () =>
+    spec().names[0].map((_, i) =>
+      spec()
+        .names[0].slice(0, i + 1)
+        .join("/"),
+    );
+  const depth = () => Math.max(...spec().names.map((list) => list.length));
+  const listable = createMemo(() => !!spec().list);
+  const listed = createDeferred(
+    () =>
+      listable()
+        ? m
+            .api()!
+            .resources(props.connection, props.kind)
+            .catch(() => [])
+        : [],
+    { loadingValue: [], lazy: true },
+  );
+  const resources = () =>
+    props.entry.resources.filter((r) => r.kind === props.kind);
+  const [resource, setResource] = createSignal("");
+  const [adding, setAdding] = createSignal(false);
+  let addField: HTMLInputElement | undefined;
+  const closeAdd = () => {
+    setResource("");
+    setAdding(false);
+  };
+  return (
+    <div class="access-block">
+      <div class="access-heading">
+        <h4>By {props.kind}</h4>
+        <Show
+          when={adding()}
+          fallback={
+            <button
+              type="button"
+              onClick={() => {
+                setAdding(true);
+                flush();
+                addField?.focus();
+              }}
+            >
+              <Icon name="plus" />
+              Add {props.kind}
+            </button>
+          }
+        >
+          <form
+            class="access-add"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (await props.onSet(resource(), {})) closeAdd();
+            }}
+          >
+            <input
+              ref={addField}
+              aria-label={`Add ${props.kind}`}
+              list={`${id}-resources`}
+              placeholder={scopes().join(" or ")}
+              pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){0,${depth() - 1}}`}
+              required
+              value={resource()}
+              onInput={(event) => setResource(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeAdd();
+              }}
+              onBlur={() => {
+                if (!resource()) closeAdd();
+              }}
+            />
+            <button type="submit" disabled={m.busy()}>
+              Add
+            </button>
+            <datalist id={`${id}-resources`}>
+              <For
+                each={listed().filter(
+                  (r) => !resources().some((own) => own.key === r.value),
+                )}
+              >
+                {(r) => <option value={r.value}>{r.label}</option>}
+              </For>
+            </datalist>
+          </form>
+        </Show>
+      </div>
+      <Show when={adding()}>
+        <p class="muted">
+          Extra access for requests to a matching {props.kind}. Use * for any
+          part.
+        </p>
+      </Show>
+      <Show when={resources().length}>
+        <div class="access-actions">
+          <For each={resources().map((r) => r.key)}>
+            {(selector) => (
+              <ResourceAccess
+                name={props.name}
+                holder={props.holder}
+                connection={props.connection}
+                persist={`${props.persist}/resources/${props.kind}/${selector}`}
+                resource={resources().find((r) => r.key === selector)!}
+                label={listed().find((r) => r.value === selector)?.label}
+                levels={props.entry.levels}
+                floor={props.entry.level}
+                onSet={(access) => props.onSet(selector, access)}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
     </div>
   );
 }
@@ -1350,6 +1376,7 @@ function ResourceAccess(props: {
                   owner.edits.removeResource(
                     props.name,
                     props.connection,
+                    props.resource.kind,
                     props.resource.key,
                     props.holder,
                   )

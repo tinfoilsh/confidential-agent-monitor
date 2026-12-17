@@ -11,7 +11,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 )
 
-const FactsVersion = 15
+const FactsVersion = 16
 
 const (
 	KindOperation     = "operation"

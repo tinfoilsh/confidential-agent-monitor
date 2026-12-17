@@ -281,25 +281,28 @@
     "group": "api",
     "order": 14
   },
-  "resource": {
-    "list": {
-      "items": "files",
-      "label": "name",
-      "operation": "files.list",
-      "query": {
-        "orderBy": "modifiedTime desc",
-        "pageSize": "100",
-        "q": "trashed = false"
+  "resources": {
+    "file": {
+      "list": {
+        "items": "files",
+        "label": "name",
+        "operation": "files.list",
+        "query": {
+          "orderBy": "modifiedTime desc",
+          "pageSize": "100",
+          "q": "trashed = false"
+        },
+        "value": "id"
       },
-      "value": "id"
-    },
-    "scope": [
-      [
-        "fileId",
-        "file"
+      "names": [
+        [
+          "fileId"
+        ],
+        [
+          "file"
+        ]
       ]
-    ],
-    "title": "file"
+    }
   },
   "title": "Google Drive",
   "http": {

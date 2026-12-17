@@ -14,9 +14,9 @@ type ActionNode struct {
 	Key     string   `json:"key"`
 	Title   string   `json:"title"`
 	Effects []string `json:"effects"`
-	// The most levels of a resource key any of its operations names; a resource block with up to that many decides them.
-	Depth    int          `json:"depth,omitempty"`
-	Children []ActionNode `json:"children,omitempty"`
+	// The most values of each kind of resource any of its operations names; a resource block with up to that many decides them.
+	Depth    map[string]int `json:"depth,omitempty"`
+	Children []ActionNode   `json:"children,omitempty"`
 }
 
 type ResolvedNode struct {
@@ -66,12 +66,16 @@ func (c *Config) actionTree(connection string) []ActionNode {
 	for key := range titles {
 		add(key, nil)
 	}
-	depth := map[string]int{}
+	depth := map[string]map[string]int{}
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
-		named := len(c.resourceNames(connection, func(name string) bool { _, ok := o.Parameters[name]; return ok }))
-		for _, a := range catalog.Lineage(o.Operation.Action) {
-			depth[a] = max(depth[a], named)
+		for _, r := range o.Resources {
+			for _, a := range catalog.Lineage(o.Operation.Action) {
+				if depth[a] == nil {
+					depth[a] = map[string]int{}
+				}
+				depth[a][r.Kind] = max(depth[a][r.Kind], len(r.Name))
+			}
 		}
 	}
 	for _, key := range slices.Collect(maps.Keys(effects)) {

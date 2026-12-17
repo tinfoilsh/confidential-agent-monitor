@@ -1028,19 +1028,32 @@
     "group": "api",
     "order": 27
   },
-  "resource": {
-    "list": {
-      "label": "name",
-      "operation": "list_my_guilds",
-      "value": "id"
-    },
-    "scope": [
-      [
-        "guild_id",
-        "channel_id"
+  "resources": {
+    "channel": {
+      "names": [
+        [
+          "channel_id"
+        ],
+        [
+          "channel"
+        ]
       ]
-    ],
-    "title": "server or channel"
+    },
+    "server": {
+      "list": {
+        "label": "name",
+        "operation": "list_my_guilds",
+        "value": "id"
+      },
+      "names": [
+        [
+          "guild_id"
+        ],
+        [
+          "guild"
+        ]
+      ]
+    }
   },
   "title": "Discord",
   "http": {

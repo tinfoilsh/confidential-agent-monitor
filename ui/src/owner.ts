@@ -31,15 +31,15 @@ export type Access = {
   level?: Level;
   actions?: Record<string, Mode>;
   effects?: Record<string, Mode>;
-  resources?: Record<string, Access>;
+  resources?: Record<string, Record<string, Access>>;
 };
 export type Setting = { mode: Mode; from: string };
 export type ResolvedNode = Setting & {
   key: string;
   title: string;
   effects: string[];
-  // The most levels of a resource key its operations name.
-  depth?: number;
+  // The most values of each kind of resource its operations name.
+  depth?: Record<string, number>;
   children?: ResolvedNode[];
 };
 export type ActionNode = Omit<ResolvedNode, keyof Setting | "children"> & {
@@ -53,7 +53,7 @@ export type Resolved = {
   tree?: ResolvedNode[];
   settings?: Setting[];
   nodes?: number[];
-  resources?: Record<string, Resolved>;
+  resources?: Record<string, Record<string, Resolved>>;
 };
 export type Requirement = { id: string; message: string };
 export type Decision =
@@ -144,8 +144,9 @@ export type Preset = {
   fields?: PresetField[];
   connection?: { [kind: string]: Json };
   actions?: Record<string, PresetAction>;
-  resource?: { title: string; scope: string[][]; list?: Json };
+  resources?: Record<string, ResourceKind>;
 };
+export type ResourceKind = { names: string[][]; list?: Json };
 export type Label = {
   audience: Audience;
   trust: Trust;
@@ -278,6 +279,7 @@ export type OwnerApi = {
   catalogUpdates(signal?: AbortSignal): Promise<Record<string, CatalogUpdate>>;
   resources(
     connection: string,
+    kind: string,
     signal?: AbortSignal,
   ): Promise<{ value: string; label?: string }[]>;
   unlock(generation?: number, signal?: AbortSignal): Promise<View>;
@@ -656,8 +658,11 @@ export function ownerApi(
         signal,
       ),
     catalogUpdates: (signal) => get("/catalogs/updates", signal),
-    resources: (connection, signal) =>
-      get(`/connections/${encodeURIComponent(connection)}/resources`, signal),
+    resources: (connection, kind, signal) =>
+      get(
+        `/connections/${encodeURIComponent(connection)}/resources/${encodeURIComponent(kind)}`,
+        signal,
+      ),
     unlock,
     async onboard(view, choices, signal) {
       if (onboarded(view)) return view;
@@ -1358,10 +1363,17 @@ export function agentAccess(
       ...node,
       children: (children ?? []).map(describe),
     });
-    const scoped = (nodes: AccessNode[], levels: number): AccessNode[] =>
+    const scoped = (
+      nodes: AccessNode[],
+      kind: string,
+      levels: number,
+    ): AccessNode[] =>
       nodes
-        .filter((node) => (node.depth ?? 0) >= levels)
-        .map((node) => ({ ...node, children: scoped(node.children, levels) }));
+        .filter((node) => (node.depth?.[kind] ?? 0) >= levels)
+        .map((node) => ({
+          ...node,
+          children: scoped(node.children, kind, levels),
+        }));
     // A lone group nobody named repeats the connection's own row.
     const ungrouped = (nodes: AccessNode[]): AccessNode[] =>
       nodes.length === 1 &&
@@ -1390,11 +1402,21 @@ export function agentAccess(
         return (actions ??= ungrouped(actionTree().map(describe)));
       },
       resources: Object.entries(r.resources ?? {})
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, resolved]) => ({
+        .flatMap(([kind, selectors]) =>
+          Object.entries(selectors).map(([key, resolved]) => ({
+            kind,
+            key,
+            resolved,
+          })),
+        )
+        .sort(
+          (a, b) => a.kind.localeCompare(b.kind) || a.key.localeCompare(b.key),
+        )
+        .map(({ kind, key, resolved }) => ({
+          kind,
           key,
           level: resolved.level,
-          own: own[connection]?.resources?.[key],
+          own: own[connection]?.resources?.[kind]?.[key],
           get floors() {
             return connectionModes();
           },
@@ -1402,6 +1424,7 @@ export function agentAccess(
             return ungrouped(
               scoped(
                 resolvedTree(view, connection, resolved).map(describe),
+                kind,
                 key.split("/").length,
               ),
             );
@@ -2257,17 +2280,28 @@ export const edits = {
   setAccess: (
     name: string,
     connection: string,
-    access: AccessEdit & { resources?: { [resource: string]: AccessEdit } },
+    access: AccessEdit & {
+      resources?: { [kind: string]: { [selector: string]: AccessEdit } };
+    },
     holder: Holder = "identities",
   ) => sourceChanges({ connections: { [connection]: access } }, [holder, name]),
   removeResource: (
     name: string,
     connection: string,
-    resource: string,
+    kind: string,
+    selector: string,
     holder: Holder = "identities",
   ): Change[] => [
     {
-      path: [holder, name, "connections", connection, "resources", resource],
+      path: [
+        holder,
+        name,
+        "connections",
+        connection,
+        "resources",
+        kind,
+        selector,
+      ],
       delete: true,
     },
   ],

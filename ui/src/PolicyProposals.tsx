@@ -80,8 +80,12 @@ const accessItem = (
   actions: owner.Preset["actions"],
 ): Item => {
   if (kind === "resources") {
-    const item = accessItem(inner, leaf, actions);
-    return { ...item, label: `${item.label} in ${name}` };
+    const [selector, ...rest] = inner;
+    const item = accessItem(rest, leaf, actions);
+    return {
+      ...item,
+      label: `${item.label} in ${name} ${selector ?? ""}`.trim(),
+    };
   }
   return kind === "actions" || kind === "effects"
     ? {

@@ -125,6 +125,7 @@ type requestFacts struct {
 	Connection string           `json:"connection"`
 	Operation  *facts.Operation `json:"operation"`
 	Parameters map[string]any   `json:"parameters"`
+	Resources  []facts.Resource `json:"resources,omitempty"`
 	Label      format.Label     `json:"label"`
 	Flow       connections.Flow `json:"flow"`
 	Title      string           `json:"title"`
@@ -162,7 +163,7 @@ func (st *settings) eventFacts(connection string, o facts.Observation, err error
 	if c != nil && err == nil {
 		return st.observationFacts(connection, o, c.Flow)
 	}
-	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared}
+	f := requestFacts{Parameters: o.Parameters, Resources: o.Resources, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared}
 	if c == nil {
 		return f, errChanged
 	}
@@ -170,7 +171,7 @@ func (st *settings) eventFacts(connection string, o facts.Observation, err error
 }
 
 func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) connections.Flow) (requestFacts, *refusal) {
-	f := requestFacts{Parameters: o.Parameters, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
+	f := requestFacts{Parameters: o.Parameters, Resources: o.Resources, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
 	// An operation with no effects would skip every access setting.
 	if o.Operation != nil && o.Operation.Effects != nil && !config.ValidEffects(o.Operation.Effects) {
 		return f, refuse(format.CauseInvalid, "an operation's effects must be one or more effects of the vocabulary")
@@ -212,10 +213,9 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	for _, r := range rules {
 		approved = append(approved, gapIDs(r.Requirements)...)
 	}
-	resource := st.Resource(connection, f.Parameters)
 	input := config.DecisionInput{
 		Facts: in,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, resource),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, f.Resources),
 			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends,
 			Private: append([]string{}, conn.PolicyOptions.Private...), Resources: append([]string{}, st.Preset(connection).PublicScope...)},

@@ -47,8 +47,8 @@ func ComposePresets(presets map[string]*catalog.Preset) error {
 
 type CatalogEntry struct {
 	*catalog.Catalog
-	Title    string            `json:"title"`
-	Resource *catalog.Resource `json:"resource,omitempty"`
+	Title     string                          `json:"title"`
+	Resources map[string]catalog.ResourceKind `json:"resources,omitempty"`
 }
 
 func CatalogEntries(cfg *Config) (entries map[string]CatalogEntry, digest string, err error) {
@@ -61,7 +61,7 @@ func CatalogEntries(cfg *Config) (entries map[string]CatalogEntry, digest string
 	entries = map[string]CatalogEntry{}
 	for name, p := range presets {
 		metadata := *p.Catalog
-		entry := CatalogEntry{Catalog: &metadata, Title: p.Title, Resource: p.Resource}
+		entry := CatalogEntry{Catalog: &metadata, Title: p.Title, Resources: p.Resources}
 		if !used[name] {
 			metadata.Actions = nil
 		}

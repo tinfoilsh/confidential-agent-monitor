@@ -30,6 +30,12 @@ type resourceList struct {
 	Label     string            `json:"label,omitempty"`
 }
 
+// A kind of resource names each one by the parameters of one of Names, outermost first; List suggests the ones the credentials reach.
+type resourceKind struct {
+	Names [][]string    `json:"names"`
+	List  *resourceList `json:"list,omitempty"`
+}
+
 func Parse(config, definition, options json.RawMessage, slots func(json.RawMessage) (Slots, error)) (*Setup, error) {
 	var c struct {
 		Hosts     []string        `json:"hosts"`
@@ -58,11 +64,9 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
 	var preset struct {
-		Title    string  `json:"title"`
-		HTTP     *Preset `json:"http"`
-		Resource struct {
-			List *resourceList `json:"list"`
-		} `json:"resource"`
+		Title     string                  `json:"title"`
+		HTTP      *Preset                 `json:"http"`
+		Resources map[string]resourceKind `json:"resources"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
@@ -82,7 +86,11 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 			return nil, fmt.Errorf("origin %s may add only a canonical base path", option.Origin)
 		}
 	}
-	if l := preset.Resource.List; l != nil {
+	for _, k := range preset.Resources {
+		l := k.List
+		if l == nil {
+			continue
+		}
 		op, ok := Operation{}, preset.HTTP != nil
 		if ok {
 			op, ok = preset.HTTP.Operations[l.Operation]
@@ -91,7 +99,7 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 			return nil, fmt.Errorf("resource list %s must name a GET operation on a fixed path and origin, and the field holding each value", l.Operation)
 		}
 	}
-	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, list: preset.Resource.List}, nil
+	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, resources: preset.Resources}, nil
 }
 
 func (h *Setup) Claim(target connector.Target) int {

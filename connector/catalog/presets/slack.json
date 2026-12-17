@@ -1957,25 +1957,28 @@
     "group": "api",
     "order": 18
   },
-  "resource": {
-    "list": {
-      "items": "channels",
-      "label": "name",
-      "operation": "conversations.list",
-      "query": {
-        "exclude_archived": "true",
-        "limit": "1000",
-        "types": "public_channel,private_channel"
+  "resources": {
+    "channel": {
+      "list": {
+        "items": "channels",
+        "label": "name",
+        "operation": "conversations.list",
+        "query": {
+          "exclude_archived": "true",
+          "limit": "1000",
+          "types": "public_channel,private_channel"
+        },
+        "value": "id"
       },
-      "value": "id"
-    },
-    "scope": [
-      [
-        "channel",
-        "channel_id"
+      "names": [
+        [
+          "channel"
+        ],
+        [
+          "channel_id"
+        ]
       ]
-    ],
-    "title": "channel"
+    }
   },
   "title": "Slack",
   "http": {

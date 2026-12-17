@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 )
 
 type Principal struct {
@@ -26,10 +27,38 @@ type Operation struct {
 
 const CustomAction = "request"
 
+// Resource is an object a request acts on, such as a repository, named by its values outermost first, such as acme then api.
+type Resource struct {
+	Kind string   `json:"kind"`
+	Name []string `json:"name"`
+}
+
+// NameResources names a resource of each kind by each of its lists' longest run of leading parameters that hold nonempty strings.
+func NameResources(kinds map[string][][]string, parameters map[string]any) []Resource {
+	var named []Resource
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		for _, list := range kinds[kind] {
+			r := Resource{Kind: kind}
+			for _, name := range list {
+				value, _ := parameters[name].(string)
+				if value == "" {
+					break
+				}
+				r.Name = append(r.Name, value)
+			}
+			if r.Name != nil && !slices.ContainsFunc(named, func(n Resource) bool { return n.Kind == kind && slices.Equal(n.Name, r.Name) }) {
+				named = append(named, r)
+			}
+		}
+	}
+	return named
+}
+
 type Observation struct {
 	Operation  *Operation     `json:"operation"`
 	Parameters map[string]any `json:"parameters"`
 	Scope      map[string]any `json:"scope"`
+	Resources  []Resource     `json:"resources,omitempty"`
 	Title      string         `json:"title"`
 	Details    any            `json:"details"`
 	// Parameters that are values within Details, by JSON pointer, so that an encoding holds each once.

@@ -38,8 +38,14 @@ type Access struct {
 	Level   Level           `json:"level,omitempty"`
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
-	// Access to one resource, keyed by the leading values of the preset's public scope joined by /.
-	Resources map[string]Access `json:"resources,omitempty"`
+	// Access added for requests whose resources of a kind all match a selector, by kind, then selector, such as repository, then acme/api-*.
+	Resources map[string]map[string]Grant `json:"resources,omitempty"`
+}
+
+// Grant is a level and actions added for matching resources; it only adds, so it is never off.
+type Grant struct {
+	Level   Level           `json:"level,omitempty"`
+	Actions map[string]Mode `json:"actions,omitempty"`
 }
 
 type Group struct {
@@ -194,25 +200,28 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 	return nil
 }
 
-func (c *Config) validateResources(at, connection string, resources map[string]Access) error {
-	var names []string
-	if p := c.Preset(connection); p != nil && p.Resource != nil {
-		names = p.Resource.Names()
+func (c *Config) validateResources(at, connection string, resources map[string]map[string]Grant) error {
+	var kinds map[string]catalog.ResourceKind
+	if p := c.Preset(connection); p != nil {
+		kinds = p.Resources
 	}
-	if len(resources) != 0 && len(names) == 0 {
-		return fmt.Errorf("%s.resources: connection %s names no resources", at, connection)
-	}
-	for scope, a := range resources {
-		where := tomlPath(at, "resources", scope)
-		segments := strings.Split(scope, "/")
-		if len(segments) > len(names) || slices.ContainsFunc(segments, func(s string) bool { _, err := path.Match(s, ""); return s == "" || err != nil }) {
-			return fmt.Errorf("%s: a resource is up to %d values or globs of %s joined by /", where, len(names), strings.Join(names, "/"))
+	for kind, selectors := range resources {
+		k, ok := kinds[kind]
+		if !ok {
+			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
 		}
-		if a.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(a.Actions)), ModeOff) || a.Effects != nil || a.Resources != nil {
-			return fmt.Errorf("%s only adds a level and actions, so it cannot be off or hold effects or resources", where)
-		}
-		if err := validateBlock(where, a); err != nil {
-			return err
+		for selector, g := range selectors {
+			where := tomlPath(at, "resources", kind, selector)
+			segments := strings.Split(selector, "/")
+			if len(segments) > k.Depth() || slices.ContainsFunc(segments, func(s string) bool { _, err := path.Match(s, ""); return s == "" || err != nil }) {
+				return fmt.Errorf("%s: a %s is up to %d values or globs joined by /", where, kind, k.Depth())
+			}
+			if g.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(g.Actions)), ModeOff) {
+				return fmt.Errorf("%s only adds access, so it cannot be off", where)
+			}
+			if err := validateBlock(where, Access{Level: g.Level, Actions: g.Actions}); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -515,8 +524,8 @@ type ownerResolved struct {
 	Resolved
 	Settings []Setting `json:"settings,omitempty"`
 	Nodes    []int     `json:"nodes,omitempty"`
-	// What requests naming each resource listed in the holder's blocks get.
-	Resources map[string]ownerResolved `json:"resources,omitempty"`
+	// What requests naming each resource listed in the holder's blocks get, by kind, then selector.
+	Resources map[string]map[string]ownerResolved `json:"resources,omitempty"`
 }
 
 type OwnerConfig struct {
@@ -547,11 +556,16 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		r, t := c.resolve(identity, groups, connection, nil)
 		o := pack(r, t)
 		for _, b := range slices.Concat(t.blocks...) {
-			for key := range b.access.Resources {
+			for kind, selectors := range b.access.Resources {
 				if o.Resources == nil {
-					o.Resources = map[string]ownerResolved{}
+					o.Resources = map[string]map[string]ownerResolved{}
 				}
-				o.Resources[key] = pack(c.resolve(identity, groups, connection, within(strings.Split(key, "/"))))
+				if o.Resources[kind] == nil {
+					o.Resources[kind] = map[string]ownerResolved{}
+				}
+				for selector := range selectors {
+					o.Resources[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: strings.Split(selector, "/")}}))
+				}
 			}
 		}
 		return o
