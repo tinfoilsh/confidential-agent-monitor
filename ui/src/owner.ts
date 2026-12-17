@@ -146,7 +146,7 @@ export type Preset = {
   actions?: Record<string, PresetAction>;
   resources?: Record<string, ResourceKind>;
 };
-export type ResourceKind = { names: string[][] };
+export type ResourceKind = { names: string[][]; ignore_case?: boolean };
 export type Label = {
   audience: Audience;
   trust: Trust;

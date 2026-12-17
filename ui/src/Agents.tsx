@@ -752,7 +752,7 @@ function Actions(props: {
     node.key,
     ...node.children.flatMap(descendants),
   ];
-  // What a row has without its own setting; below it, a setting would change nothing.
+  // The holder's own access to a row's actions; a resource setting below it changes nothing.
   const floor = (node: owner.AccessNode) =>
     descendants(node)
       .map((key) => props.floors?.get(key) ?? "off")
@@ -847,11 +847,7 @@ function Actions(props: {
                   : owner.MODES
               }
               onChange={(mode) => {
-                if (value() !== mode)
-                  return set(
-                    node(),
-                    props.floors && mode === floor(node()) ? null : mode,
-                  );
+                if (value() !== mode) return set(node(), mode);
               }}
             />
           </>
@@ -951,8 +947,11 @@ export function AgentConnectionAccess(props: {
   const searchable = () => leaves(entry().actions) > ACTION_SEARCH_THRESHOLD;
   const effectRows = () =>
     !owner.isBuiltin(props.connection) && entry().effects.length > 0;
+  // A kind's parent is named by fewer parts, so it sorts first.
   const kinds = () =>
-    Object.keys(owner.presetOf(m.view()!, props.connection).resources ?? {});
+    Object.entries(owner.presetOf(m.view()!, props.connection).resources ?? {})
+      .sort(([, a], [, b]) => a.names[0].length - b.names[0].length)
+      .map(([kind]) => kind);
   const ownResources = () =>
     Object.values(entry().own?.resources ?? {}).flatMap(Object.keys);
   const effectsSet = () => Object.keys(entry().own?.effects ?? {}).length;
@@ -1202,7 +1201,7 @@ export function AgentConnectionAccess(props: {
     </div>
   );
 }
-// The resources of one kind a holder has extra access to, and a box to add another.
+// The resources of one kind a holder has access set for, and a box to add another.
 function ResourceKind(props: {
   name: string;
   holder?: owner.Holder;
@@ -1216,7 +1215,6 @@ function ResourceKind(props: {
   const id = createUniqueId();
   const spec = () =>
     owner.presetOf(m.view()!, props.connection).resources![props.kind];
-  const shape = () => spec().names[0];
   // Suggestions are the resources that requests on the connection have named.
   const seen = createMemo(() => [
     ...new Set(
@@ -1224,7 +1222,7 @@ function ResourceKind(props: {
         .requests()
         .filter((r) => r.facts.connection === props.connection)
         .flatMap((r) => r.facts.resources ?? [])
-        .filter((r) => r.kind === props.kind)
+        .filter((r) => r.kind === props.kind && r.name)
         .map((r) => r.name),
     ),
   ]);
@@ -1261,15 +1259,17 @@ function ResourceKind(props: {
             class="access-add"
             onSubmit={async (event) => {
               event.preventDefault();
-              if (await props.onSet(resource(), {})) closeAdd();
+              const selector = spec().ignore_case
+                ? resource().toLowerCase()
+                : resource();
+              if (await props.onSet(selector, {})) closeAdd();
             }}
           >
             <input
               ref={addField}
               aria-label={`Add ${props.kind}`}
               list={`${id}-resources`}
-              placeholder={shape().join("/")}
-              pattern={`[^\\/\\s]+(\\/[^\\/\\s]+){${shape().length - 1}}`}
+              placeholder={spec().names[0].join("/").replace(/\*$/, "")}
               required
               value={resource()}
               onInput={(event) => setResource(event.currentTarget.value)}
@@ -1297,8 +1297,8 @@ function ResourceKind(props: {
       </div>
       <Show when={adding()}>
         <p class="muted">
-          Extra access for requests to a matching {props.kind}. Use * for any
-          part.
+          Access for requests to a matching {props.kind}; the closest match
+          decides. Use * for any part.
         </p>
       </Show>
       <Show when={resources().length}>
@@ -1359,7 +1359,7 @@ function ResourceAccess(props: {
               <RemoveItem
                 name={props.resource.key}
                 kind="resource"
-                description="Its access goes back to the connection's."
+                description="Its access goes back to a broader match's, or the connection's."
                 changes={() =>
                   owner.edits.removeResource(
                     props.name,
@@ -1389,10 +1389,7 @@ function ResourceAccess(props: {
               ),
             )}
             onChange={(level) => {
-              if (props.resource.level !== level)
-                return props.onSet({
-                  level: level === props.floor ? null : level,
-                });
+              if (props.resource.level !== level) return props.onSet({ level });
             }}
           />
         </>
