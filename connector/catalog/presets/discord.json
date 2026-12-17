@@ -1058,7 +1058,7 @@
           "recipient"
         ]
       ],
-      "recipient": true
+      "reach": "recipient"
     }
   },
   "title": "Discord",

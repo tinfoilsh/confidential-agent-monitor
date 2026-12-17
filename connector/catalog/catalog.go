@@ -31,25 +31,18 @@ type Preset struct {
 	Source    json.RawMessage               `json:"-"`
 }
 
-func (p *Preset) Public() []string {
-	return p.kinds(func(k facts.ResourceKind) bool { return k.Public })
-}
-
-func (p *Preset) Recipients() []string {
-	return p.kinds(func(k facts.ResourceKind) bool { return k.Recipient })
-}
-
-func (p *Preset) kinds(flagged func(facts.ResourceKind) bool) []string {
-	kinds := []string{}
-	for _, kind := range slices.Sorted(maps.Keys(p.Kinds)) {
+// Each kind's reach, or that of the nearest kind holding it.
+func (p *Preset) Reach() map[string]string {
+	reach := map[string]string{}
+	for kind := range p.Kinds {
 		for k := kind; k != ""; k = p.Kinds[k].Parent {
-			if flagged(p.Kinds[k]) {
-				kinds = append(kinds, kind)
+			if r := p.Kinds[k].Reach; r != "" {
+				reach[kind] = r
 				break
 			}
 		}
 	}
-	return kinds
+	return reach
 }
 
 type Catalog struct {
@@ -82,7 +75,7 @@ func Decode(raw []byte) (*Preset, error) {
 	}
 	for kind, k := range p.Kinds {
 		parent, ok := p.Kinds[k.Parent]
-		valid := len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*") && parent.IgnoreCase == k.IgnoreCase)
+		valid := slices.Contains([]string{"", facts.ReachPublic, facts.ReachRecipient}, k.Reach) && len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*") && parent.IgnoreCase == k.IgnoreCase)
 		for _, list := range k.Names {
 			for i, name := range list {
 				parameter, path := strings.CutSuffix(name, "*")
@@ -90,7 +83,7 @@ func Decode(raw []byte) (*Preset, error) {
 			}
 		}
 		if !valid {
-			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, and a parent with fewer that is not a path and agrees on ignore_case", kind)
+			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, a parent with fewer that is not a path and agrees on ignore_case, and a reach of public or recipient if any", kind)
 		}
 	}
 	return &p, nil

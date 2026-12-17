@@ -28,6 +28,11 @@ type Operation struct {
 
 const CustomAction = "request"
 
+const (
+	ReachPublic    = "public"
+	ReachRecipient = "recipient"
+)
+
 // Resource is an object a request acts on, such as a repository, named by its values joined by /, such as acme/api, or unnamed where the request does not say which.
 type Resource struct {
 	Kind string `json:"kind"`
@@ -42,10 +47,8 @@ type ResourceKind struct {
 	Names [][]string `json:"names"`
 	// The kind whose resources hold this kind's, each named by the start of the names of those it holds.
 	Parent string `json:"parent,omitempty"`
-	// Resources of the kind are public unless the connection's private patterns match them.
-	Public bool `json:"public,omitempty"`
-	// Resources of the kind, such as users, receive what a request delivers, which reaches anyone unless the connection's private patterns match them.
-	Recipient bool `json:"recipient,omitempty"`
+	// Resources of a public kind are public, and those of a recipient kind, such as users, receive what a request delivers, which reaches anyone, unless the connection's private patterns match them.
+	Reach string `json:"reach,omitempty"`
 	// Names that differ only in letter case name the same resource.
 	IgnoreCase bool `json:"ignore_case,omitempty"`
 }

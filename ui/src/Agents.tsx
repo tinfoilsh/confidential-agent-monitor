@@ -952,7 +952,7 @@ export function AgentConnectionAccess(props: {
     Object.entries(owner.presetOf(m.view()!, props.connection).resources ?? {})
       .sort(
         ([, a], [, b]) =>
-          Number(!!a.recipient) - Number(!!b.recipient) ||
+          Number(a.reach === "recipient") - Number(b.reach === "recipient") ||
           a.names[0].length - b.names[0].length,
       )
       .map(([kind]) => kind);

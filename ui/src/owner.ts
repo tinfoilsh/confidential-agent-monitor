@@ -148,7 +148,7 @@ export type Preset = {
 };
 export type ResourceKind = {
   names: string[][];
-  recipient?: boolean;
+  reach?: "public" | "recipient";
   ignore_case?: boolean;
 };
 export type Label = {

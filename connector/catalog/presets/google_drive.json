@@ -301,7 +301,7 @@
           "recipient"
         ]
       ],
-      "recipient": true,
+      "reach": "recipient",
       "ignore_case": true
     }
   },

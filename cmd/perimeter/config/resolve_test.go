@@ -31,8 +31,8 @@ const (
 	boundKind          = "repository"
 	boundParent        = "organization"
 	boundPath          = "branch"
-	boundPreset        = `{"title":"T","resources":{"` + boundParent + `":{"names":[["org"],["to"]],"recipient":true,"ignore_case":true},
-		"` + boundKind + `":{"names":[["org","repo"]],"parent":"` + boundParent + `","public":true,"ignore_case":true},
+	boundPreset        = `{"title":"T","resources":{"` + boundParent + `":{"names":[["org"],["to"]],"reach":"recipient","ignore_case":true},
+		"` + boundKind + `":{"names":[["org","repo"]],"parent":"` + boundParent + `","reach":"public","ignore_case":true},
 		"` + boundPath + `":{"names":[["org","repo","branch*"]],"parent":"` + boundKind + `","ignore_case":true}},"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
@@ -195,7 +195,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
 				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, f.Resources), Approved: approved},
-				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.Preset(boundConnection).Public(), Recipients: c.Preset(boundConnection).Recipients()}})
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Reach: c.Preset(boundConnection).Reach()}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -358,7 +358,7 @@ func TestPrivateGlobsDecideWhoDataReaches(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Public: preset.Public(), Recipients: preset.Recipients()}})
+		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Reach: preset.Reach()}})
 		if err != nil || d.SendsTo != q.want {
 			t.Errorf("%s on %v reaches %s (%v), want %s", q.action, q.params, d.SendsTo, err, q.want)
 		}

@@ -475,7 +475,7 @@
           "recipient"
         ]
       ],
-      "recipient": true
+      "reach": "recipient"
     }
   },
   "title": "Airtable",

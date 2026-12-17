@@ -183,10 +183,9 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns    format.Label `json:"returns"`
-	SendsTo    string       `json:"sends_to"`
-	Public     []string     `json:"public"`
-	Recipients []string     `json:"recipients"`
+	Returns format.Label      `json:"returns"`
+	SendsTo string            `json:"sends_to"`
+	Reach   map[string]string `json:"reach"`
 }
 
 // MarkPrivate marks each named resource private where one of the connection's private globs matches the nearest of it and
@@ -196,7 +195,7 @@ func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []fa
 	kinds, marked := c.kinds(connection), slices.Clone(resources)
 	for i, r := range marked {
 		chain := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
-		at := slices.IndexFunc(chain, func(h facts.Resource) bool { return kinds[h.Kind].Public || kinds[h.Kind].Recipient })
+		at := slices.IndexFunc(chain, func(h facts.Resource) bool { return kinds[h.Kind].Reach != "" })
 		marked[i].Private = at >= 0 && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
 			if kinds[chain[at].Kind].IgnoreCase {
 				pattern = strings.ToLower(pattern)
