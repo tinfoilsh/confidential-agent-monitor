@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
+	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
 const FactsVersion = 16
@@ -183,9 +184,24 @@ type AuthorizationInput struct {
 type ConnectionInput struct {
 	Returns format.Label `json:"returns"`
 	SendsTo string       `json:"sends_to"`
-	Private []string     `json:"private"`
 	// The kinds of resource that can be public.
 	Public []string `json:"public"`
+}
+
+// A private pattern holding any of these, or **, uses glob syntax the matcher does not read, so it covers every resource rather than none.
+const privateGlob = "?[{\\"
+
+// MarkPrivate marks each named resource of a kind that can be public that one of the connection's private patterns covers.
+func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []facts.Resource {
+	conn, _ := c.Connection(connection)
+	kinds, marked := c.kinds(connection), slices.Clone(resources)
+	for i, r := range marked {
+		k := kinds[r.Kind]
+		marked[i].Private = k.Public && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
+			return strings.ContainsAny(pattern, privateGlob) || strings.Contains(pattern, "**") || k.Matches(pattern, r.Name)
+		})
+	}
+	return marked
 }
 
 type Outcome string

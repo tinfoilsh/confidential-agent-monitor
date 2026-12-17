@@ -6347,7 +6347,8 @@
         [
           "owner"
         ]
-      ]
+      ],
+      "ignore_case": true
     },
     "repository": {
       "names": [
@@ -6356,7 +6357,9 @@
           "repo"
         ]
       ],
-      "public": true
+      "parent": "organization",
+      "public": true,
+      "ignore_case": true
     }
   },
   "title": "GitHub",

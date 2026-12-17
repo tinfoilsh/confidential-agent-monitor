@@ -25,8 +25,6 @@ const (
 	OwnerName          = "owner"
 	maxPolicyBytes     = 2 << 20
 	maxProposalChanges = 256
-	// The characters besides * that path.Match gives a meaning, which no resource selector may hold.
-	selectorReserved = "?[\\"
 )
 
 type ConnectionSpec struct {
@@ -39,7 +37,7 @@ type Access struct {
 	Level   Level           `json:"level,omitempty"`
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
-	// Access added for requests whose resources of a kind all match a selector, by kind, then selector, such as repository, then acme/api-*.
+	// Access to the resources of a kind that a selector covers, by kind, then selector, such as repository, then acme/api-*.
 	Resources map[string]map[string]ResourceAccess `json:"resources,omitempty"`
 }
 
@@ -200,24 +198,29 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 	return nil
 }
 
-func (c *Config) validateResources(at, connection string, resources map[string]map[string]ResourceAccess) error {
-	var kinds map[string]facts.ResourceKind
+func (c *Config) kinds(connection string) map[string]facts.ResourceKind {
 	if p := c.Preset(connection); p != nil {
-		kinds = p.Resources
+		return p.Resources
 	}
+	return nil
+}
+
+func (c *Config) validateResources(at, connection string, resources map[string]map[string]ResourceAccess) error {
+	kinds := c.kinds(connection)
 	for kind, selectors := range resources {
 		k, ok := kinds[kind]
-		if !ok || len(k.Names) == 0 {
+		if !ok {
 			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
 		}
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
-			segments := strings.Split(selector, "/")
-			if strings.ContainsAny(selector, selectorReserved) || len(segments) != len(k.Names[0]) || slices.Contains(segments, "") {
+			parts := k.Split(selector)
+			if len(parts) != len(k.Names[0]) || slices.Contains(parts, "") {
 				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(k.Names[0], "/"))
 			}
-			if g.Level == LevelOff || slices.Contains(slices.Collect(maps.Values(g.Actions)), ModeOff) {
-				return fmt.Errorf("%s only adds access, so it cannot be off", where)
+			// Anyone can take a name in an account that is not theirs.
+			if len(parts) > 1 && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
+				return fmt.Errorf("%s: write the first part of the %s in full, unless every part is *", where, kind)
 			}
 			if err := validateBlock(where, Access{Level: g.Level, Actions: g.Actions}); err != nil {
 				return err

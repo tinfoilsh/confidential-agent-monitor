@@ -466,7 +466,8 @@
           "base",
           "table"
         ]
-      ]
+      ],
+      "parent": "base"
     }
   },
   "title": "Airtable",

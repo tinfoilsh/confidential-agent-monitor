@@ -28,35 +28,146 @@ type Operation struct {
 
 const CustomAction = "request"
 
-// Resource is an object a request acts on, such as a repository, named by its values joined by /, such as acme/api.
+// Resource is an object a request acts on, such as a repository, named by its values joined by /, such as acme/api, or unnamed where the request does not say which.
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
+	// The connection's owner marked it private, though resources of its kind can be public.
+	Private bool `json:"private,omitempty"`
 }
 
 // A kind of resource that requests name, such as a repository. Each list of Names gives parameters whose values, joined by /, name one, such as owner then repo.
+// A last parameter written with a trailing *, such as path*, takes a value that may hold /.
 type ResourceKind struct {
 	Names [][]string `json:"names"`
-	// Resources of the kind are public unless the connection's private globs match them.
+	// The kind whose resources hold this kind's, each named by the start of the names of those it holds.
+	Parent string `json:"parent,omitempty"`
+	// Resources of the kind are public unless the connection's private patterns match them.
 	Public bool `json:"public,omitempty"`
+	// Names that differ only in letter case name the same resource.
+	IgnoreCase bool `json:"ignore_case,omitempty"`
 }
 
-// NameResources names a resource of each kind for each of its lists whose parameters all hold nonempty strings.
-func NameResources(kinds map[string]ResourceKind, parameters map[string]any) []Resource {
+// Split cuts a name into the kind's parts, the last taking the rest of the name where it is a path.
+func (k ResourceKind) Split(name string) []string {
+	if shape := k.Names[0]; strings.HasSuffix(shape[len(shape)-1], "*") {
+		return strings.SplitN(name, "/", len(shape))
+	}
+	return strings.Split(name, "/")
+}
+
+// Matches reports whether a pattern covers a name part by part, where * matches any run of characters and nothing else is special.
+func (k ResourceKind) Matches(pattern, name string) bool {
+	if k.IgnoreCase {
+		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
+	}
+	patterns, names := k.Split(pattern), k.Split(name)
+	if len(patterns) != len(names) || len(names) != len(k.Names[0]) || slices.Contains(names, "") {
+		return false
+	}
+	for i, p := range patterns {
+		if !wildcard(p, names[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func wildcard(pattern, name string) bool {
+	literals := strings.Split(pattern, "*")
+	if len(literals) == 1 {
+		return pattern == name
+	}
+	rest, ok := strings.CutPrefix(name, literals[0])
+	for _, literal := range literals[1 : len(literals)-1] {
+		if ok {
+			_, rest, ok = strings.Cut(rest, literal)
+		}
+	}
+	return ok && strings.HasSuffix(rest, literals[len(literals)-1])
+}
+
+// Ancestors lists the resources that hold a named resource, nearest first, each named by the start of its name.
+func Ancestors(kinds map[string]ResourceKind, r Resource) []Resource {
+	var held []Resource
+	parts := strings.Split(r.Name, "/")
+	for kind := kinds[r.Kind].Parent; kind != "" && r.Name != ""; kind = kinds[kind].Parent {
+		held = append(held, Resource{Kind: kind, Name: strings.Join(parts[:len(kinds[kind].Names[0])], "/")})
+	}
+	return held
+}
+
+// A list names a resource where the scope selects each of its parameters as a string or a list of strings.
+func selects(scope map[string]Selector, list []string) bool {
+	return !slices.ContainsFunc(list, func(name string) bool {
+		s, ok := scope[strings.TrimSuffix(name, "*")]
+		return !ok || !slices.Contains([]string{"", "string", "array"}, s.Type)
+	})
+}
+
+// ActsOn lists, unnamed, a resource of each kind whose names an operation selecting scope can give.
+func ActsOn(kinds map[string]ResourceKind, scope map[string]Selector) []Resource {
+	var kinded []Resource
+	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
+		if slices.ContainsFunc(kinds[kind].Names, func(list []string) bool { return selects(scope, list) }) {
+			kinded = append(kinded, Resource{Kind: kind})
+		}
+	}
+	return kinded
+}
+
+// NameResources names what a request acts on: for each list of a kind's names that the scope selects, a resource named by
+// the list's values, with one for each element of a list and none for an absent or empty list parameter. A missing value,
+// a / outside a path, or an empty, . or .. segment, which no real name holds, leaves it unnamed. A resource that holds
+// another named one is left out, as the request acts on what it holds.
+func NameResources(kinds map[string]ResourceKind, scope map[string]Selector, parameters map[string]any) []Resource {
 	var named []Resource
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
-		for _, list := range kinds[kind].Names {
-			values := make([]string, len(list))
-			for i, name := range list {
-				values[i], _ = parameters[name].(string)
+		k := kinds[kind]
+		for _, list := range k.Names {
+			if !selects(scope, list) {
+				continue
 			}
-			r := Resource{Kind: kind, Name: strings.Join(values, "/")}
-			if r.Name != "" && !slices.Contains(values, "") && !slices.Contains(named, r) {
-				named = append(named, r)
+			combinations := [][]string{nil}
+			for _, name := range list {
+				parameter, path := strings.CutSuffix(name, "*")
+				values := []any{parameters[parameter]}
+				if elements, ok := parameters[parameter].([]any); ok || parameters[parameter] == nil && scope[parameter].Type == "array" {
+					values = elements
+				}
+				var next [][]string
+				for _, c := range combinations {
+					for _, v := range values {
+						s, _ := v.(string)
+						if segments := strings.Split(s, "/"); len(segments) > 1 && !path || slices.ContainsFunc(segments, func(segment string) bool { return segment == "" || segment == "." || segment == ".." }) {
+							s = ""
+						}
+						next = append(next, append(slices.Clone(c), s))
+					}
+				}
+				combinations = next
+			}
+			for _, values := range combinations {
+				r := Resource{Kind: kind}
+				if !slices.Contains(values, "") {
+					r.Name = strings.Join(values, "/")
+				}
+				if k.IgnoreCase {
+					r.Name = strings.ToLower(r.Name)
+				}
+				if !slices.Contains(named, r) {
+					named = append(named, r)
+				}
 			}
 		}
 	}
-	return named
+	held := map[Resource]bool{}
+	for _, r := range named {
+		for _, a := range Ancestors(kinds, r) {
+			held[a] = true
+		}
+	}
+	return slices.DeleteFunc(named, func(r Resource) bool { return held[r] })
 }
 
 type Observation struct {

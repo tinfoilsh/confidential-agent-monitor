@@ -69,6 +69,19 @@ func Decode(raw []byte) (*Preset, error) {
 	if p.Catalog == nil {
 		return nil, errors.New("catalog must be an object")
 	}
+	for kind, k := range p.Resources {
+		parent, ok := p.Resources[k.Parent]
+		valid := len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*"))
+		for _, list := range k.Names {
+			for i, name := range list {
+				parameter, path := strings.CutSuffix(name, "*")
+				valid = valid && len(list) == len(k.Names[0]) && parameter != "" && path == (i == len(list)-1 && strings.HasSuffix(k.Names[0][i], "*"))
+			}
+		}
+		if !valid {
+			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, and a parent with fewer that is not a path", kind)
+		}
+	}
 	return &p, nil
 }
 

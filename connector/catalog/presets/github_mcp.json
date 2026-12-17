@@ -1,6 +1,6 @@
 {
   "title": "GitHub",
-  "resources": {"organization": {"names": [["owner"]]}, "repository": {"names": [["owner", "repo"]], "public": true}},
+  "resources": {"organization": {"names": [["owner"]], "ignore_case": true}, "repository": {"names": [["owner", "repo"]], "parent": "organization", "public": true, "ignore_case": true}},
   "catalog": {
     "group": "mcp",
     "order": 42,

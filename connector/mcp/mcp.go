@@ -241,7 +241,8 @@ func (r *Request) Describe(s *Setup) (facts.Observation, error) {
 		scope, err := facts.Select(p.scope, args)
 		maps.Copy(f.Parameters, scope)
 		f.Scope = facts.Project(scope, p.Grant)
-		f.Resources = facts.NameResources(s.resources, scope)
+		_, pinned := s.Pin.pinned()
+		f.Resources = facts.NameResources(s.resources, p.selectable(pinned[r.Tool]), scope)
 		return f, err
 	}
 	return f, nil
@@ -287,27 +288,11 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	if err := errors.Join(json.Unmarshal(config, &setup), json.Unmarshal(definition, &preset)); err != nil || setup.Pin == nil {
 		return nil, err
 	}
-	var scope []facts.Compiled
-	if preset.MCP != nil {
-		scope = preset.MCP.scope
-	}
 	ops := map[string]facts.Observation{}
 	for _, t := range setup.Pin.Tools {
 		readOnly, destructive := toolHints(t)
 		op := toolOperation(t.Name, readOnly, destructive, preset.Catalog.Actions)
-		listed := facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name)}
-		// A listed tool names the kinds of resource that a call giving every argument its schema declares would.
-		schema, _ := t.InputSchema.(map[string]any)
-		declared, _ := schema["properties"].(map[string]any)
-		arguments := map[string]any{}
-		for name := range declared {
-			arguments[name] = name
-		}
-		named, _ := facts.Select(scope, arguments)
-		for _, r := range facts.NameResources(preset.Resources, named) {
-			listed.Resources = append(listed.Resources, facts.Resource{Kind: r.Kind})
-		}
-		ops[op.Action] = listed
+		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: facts.ActsOn(preset.Resources, preset.MCP.selectable(t))}
 	}
 	return ops, nil
 }
@@ -326,6 +311,32 @@ type Placement struct {
 	Prefix string `json:"prefix,omitempty"`
 	Query  string `json:"query,omitempty"`
 	Basic  string `json:"basic,omitempty"`
+}
+
+// A tool selects each parameter of the scope whose argument its pinned input schema declares, or any if it is not pinned,
+// and a parameter is a list only where that schema says its argument is one too.
+func (p *Preset) selectable(t *sdk.Tool) map[string]facts.Selector {
+	if p == nil {
+		return nil
+	}
+	var properties map[string]any
+	if t != nil {
+		schema, _ := t.InputSchema.(map[string]any)
+		properties, _ = schema["properties"].(map[string]any)
+	}
+	scope := map[string]facts.Selector{}
+	for name, s := range p.Scope {
+		argument, _, nested := strings.Cut(strings.TrimPrefix(s.At, "/"), "/")
+		property, declared := properties[argument]
+		if t != nil && !declared {
+			continue
+		}
+		if schema, _ := property.(map[string]any); s.Type == "array" && (nested || schema["type"] != "array") {
+			s.Type = ""
+		}
+		scope[name] = s
+	}
+	return scope
 }
 
 func (p *Preset) UnmarshalJSON(raw []byte) error {

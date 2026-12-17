@@ -47,37 +47,35 @@ denied_mode := {"mode": "off", "from": "the Perimeter"}
 
 mode_of(effect) := object.get(auth.modes, effect, denied_mode)
 
-# Each resource the request names of a kind that can be public, such as acme/api.
-named contains r.name if {
+# Each resource the request acts on of a kind that can be public, such as acme/api, unnamed where it does not say which.
+exposed contains r if {
 	some r in facts.resources
 	r.kind in conn.public
 }
 
-# The owner marks resources private with globs such as tinfoilsh/*, in any case; any other named resource is public.
-public_names contains name if {
-	some name in named
-	count({p | some p in conn.private; glob.match(lower(p), ["/"], lower(name))}) == 0
-}
-
-# Every resource the request acts on is named and public.
+# The owner marks resources private with patterns such as tinfoilsh/*; any other named resource is public.
 public if {
-	count(named) != 0
-	public_names == named
+	count(exposed) != 0
+	every r in exposed {
+		r.name != ""
+		not r.private
+	}
 }
 
-# Data stored in a public resource reaches anyone, whatever the connector hints; so does data stored where the request
-# names none of the resources it acts on, which may be public, and a delivery to unnamed recipients.
+# Data stored in a resource that may be public reaches anyone, whatever the connector hints; so does data stored where the
+# request acts on no resource of a public kind, which may be one, and a delivery to unnamed recipients.
 sends_to := "anyone" if {
 	stores
-	count(public_names) != 0
+	some r in exposed
+	not r.private
 } else := "anyone" if {
 	stores
 	count(conn.public) != 0
-	count(named) == 0
+	count(exposed) == 0
 } else := "anyone" if {
 	flow.sends_to == ""
 	delivers
-	count(named) == 0
+	count(exposed) == 0
 } else := conn.sends_to if {
 	flow.sends_to in {"", "connection"}
 } else := flow.sends_to

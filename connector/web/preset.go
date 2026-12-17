@@ -124,11 +124,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
-		// A listed operation names only the kinds of resource it acts on.
-		for kind := range o.names(preset.Resources) {
-			listed.Resources = append(listed.Resources, facts.Resource{Kind: kind})
-		}
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Resources: facts.ActsOn(preset.Resources, o.selectors())}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
 			listed.Title = id
@@ -247,20 +243,12 @@ type Operation struct {
 	Sends        json.RawMessage     `json:"sends,omitempty"`
 }
 
-// A list names a kind's resource only where the operation selects all of its parameters from every request as strings.
-func (o Operation) names(kinds map[string]facts.ResourceKind) map[string]facts.ResourceKind {
-	named := map[string]facts.ResourceKind{}
-	for kind, k := range kinds {
-		for _, list := range k.Names {
-			if !slices.ContainsFunc(list, func(name string) bool {
-				s, ok := o.Scope[name]
-				return !ok || s.Optional || s.Type != "" && s.Type != "string"
-			}) {
-				named[kind] = facts.ResourceKind{Names: append(named[kind].Names, list)}
-			}
-		}
+func (o Operation) selectors() map[string]facts.Selector {
+	scope := map[string]facts.Selector{}
+	for name, s := range o.Scope {
+		scope[name] = s.Selector
 	}
-	return named
+	return scope
 }
 
 type GraphQLMatch struct {
@@ -828,7 +816,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	f.Title = fmt.Sprintf("%s: %s", config.title, o.ID)
 	f.Parameters = parameters
 	f.Scope = grant
-	f.Resources = facts.NameResources(o.names(config.resources), parameters)
+	f.Resources = facts.NameResources(config.resources, o.selectors(), parameters)
 	f.Shared = map[string]string{}
 	for name, s := range o.Scope {
 		switch parameters[name].(type) {
