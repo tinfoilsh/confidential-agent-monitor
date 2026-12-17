@@ -74,6 +74,7 @@ and `optional`. Missing optional values are accepted; present values must have
 the declared type. The default type is `string`. Unknown configuration fields
 are rejected.
 An HTTP `array` selector with `split`, such as `","`, reads a list written as one string, split at those characters and at whitespace.
+A Git push's body reads as `{"branches": [...]}`, the branches its commands update, or one empty name where it cannot read every command.
 
 Each connector describes its own parsed requests in Go. HTTP and GraphQL matching
 live in `connector/web`; MCP argument selection lives in `connector/mcp`.
