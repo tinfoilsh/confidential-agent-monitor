@@ -1036,6 +1036,9 @@
         ],
         [
           "channel"
+        ],
+        [
+          "webhook_channel_id"
         ]
       ]
     },
@@ -1048,19 +1051,27 @@
           "guild"
         ]
       ]
+    },
+    "user": {
+      "names": [
+        [
+          "recipient"
+        ]
+      ],
+      "recipient": true
     }
   },
   "title": "Discord",
   "http": {
     "operations": {
       "action_guild_join_request": {"action":"guilds.requests.write","body":"json","effects":["write"],"method":"PATCH","origin":"https://discord.com","path":"/api/v10/guilds/{guild_id}/requests/{request_id}","scope":{"guild_id":{"at":"guild_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"request_id":{"at":"request_id","from":"path"}}},
-      "add_group_dm_user": {"action":"channels.recipients.share","body":"json","effects":["share"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/channels/{channel_id}/recipients/{user_id}","scope":{"channel_id":{"at":"channel_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
-      "add_guild_member": {"action":"guilds.members.admin","body":"json","effects":["admin"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/guilds/{guild_id}/members/{user_id}","scope":{"guild_id":{"at":"guild_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
+      "add_group_dm_user": {"action":"channels.recipients.share","body":"json","effects":["share"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/channels/{channel_id}/recipients/{user_id}","scope":{"channel_id":{"at":"channel_id","from":"path"},"recipient":{"at":"user_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
+      "add_guild_member": {"action":"guilds.members.admin","body":"json","effects":["admin"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/guilds/{guild_id}/members/{user_id}","scope":{"guild_id":{"at":"guild_id","from":"path"},"recipient":{"at":"user_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
       "add_guild_member_role": {"action":"guilds.members.roles.admin","effects":["admin"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/guilds/{guild_id}/members/{user_id}/roles/{role_id}","scope":{"guild_id":{"at":"guild_id","from":"path"},"role_id":{"at":"role_id","from":"path"},"user_id":{"at":"user_id","from":"path"}}},
       "add_invite_target_user": {"action":"invites.target_users.share","effects":["share"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/invites/{code}/target-users/{user_id}","scope":{"code":{"at":"code","from":"path"},"user_id":{"at":"user_id","from":"path"}}},
       "add_lobby_member": {"action":"lobbies.members.admin","body":"json","effects":["admin"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/lobbies/{lobby_id}/members/{user_id}","scope":{"lobby_id":{"at":"lobby_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
       "add_my_message_reaction": {"action":"channels.messages.reactions.me.send","effects":["send"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me","scope":{"channel_id":{"at":"channel_id","from":"path"},"emoji_name":{"at":"emoji_name","from":"path"},"message_id":{"at":"message_id","from":"path"}}},
-      "add_thread_member": {"action":"channels.thread_members.share","effects":["share"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/channels/{channel_id}/thread-members/{user_id}","path_patterns":{"user_id":"(0|[1-9][0-9]*)"},"scope":{"channel_id":{"at":"channel_id","from":"path"},"user_id":{"at":"user_id","from":"path"}}},
+      "add_thread_member": {"action":"channels.thread_members.share","effects":["share"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/channels/{channel_id}/thread-members/{user_id}","path_patterns":{"user_id":"(0|[1-9][0-9]*)"},"scope":{"channel_id":{"at":"channel_id","from":"path"},"recipient":{"at":"user_id","from":"path"},"user_id":{"at":"user_id","from":"path"}}},
       "applications_get_activity_instance": {"action":"applications.activity_instances.read","effects":["read"],"method":"GET","origin":"https://discord.com","path":"/api/v10/applications/{application_id}/activity-instances/{instance_id}","scope":{"application_id":{"at":"application_id","from":"path"},"instance_id":{"at":"instance_id","from":"path"}}},
       "ban_user_from_guild": {"action":"guilds.bans.write","body":"json","effects":["write"],"method":"PUT","origin":"https://discord.com","path":"/api/v10/guilds/{guild_id}/bans/{user_id}","scope":{"guild_id":{"at":"guild_id","from":"path"},"request":{"at":"","from":"body","type":"object"},"user_id":{"at":"user_id","from":"path"}}},
       "bot_partner_sdk_token": {"action":"partner_sdk.token.bot.admin","body":"json","effects":["admin"],"method":"POST","origin":"https://discord.com","path":"/api/v10/partner-sdk/token/bot","scope":{"external_user_id":{"at":"/external_user_id","from":"body"},"request":{"at":"","from":"body","type":"object"}}},
