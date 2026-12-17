@@ -278,18 +278,36 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 		Pin *Snapshot `json:"pin"`
 	}
 	var preset struct {
+		MCP     *Preset `json:"mcp"`
 		Catalog struct {
 			Actions map[string]catalogAction `json:"actions"`
 		} `json:"catalog"`
+		Resources map[string]facts.ResourceKind `json:"resources"`
 	}
 	if err := errors.Join(json.Unmarshal(config, &setup), json.Unmarshal(definition, &preset)); err != nil || setup.Pin == nil {
 		return nil, err
+	}
+	var scope []facts.Compiled
+	if preset.MCP != nil {
+		scope = preset.MCP.scope
 	}
 	ops := map[string]facts.Observation{}
 	for _, t := range setup.Pin.Tools {
 		readOnly, destructive := toolHints(t)
 		op := toolOperation(t.Name, readOnly, destructive, preset.Catalog.Actions)
-		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name)}
+		listed := facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name)}
+		// A listed tool names the kinds of resource that a call giving every argument its schema declares would.
+		schema, _ := t.InputSchema.(map[string]any)
+		declared, _ := schema["properties"].(map[string]any)
+		arguments := map[string]any{}
+		for name := range declared {
+			arguments[name] = name
+		}
+		named, _ := facts.Select(scope, arguments)
+		for _, r := range facts.NameResources(preset.Resources, named) {
+			listed.Resources = append(listed.Resources, facts.Resource{Kind: r.Kind})
+		}
+		ops[op.Action] = listed
 	}
 	return ops, nil
 }
