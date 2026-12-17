@@ -20,10 +20,6 @@ type Slots interface {
 	Answer(r *http.Request, origin string, form url.Values, placeholder func(string) string) http.HandlerFunc
 }
 
-type resourceKind struct {
-	Names [][]string `json:"names"`
-}
-
 func Parse(config, definition, options json.RawMessage, slots func(json.RawMessage) (Slots, error)) (*Setup, error) {
 	var c struct {
 		Hosts     []string        `json:"hosts"`
@@ -52,9 +48,9 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
 	var preset struct {
-		Title     string                  `json:"title"`
-		HTTP      *Preset                 `json:"http"`
-		Resources map[string]resourceKind `json:"resources"`
+		Title     string                        `json:"title"`
+		HTTP      *Preset                       `json:"http"`
+		Resources map[string]facts.ResourceKind `json:"resources"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {

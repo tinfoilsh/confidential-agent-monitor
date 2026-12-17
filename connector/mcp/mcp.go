@@ -38,7 +38,7 @@ type Setup struct {
 	Preset *Preset   `json:"-"`
 
 	actions   map[string]catalogAction
-	resources map[string][][]string
+	resources map[string]facts.ResourceKind
 }
 
 type catalogAction struct {
@@ -83,9 +83,7 @@ func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 		Catalog struct {
 			Actions map[string]catalogAction `json:"actions"`
 		} `json:"catalog"`
-		Resources map[string]struct {
-			Names [][]string `json:"names"`
-		} `json:"resources"`
+		Resources map[string]facts.ResourceKind `json:"resources"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
@@ -99,10 +97,7 @@ func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 	if _, password := u.User.Password(); password {
 		return errURL
 	}
-	setup.Preset, setup.actions, setup.resources = preset.MCP, preset.Catalog.Actions, map[string][][]string{}
-	for kind, k := range preset.Resources {
-		setup.resources[kind] = k.Names
-	}
+	setup.Preset, setup.actions, setup.resources = preset.MCP, preset.Catalog.Actions, preset.Resources
 	return nil
 }
 

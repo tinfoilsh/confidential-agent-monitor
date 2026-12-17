@@ -107,7 +107,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		HTTP *struct {
 			Operations map[string]Operation `json:"operations"`
 		} `json:"http"`
-		Resources map[string]resourceKind `json:"resources"`
+		Resources map[string]facts.ResourceKind `json:"resources"`
 	}
 	if err := json.Unmarshal(definition, &preset); err != nil || preset.HTTP == nil {
 		return nil, err
@@ -248,15 +248,15 @@ type Operation struct {
 }
 
 // A list names a kind's resource only where the operation selects all of its parameters from every request as strings.
-func (o Operation) names(kinds map[string]resourceKind) map[string][][]string {
-	named := map[string][][]string{}
+func (o Operation) names(kinds map[string]facts.ResourceKind) map[string]facts.ResourceKind {
+	named := map[string]facts.ResourceKind{}
 	for kind, k := range kinds {
 		for _, list := range k.Names {
 			if !slices.ContainsFunc(list, func(name string) bool {
 				s, ok := o.Scope[name]
 				return !ok || s.Optional || s.Type != "" && s.Type != "string"
 			}) {
-				named[kind] = append(named[kind], list)
+				named[kind] = facts.ResourceKind{Names: append(named[kind].Names, list)}
 			}
 		}
 	}

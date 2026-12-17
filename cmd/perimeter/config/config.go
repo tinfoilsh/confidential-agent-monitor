@@ -195,7 +195,7 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 }
 
 func (c *Config) validateResources(at, connection string, resources map[string]map[string]Access) error {
-	var kinds map[string]catalog.ResourceKind
+	var kinds map[string]facts.ResourceKind
 	if p := c.Preset(connection); p != nil {
 		kinds = p.Resources
 	}

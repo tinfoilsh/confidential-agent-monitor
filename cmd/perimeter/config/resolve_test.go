@@ -203,7 +203,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 						continue
 					}
 					full := boundFacts{Version: FactsVersion, Kind: q.kind, Principal: facts.Principal{Name: name, Groups: groups}, Service: conn.Preset, Connection: boundConnection,
-						Operation: q.op, Parameters: maps.Clone(q.params), Resources: facts.NameResources(map[string][][]string{"repository": {{"repo"}}}, q.params), Label: format.Label{Audience: pick(Audiences), Trust: pick(Trusts)},
+						Operation: q.op, Parameters: maps.Clone(q.params), Resources: facts.NameResources(preset.Resources, q.params), Label: format.Label{Audience: pick(Audiences), Trust: pick(Trusts)},
 						Flow: boundFlow{SendsTo: pick(append([]string{"", SendsToConnection}, Audiences...)), Returns: format.Label{Audience: pick(append([]string{""}, Audiences...)), Trust: pick(append([]string{""}, Trusts...))}}}
 					if full.Parameters == nil {
 						full.Parameters = map[string]any{}

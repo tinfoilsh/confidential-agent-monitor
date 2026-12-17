@@ -24,18 +24,11 @@ var Shipped, _ = fs.Sub(embedded, "presets")
 var fragmentKey = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 
 type Preset struct {
-	Title     string                  `json:"title"`
-	Catalog   *Catalog                `json:"catalog"`
-	Resources map[string]ResourceKind `json:"resources,omitempty"`
-	Fragments map[string]string       `json:"fragments,omitempty"`
-	Source    json.RawMessage         `json:"-"`
-}
-
-// A kind of resource that requests name, such as a repository. Each list of Names gives parameters whose values, joined by /, name one, such as owner then repo.
-type ResourceKind struct {
-	Names [][]string `json:"names"`
-	// Resources of the kind are public unless the connection's private globs match them.
-	Public bool `json:"public,omitempty"`
+	Title     string                        `json:"title"`
+	Catalog   *Catalog                      `json:"catalog"`
+	Resources map[string]facts.ResourceKind `json:"resources,omitempty"`
+	Fragments map[string]string             `json:"fragments,omitempty"`
+	Source    json.RawMessage               `json:"-"`
 }
 
 func (p *Preset) Public() []string {

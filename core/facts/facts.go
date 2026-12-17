@@ -34,11 +34,18 @@ type Resource struct {
 	Name string `json:"name"`
 }
 
+// A kind of resource that requests name, such as a repository. Each list of Names gives parameters whose values, joined by /, name one, such as owner then repo.
+type ResourceKind struct {
+	Names [][]string `json:"names"`
+	// Resources of the kind are public unless the connection's private globs match them.
+	Public bool `json:"public,omitempty"`
+}
+
 // NameResources names a resource of each kind for each of its lists whose parameters all hold nonempty strings.
-func NameResources(kinds map[string][][]string, parameters map[string]any) []Resource {
+func NameResources(kinds map[string]ResourceKind, parameters map[string]any) []Resource {
 	var named []Resource
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
-		for _, list := range kinds[kind] {
+		for _, list := range kinds[kind].Names {
 			values := make([]string, len(list))
 			for i, name := range list {
 				values[i], _ = parameters[name].(string)
