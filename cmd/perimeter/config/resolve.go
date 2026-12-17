@@ -121,16 +121,20 @@ type tiers struct {
 	floored bool
 }
 
-func (t tiers) all() []block { return append(slices.Concat(t.blocks...), t.grants...) }
-
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	// An action with no known effects is decided as an unrecognized request is.
 	if len(effects) == 0 {
 		effects = []string{EffectUnknown}
 	}
-	var ceiling *Setting
-	if t.floored && unmatched(lineage, effects) {
-		ceiling = floor(t.all())
+	// An unrecognized request gets no more of the tiers than their strictest entry, nor of a grant than its own.
+	capped := func(s Setting, blocks ...[]block) Setting {
+		if !t.floored || !unmatched(lineage, effects) {
+			return s
+		}
+		if c := floor(blocks); c != nil && modeRank[c.Mode] < modeRank[s.Mode] {
+			return *c
+		}
+		return s
 	}
 	modes := map[string]Setting{}
 	for _, e := range effects {
@@ -146,13 +150,12 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 				break
 			}
 		}
+		s = capped(s, t.blocks...)
 		for _, b := range t.grants {
-			if m, ok := b.cover(lineage, e); ok && modeRank[m.Mode] > modeRank[s.Mode] {
+			m, ok := b.cover(lineage, e)
+			if m = capped(m, []block{b}); ok && modeRank[m.Mode] > modeRank[s.Mode] {
 				s = m
 			}
-		}
-		if ceiling != nil && modeRank[ceiling.Mode] < modeRank[s.Mode] {
-			s = *ceiling
 		}
 		modes[e] = s
 	}
@@ -163,9 +166,9 @@ func unmatched(lineage, effects []string) bool {
 	return slices.Contains(effects, EffectUnknown) || slices.Equal(lineage, []string{facts.CustomAction})
 }
 
-func floor(blocks []block) *Setting {
+func floor(blocks [][]block) *Setting {
 	var worst *Setting
-	for _, b := range blocks {
+	for _, b := range slices.Concat(blocks...) {
 		for kind, entries := range map[string]map[string]Mode{"actions": b.access.Actions, "effects": b.access.Effects} {
 			for key, m := range entries {
 				if s := (Setting{m, tomlPath(b.path, kind, key)}); worst == nil || compareSettings(s, *worst) < 0 {
@@ -254,7 +257,7 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 			actions[a] = strictest(t.modes(catalog.Lineage(a), effects))
 		}
 	}
-	for _, b := range t.all() {
+	for _, b := range append(slices.Concat(t.blocks...), t.grants...) {
 		settle(b.access.Actions)
 		for _, selectors := range b.access.Resources {
 			for _, g := range selectors {
@@ -506,7 +509,7 @@ func loosened(was, now, writer tiers) bool {
 		}
 		return modeRank[s.Mode]
 	}
-	return rank(floor(now.all())) > max(rank(floor(was.all())), modeRank[writer.modes(nil, []string{EffectUnknown})[EffectUnknown].Mode])
+	return rank(floor(now.blocks)) > max(rank(floor(was.blocks)), modeRank[writer.modes(nil, []string{EffectUnknown})[EffectUnknown].Mode])
 }
 
 // One stack of a principal's blocks before and after a write, held against the writer's own.
