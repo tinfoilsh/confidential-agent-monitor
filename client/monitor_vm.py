@@ -4,6 +4,8 @@ import atexit
 import base64
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
+import curses
+from datetime import datetime
 import fcntl
 import getpass
 import hashlib
@@ -48,6 +50,13 @@ GUEST_CLI = ['python3', '/opt/monitor/perimeter', '--ssh-config', '/home/agent/.
 GUEST_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 AGENT_UID = 1000
 READY_SECONDS = 90
+ACTIVITY_POLL_SECONDS = 5
+ALLOW_MINUTES = 15
+ANSWERS = {ord("a"): ("once", 0, "Allowed once"), ord("t"): ("save", ALLOW_MINUTES, f"Allowed for {ALLOW_MINUTES} minutes"),
+           ord("d"): ("deny", 0, "Denied")}
+ACTIVITY_CONTROLS = f" ↑/↓ j/k move   a allow once   t allow for {ALLOW_MINUTES} min   d deny   q quit"
+STATE_COLORS = {"pending": curses.COLOR_YELLOW, "allowed": curses.COLOR_GREEN, "denied": curses.COLOR_RED,
+                "refused": curses.COLOR_RED, "revoked": curses.COLOR_RED}
 STOP_SECONDS = 10
 # A container's own state, kept in per-bunker volumes so a new image can replace the container.
 CONTAINER_VOLUMES = {'workspace': '/workspace', 'home': '/home/agent', 'monitor': '/var/lib/monitor'}
@@ -1143,15 +1152,117 @@ def revoke_identity(owner, name, public_key):
     owner.edit([{"path": ["identities", name], "delete": True}])
 
 
-def launch_vm(args, cli):
-    name = profile_name(args)
+def launch_profile(args):
     config_path = Path(args.client_config).expanduser().resolve()
     try:
-        profile = json.loads(private_read(config_path))["launch_profiles"][name]
+        profile = json.loads(private_read(config_path))["launch_profiles"][profile_name(args)]
     except (FileNotFoundError, KeyError) as error:
         raise Error("run perimeter setup first for this profile") from error
     if profile["version"] != 3:
         raise Error("this launch profile is from an older Perimeter; run perimeter setup with a new --profile")
+    return profile
+
+
+def activity_cells(record):
+    facts = record["facts"]
+    return (datetime.fromisoformat(record["time"]).astimezone().strftime("%b %d %H:%M:%S"), record["state"],
+            facts["principal"]["name"], facts["connection"] or "-", facts["title"] or (facts["operation"] or {}).get("id", ""))
+
+
+def answer(owner, record_id, decision, minutes):
+    path = "/requests/" + record_id
+    gaps = [] if decision == "deny" else [gap["id"] for gap in (owner.request(path=path).get("decision") or {}).get("gaps", [])]
+    owner.request("POST", {"decision": decision, "gaps": gaps, "minutes": minutes,
+                           "revision": owner.request(path="/policy")["revision"]}, path=path)
+
+
+def browse_activity(screen, owner):
+    def fit(text):
+        return text[:width - 1] + "…" if len(text) > width else text.ljust(width)
+
+    curses.curs_set(0)
+    if curses.has_colors():
+        curses.use_default_colors()
+        for color in range(1, 8):
+            curses.init_pair(color, color, -1)
+    records, waiting, row, top, status, key, due = [], set(), 0, 0, ("", 0), -1, 0
+    while key != ord("q"):
+        if key in (curses.KEY_UP, ord("k")):
+            row = max(row - 1, 0)
+        elif key in (curses.KEY_DOWN, ord("j")):
+            row = min(row + 1, max(len(records) - 1, 0))
+        selected = records[row]["id"] if records else None
+        if key in ANSWERS and selected:
+            decision, minutes, done = ANSWERS[key]
+            try:
+                answer(owner, selected, decision, minutes)
+                status, selected = (f"{done}: {activity_cells(records[row])[4]}", curses.COLOR_GREEN), None
+            except (Error, OSError) as error:
+                status = (str(error), curses.COLOR_RED)
+            due = 0
+        if time.monotonic() >= due:
+            due = time.monotonic() + ACTIVITY_POLL_SECONDS
+            try:
+                records = sorted(owner.request(path="/requests"), key=lambda record: record["state"] != "pending")
+            except (Error, OSError) as error:
+                status = (str(error), curses.COLOR_RED)
+            pending = {record["id"] for record in records if record["state"] == "pending"}
+            if pending - waiting:
+                curses.beep()
+            waiting = pending
+            ids = [record["id"] for record in records]
+            row = ids.index(selected) if row and selected in ids else 0
+        height, width = screen.getmaxyx()
+        rows = max(height - 2, 1)
+        approvals = len(waiting)
+        lines = [(f"── Approvals ({approvals}) ".ljust(width, "─"), curses.A_BOLD | curses.color_pair(curses.COLOR_YELLOW if approvals else curses.COLOR_GREEN)),
+                 *(range(approvals) or [("No pending requests to review right now.", curses.A_DIM)]),
+                 ("── Activity ".ljust(width, "─"), curses.A_BOLD | curses.color_pair(curses.COLOR_CYAN)), *range(approvals, len(records))]
+        at = lines.index(row) if records else 0
+        top = max(min(top, at - 1 if row else 0), at - rows + 1)
+        cells = [activity_cells(record) for record in records]
+        widths = [max(map(len, column)) for column in zip(*cells)]
+        screen.erase()
+        for y, line in enumerate(lines[top:top + rows]):
+            if isinstance(line, tuple):
+                screen.insnstr(y, 0, fit(line[0]), width, line[1])
+                continue
+            state = records[line]["state"]
+            attributes = (curses.A_REVERSE if line == row else 0) | (curses.A_BOLD if state == "pending" else 0)
+            text = "  ".join(value.ljust(size) for value, size in zip(cells[line], widths)).rstrip()
+            screen.insnstr(y, 0, fit(text), width, attributes)
+            screen.chgat(y, widths[0] + 2, len(state), attributes | curses.color_pair(STATE_COLORS.get(state, 0)))
+        screen.insnstr(height - 2, 0, fit(status[0]), width, curses.color_pair(status[1]))
+        screen.insnstr(height - 1, 0, fit(ACTIVITY_CONTROLS), width, curses.A_REVERSE)
+        screen.refresh()
+        screen.timeout(max(int((due - time.monotonic()) * 1000), 0))
+        key = screen.getch()
+    return 0
+
+
+def show_activity(args):
+    profile = launch_profile(args)
+    owner = open_owner(profile, Path(profile["root"]))[0]
+    if sys.stdin.isatty() and sys.stdout.isatty() and not (args.follow or args.json):
+        return curses.wrapper(browse_activity, owner)
+    seen = {}
+    while True:
+        records = owner.request(path="/requests")
+        for record in reversed(records):
+            if seen.get(record["id"]) == record["state"]:
+                continue
+            print(json.dumps(record) if args.json else "  ".join(activity_cells(record)))
+            if record["state"] == "pending" and sys.stdout.isatty():
+                print("\a", end="")
+        sys.stdout.flush()
+        if not args.follow:
+            return 0
+        seen = {record["id"]: record["state"] for record in records}
+        time.sleep(ACTIVITY_POLL_SECONDS)
+
+
+def launch_vm(args, cli):
+    profile = launch_profile(args)
     if args.name and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", args.name):
         raise Error("bunker name must contain only lowercase letters, digits and hyphens")
     root = Path(profile["root"])
@@ -1283,7 +1394,7 @@ def owner_policy(args):
     return 0
 
 
-COMMANDS = ("setup", "launch", "destroy", "stop", "export", "_vm-connect", "_agent")
+COMMANDS = ("setup", "launch", "destroy", "stop", "export", "activity", "_vm-connect", "_agent")
 
 
 def add_commands(commands, policy_commands):
@@ -1320,6 +1431,9 @@ def add_commands(commands, policy_commands):
     export.add_argument("--output", required=True, help="new archive file to create on this host")
     for command in (launch, destroy, stop, export):
         command.add_argument("--name", help="bunker identity name instead of one derived from the project directory")
+    activity = commands.add_parser("activity", help="browse and answer the Perimeter's recent requests as its owner; prints them, oldest first, outside a terminal")
+    activity.add_argument("--follow", action="store_true", help="print new and changed requests as lines; ring the terminal bell when one needs approval")
+    activity.add_argument("--json", action="store_true", help="print each request as a JSON line")
     proxy = commands.add_parser("_vm-connect")
     proxy.add_argument("socket")
     agent = commands.add_parser("_agent")
@@ -1343,6 +1457,8 @@ def command(args, cli):
         return owner_policy(args)
     if args.command == "setup":
         return setup_launch(args)
+    if args.command == "activity":
+        return show_activity(args)
     if args.command == "_vm-connect":
         return proxy(args.socket)
     if args.command == "_agent":
