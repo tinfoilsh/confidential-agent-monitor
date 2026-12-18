@@ -5,6 +5,7 @@ import {
   Show,
   Switch,
   createEffect,
+  createMemo,
   createSignal,
   lazy,
   onCleanup,
@@ -303,6 +304,11 @@ function Shell() {
                       {(key) => <PushToggle pushKey={key()} />}
                     </Show>
                   </div>
+                  <BrokenConnections
+                    open={
+                      kind() === "connection" ? parse(page())[1] : undefined
+                    }
+                  />
                   <Switch>
                     <Match when={section() === "connections"}>
                       <div class="page-header-tabs">
@@ -463,7 +469,7 @@ function PushToggle(props: { pushKey: string }) {
       title={
         subscription()
           ? "Stop notifying this device"
-          : "Notify this device when a request needs approval"
+          : "Notify this device when a request needs approval or a connection stops working"
       }
       onClick={() => void toggle().catch(m.report)}
     >
@@ -476,6 +482,41 @@ function PushToggle(props: { pushKey: string }) {
         {subscription() ? "Notifications on" : "Enable notifications"}
       </span>
     </button>
+  );
+}
+
+const BROKEN_NAMES = 3;
+
+// Every page names the broken connections, other than the one it shows.
+function BrokenConnections(props: { open?: string }) {
+  const m = useMonitor();
+  const names = createMemo(() =>
+    owner.brokenConnections(m.view()!).filter((name) => name !== props.open),
+  );
+  return (
+    <Show when={names().length}>
+      {(count) => (
+        <p class="attention-banner" role="status">
+          <Icon name="warning" />
+          <span>
+            {count()} {count() === 1 ? "connection needs" : "connections need"}{" "}
+            attention:{" "}
+            <For each={names().slice(0, BROKEN_NAMES)}>
+              {(name, i) => (
+                <>
+                  {i() ? ", " : ""}
+                  <a href={href("connection", name)}>{name}</a>
+                </>
+              )}
+            </For>
+            <Show when={count() > BROKEN_NAMES}>
+              {" and "}
+              <a href={href("connections")}>{count() - BROKEN_NAMES} more</a>
+            </Show>
+          </span>
+        </p>
+      )}
+    </Show>
   );
 }
 

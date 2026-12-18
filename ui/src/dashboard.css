@@ -578,6 +578,25 @@ summary + * {
   font-family: inherit;
   font-size: 16px;
 }
+.attention-banner {
+  max-width: calc(var(--page-width) - 48px);
+  margin: 16px auto 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--bad) 24%, var(--line));
+  border-radius: var(--card-radius);
+  background: color-mix(in srgb, var(--bad) 8%, var(--card));
+  color: var(--bad);
+}
+.attention-banner a {
+  color: inherit;
+  font-weight: 600;
+}
+.attention-banner a:hover {
+  text-decoration: underline;
+}
 .notify-button {
   flex: none;
   border-style: dashed;
