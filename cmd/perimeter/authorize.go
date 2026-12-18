@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/config"
-	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/connections"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/core"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
@@ -95,7 +94,7 @@ func identityCaller(a *stream) caller {
 type request struct {
 	kind     string
 	event    facts.Event
-	known    *requestFacts
+	known    *config.Facts
 	label    format.Label
 	approved []string
 	// The rules the last decision applied. One with uses applies while used reports fewer, or once the request has paid for it.
@@ -116,46 +115,9 @@ func (req *request) observation() (facts.Observation, error) {
 	return req.event.Decode()
 }
 
-type requestFacts struct {
-	Scope      map[string]any   `json:"-"`
-	Version    int              `json:"version"`
-	Kind       string           `json:"kind"`
-	Principal  facts.Principal  `json:"principal"`
-	Service    string           `json:"service"`
-	Connection string           `json:"connection"`
-	Operation  *facts.Operation `json:"operation"`
-	Parameters map[string]any   `json:"parameters"`
-	Resources  []facts.Resource `json:"resources,omitempty"`
-	Label      format.Label     `json:"label"`
-	Flow       connections.Flow `json:"flow"`
-	Title      string           `json:"title"`
-	Details    any              `json:"details"`
-	// Parameters that are values within Details, which an audit line holds only there.
-	Shared map[string]string `json:"-"`
-}
-
-// A request with no scope of its own is scoped by all its parameters.
-func (f *requestFacts) scope() map[string]any {
-	if f.Scope == nil {
-		return f.Parameters
-	}
-	return f.Scope
-}
-
-// The parameters and details enter the policy as decoded, without another encoding.
-func (f requestFacts) input() (map[string]any, error) {
-	parameters, details := f.Parameters, f.Details
-	f.Parameters, f.Details = nil, nil
-	in, err := facts.JSON[map[string]any](f)
-	if err == nil {
-		in["parameters"], in["details"] = parameters, details
-	}
-	return in, err
-}
-
 func (st *settings) latticesOn() bool { return st.Lattices.Confidentiality || st.Lattices.Integrity }
 
-func (st *settings) eventFacts(connection string, o facts.Observation, err error) (requestFacts, *refusal) {
+func (st *settings) eventFacts(connection string, o facts.Observation, err error) (config.Facts, *refusal) {
 	if connection == config.PerimeterConnection && err == nil {
 		return *st.callFacts(o), nil
 	}
@@ -163,16 +125,16 @@ func (st *settings) eventFacts(connection string, o facts.Observation, err error
 	if c != nil && err == nil {
 		return st.observationFacts(connection, o, c.Flow)
 	}
-	f := requestFacts{Parameters: o.Parameters, Resources: o.Resources, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared}
+	f := config.Facts{Parameters: o.Parameters, Resources: o.Resources, Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared}
 	if c == nil {
 		return f, errChanged
 	}
 	return f, refuse(format.CauseInvalid, err.Error())
 }
 
-func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) connections.Flow) (requestFacts, *refusal) {
+func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) config.Flow) (config.Facts, *refusal) {
 	conn, _ := st.Connection(connection)
-	f := requestFacts{Parameters: o.Parameters, Resources: st.Preset(connection).Kinds.MarkReach(o.Resources, conn.PolicyOptions.Private), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
+	f := config.Facts{Parameters: o.Parameters, Resources: st.Preset(connection).Kinds.MarkReach(o.Resources, conn.PolicyOptions.Private), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
 	// An operation with no effects would skip every access setting.
 	if o.Operation != nil && o.Operation.Effects != nil && !config.ValidEffects(o.Operation.Effects) {
 		return f, refuse(format.CauseInvalid, "an operation's effects must be one or more effects of the vocabulary")
@@ -186,7 +148,7 @@ func (st *settings) observationFacts(connection string, o facts.Observation, flo
 
 // The rules returned are those the decision applied; deciding leaves req as it was, so rechecks may run at once.
 func (st *settings) decide(ctx context.Context, p facts.Principal, connection string, req *request) (*record, map[string]config.Rule, *refusal) {
-	var f requestFacts
+	var f config.Facts
 	var refused *refusal
 	if req.known != nil {
 		f = *req.known
@@ -199,7 +161,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		f.Operation = nil
 		return &record{facts: &f, Scope: f.Scope}, nil, refused
 	}
-	in, err := f.input()
+	in, err := f.Input()
 	if err != nil {
 		return nil, nil, refuse(format.CauseInvalid, err.Error())
 	}
@@ -208,7 +170,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	rules := st.LiveRules(p.Name, connection)
 	maps.DeleteFunc(rules, func(id string, r config.Rule) bool {
 		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
-		return spent || !r.Covers(f.Operation, f.scope(), f.Parameters)
+		return spent || !r.Covers(f.Operation, f.RuleScope(), f.Parameters)
 	})
 	approved := slices.Clone(req.approved)
 	for _, r := range rules {
@@ -216,7 +178,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	}
 	input := config.DecisionInput{
 		Facts: in,
-		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, f.Resources),
+		Authorization: config.AuthorizationInput{Modes: st.EffectModes(f, rules),
 			Approved: approved},
 		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: st.Preset(connection).Kinds.Public()},
 	}
@@ -228,7 +190,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	return r, rules, nil
 }
 
-func (st *settings) completeFacts(f *requestFacts, p facts.Principal, connection, kind string, label format.Label) {
+func (st *settings) completeFacts(f *config.Facts, p facts.Principal, connection, kind string, label format.Label) {
 	f.Version, f.Kind = config.FactsVersion, kind
 	conn, _ := st.Connection(connection)
 	f.Service, f.Connection = conn.Preset, connection
@@ -238,7 +200,7 @@ func (st *settings) completeFacts(f *requestFacts, p facts.Principal, connection
 	}
 }
 
-func (st *settings) evaluate(ctx context.Context, p facts.Principal, label format.Label, connection, kind string, f *requestFacts) (*config.Decision, *refusal) {
+func (st *settings) evaluate(ctx context.Context, p facts.Principal, label format.Label, connection, kind string, f *config.Facts) (*config.Decision, *refusal) {
 	r, _, refused := st.decide(ctx, p, connection, &request{kind: kind, known: f, label: label, approved: []string{}})
 	if refused != nil {
 		return nil, refused
@@ -406,7 +368,7 @@ func (s held) awaitAnswer(ctx context.Context, r *record, fresh bool) (bool, *re
 
 func (s *state) admit(ctx context.Context, p facts.Principal, opening core.Request) (core.Watch, error) {
 	a := &stream{fingerprint: p.Key, name: p.Name, connection: opening.Connection, valid: opening.Valid}
-	req := &request{kind: config.KindAdmission, known: &requestFacts{
+	req := &request{kind: config.KindAdmission, known: &config.Facts{
 		Title:      "Open " + opening.Connection,
 		Parameters: map[string]any{"host": opening.Target.Host, "port": opening.Target.Port},
 		Details:    map[string]any{opening.Target.Network: map[string]any{"host": opening.Target.Host, "port": opening.Target.Port}},

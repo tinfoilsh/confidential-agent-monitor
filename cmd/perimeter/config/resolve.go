@@ -340,25 +340,25 @@ func (c *Config) Reaches(identity string, groups []string, connection string) bo
 }
 
 // A session opens on any live rule that allows or resource block; each request in it needs the ones that cover it.
-func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule, resources []facts.Resource) map[string]Setting {
-	if kind == KindAdmission {
-		rules = c.LiveRules(identity, connection)
+func (c *Config) EffectModes(f Facts, rules map[string]Rule) map[string]Setting {
+	if f.Kind == KindAdmission {
+		rules = c.LiveRules(f.Principal.Name, f.Connection)
 	}
-	return c.HeldModes(identity, groups, connection, op, kind, rules, resources)
+	return c.HeldModes(f, rules)
 }
 
 // HeldModes count only the rules given, a session's too.
-func (c *Config) HeldModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule, resources []facts.Resource) map[string]Setting {
-	t := c.tiersFor(identity, groups, connection, rules)
-	if kind == KindAdmission {
+func (c *Config) HeldModes(f Facts, rules map[string]Rule) map[string]Setting {
+	t := c.tiersFor(f.Principal.Name, f.Principal.Groups, f.Connection, rules)
+	if f.Kind == KindAdmission {
 		t.covering = []tiers{{blocks: [][]block{t.grants()}}}
 		return t.modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)
-	if op != nil && len(op.Effects) != 0 {
+	if op := f.Operation; op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
 	}
-	return c.naming(t, connection, resources).modes(lineage, effects)
+	return c.naming(t, f.Connection, f.Resources).modes(lineage, effects)
 }
 
 func (c *Config) ruleOperation(r Cover) *facts.Operation {

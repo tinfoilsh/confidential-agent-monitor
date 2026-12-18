@@ -758,7 +758,7 @@ type Enrollment struct {
 
 func (c *Config) ActionOff(p facts.Principal, action string) bool {
 	op := c.ResolveAction(PerimeterConnection, action)
-	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation, nil, nil)).Mode == ModeOff
+	return strictest(c.EffectModes(Facts{Principal: p, Connection: PerimeterConnection, Operation: op, Kind: KindOperation}, nil)).Mode == ModeOff
 }
 
 func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, fields map[string]func(json.RawMessage) error) ([]tomledit.Change, error) {

@@ -30,7 +30,7 @@ func ruleScope(parameters map[string]any) map[string]any {
 	return map[string]any{}
 }
 
-func (st *settings) callFacts(c facts.Observation) *requestFacts {
+func (st *settings) callFacts(c facts.Observation) *config.Facts {
 	c.Scope = ruleScope(c.Parameters)
 	if c.Operation != nil {
 		c.Title = st.Preset(config.PerimeterConnection).Catalog.Actions[c.Operation.Action].Title

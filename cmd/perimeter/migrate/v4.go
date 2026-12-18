@@ -42,7 +42,7 @@ type Notice struct {
 }
 
 // An effects entry in an access block beats its level, so each block takes what its level and every table in scope made of each effect.
-func upgradeV4[F any](plain []byte) ([]byte, *Migration, error) {
+func upgradeV4(plain []byte) ([]byte, *Migration, error) {
 	var v4 struct {
 		Version int    `json:"version"`
 		Policy  string `json:"policy"`
@@ -221,7 +221,7 @@ func upgradeV4[F any](plain []byte) ([]byte, *Migration, error) {
 		}
 	}
 	// One policy that no longer compiles would refuse every unlock, and setting aside only it could drop an approval another relies on.
-	_, broken := config.PreparePolicy[F](context.Background(), &config.Config{Policies: upgraded}, "")
+	_, broken := config.PreparePolicy(context.Background(), &config.Config{Policies: upgraded}, "")
 	for _, name := range slices.Sorted(maps.Keys(upgraded)) {
 		text := upgraded[name]
 		if broken != nil {

@@ -71,10 +71,10 @@ type record struct {
 	Minutes  int                `json:"minutes,omitempty"`
 
 	// The facts while the record is live; encoded once, when it is audited.
-	facts *requestFacts
+	facts *config.Facts
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
-	summary requestFacts
+	summary config.Facts
 	// Closed once the request waiting on the record has taken its answers.
 	taken chan struct{}
 }
@@ -92,10 +92,10 @@ type recordSummary struct {
 	Summary bool               `json:"summary"`
 	Reviews []Review           `json:"reviews,omitempty"`
 	Segment string             `json:"segment,omitempty"`
-	Facts   requestFacts       `json:"facts"`
+	Facts   config.Facts       `json:"facts"`
 }
 
-func (r *record) summaryFacts() (f requestFacts) {
+func (r *record) summaryFacts() (f config.Facts) {
 	switch {
 	case r.facts != nil:
 		f = *r.facts
@@ -181,7 +181,7 @@ type auditLine struct {
 }
 
 type storedFacts struct {
-	*requestFacts
+	*config.Facts
 	Parameters map[string]any    `json:"parameters"`
 	Shared     map[string]string `json:"shared,omitempty"`
 }
@@ -263,12 +263,12 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomled
 }
 
 // The owner holds everything; anyone else what their access allows outright without rules.
-func (s held) holds(c caller, f requestFacts) bool {
+func (s held) holds(c caller, f config.Facts) bool {
 	if c.Name == config.OwnerName {
 		return true
 	}
 	p, known := s.identities.Lookup(c.Key)
-	modes := s.settings.Load().HeldModes(p.Name, p.Groups, f.Connection, f.Operation, f.Kind, nil, nil)
+	modes := s.settings.Load().HeldModes(config.Facts{Principal: p, Connection: f.Connection, Operation: f.Operation, Kind: f.Kind}, nil)
 	return known && !slices.ContainsFunc(slices.Collect(maps.Values(modes)), func(m config.Setting) bool { return m.Mode != config.ModeAllow })
 }
 
@@ -381,7 +381,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			}
 			scope := audited
 			if r.facts != nil {
-				scope = r.facts.scope()
+				scope = r.facts.RuleScope()
 			}
 			return h.ruleChange(r, scope, input.Minutes)
 		}, check: func(h held) error {
@@ -624,7 +624,7 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 	if err != nil {
 		return "", nil, nil, err
 	}
-	raw, err := json.Marshal(requestFacts{Version: config.FactsVersion, Principal: p, Connection: target,
+	raw, err := json.Marshal(config.Facts{Version: config.FactsVersion, Principal: p, Connection: target,
 		Service: "policy-proposal", Title: reason, Parameters: map[string]any{},
 		Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(source, candidate)}}})
 	return candidate, cfg, raw, err
