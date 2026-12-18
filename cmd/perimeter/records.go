@@ -74,7 +74,7 @@ type record struct {
 	facts *requestFacts
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
-	summary summaryFacts
+	summary requestFacts
 	// Closed once the request waiting on the record has taken its answers.
 	taken chan struct{}
 }
@@ -92,27 +92,19 @@ type recordSummary struct {
 	Summary bool               `json:"summary"`
 	Reviews []Review           `json:"reviews,omitempty"`
 	Segment string             `json:"segment,omitempty"`
-	Facts   summaryFacts       `json:"facts"`
+	Facts   requestFacts       `json:"facts"`
 }
 
-type summaryFacts struct {
-	Kind       string           `json:"kind"`
-	Principal  facts.Principal  `json:"principal"`
-	Connection string           `json:"connection"`
-	Service    string           `json:"service"`
-	Operation  *facts.Operation `json:"operation"`
-	Resources  []facts.Resource `json:"resources,omitempty"`
-	Title      string           `json:"title"`
-}
-
-func (r *record) summaryFacts() (f summaryFacts) {
-	if l := r.facts; l != nil {
-		return summaryFacts{Kind: l.Kind, Principal: l.Principal, Connection: l.Connection, Service: l.Service, Operation: l.Operation, Resources: l.Resources, Title: l.Title}
-	}
-	if r.segment != "" {
+func (r *record) summaryFacts() (f requestFacts) {
+	switch {
+	case r.facts != nil:
+		f = *r.facts
+	case r.segment != "":
 		return r.summary
+	default:
+		_ = json.Unmarshal(r.Facts, &f)
 	}
-	_ = json.Unmarshal(r.Facts, &f)
+	f.Scope, f.Parameters, f.Details, f.Shared = nil, nil, nil, nil
 	return f
 }
 
@@ -271,7 +263,7 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomled
 }
 
 // The owner holds everything; anyone else what their access allows outright without rules.
-func (s held) holds(c caller, f summaryFacts) bool {
+func (s held) holds(c caller, f requestFacts) bool {
 	if c.Name == config.OwnerName {
 		return true
 	}

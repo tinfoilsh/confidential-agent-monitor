@@ -11,19 +11,13 @@ import (
 
 // ActionNode is one action of a connection's tree, which is the same for every identity.
 type ActionNode struct {
-	Key      string       `json:"key"`
-	Title    string       `json:"title"`
-	Effects  []string     `json:"effects"`
-	Kinds    []string     `json:"resources,omitempty"`
-	Children []ActionNode `json:"children,omitempty"`
-}
-
-type ResolvedNode struct {
 	Key     string   `json:"key"`
 	Title   string   `json:"title"`
 	Effects []string `json:"effects"`
-	Setting
-	Children []ResolvedNode `json:"children,omitempty"`
+	Kinds   []string `json:"resources,omitempty"`
+	// What an identity gets, in a tree resolved for one.
+	*Setting
+	Children []ActionNode `json:"children,omitempty"`
 }
 
 func (c *Config) titles(connection string) map[string]string {
@@ -108,10 +102,12 @@ func (t tiers) setting(n ActionNode) Setting {
 	return strictest(t.modes(catalog.Lineage(n.Key), n.Effects))
 }
 
-func (t tiers) tree(nodes []ActionNode) []ResolvedNode {
-	var resolved []ResolvedNode
+func (t tiers) tree(nodes []ActionNode) []ActionNode {
+	var resolved []ActionNode
 	for _, n := range nodes {
-		resolved = append(resolved, ResolvedNode{Key: n.Key, Title: n.Title, Effects: n.Effects, Setting: t.setting(n), Children: t.tree(n.Children)})
+		s := t.setting(n)
+		n.Setting, n.Children = &s, t.tree(n.Children)
+		resolved = append(resolved, n)
 	}
 	return resolved
 }

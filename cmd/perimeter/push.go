@@ -49,7 +49,7 @@ func withoutEndpoint(subs []format.PushSubscription, endpoint string) []format.P
 }
 
 // The message is encrypted for the browser, so the push service learns only that a request is waiting.
-func (s held) push(f summaryFacts) {
+func (s held) push(f requestFacts) {
 	keys, client := s.doc.Keys, s.settings.Load().guardedClient()
 	for _, sub := range s.doc.Push {
 		message, _ := json.Marshal(pushMessage{Title: pushTitle, Body: f.Principal.Name + " · " + f.Connection, URL: sub.URL})

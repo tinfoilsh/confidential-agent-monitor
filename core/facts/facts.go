@@ -28,6 +28,11 @@ type Operation struct {
 
 const CustomAction = "request"
 
+type Action struct {
+	Title   string   `json:"title"`
+	Effects []string `json:"effects,omitempty"`
+}
+
 const (
 	ReachPublic    = "public"
 	ReachRecipient = "recipient"

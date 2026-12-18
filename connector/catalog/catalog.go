@@ -37,16 +37,11 @@ type Catalog struct {
 	Popular    bool                       `json:"popular,omitempty"`
 	Warning    string                     `json:"warning,omitempty"`
 	ReplacedBy string                     `json:"replaced_by,omitempty"`
-	Actions    map[string]Action          `json:"actions,omitempty"`
+	Actions    map[string]facts.Action    `json:"actions,omitempty"`
 	Connection map[string]json.RawMessage `json:"connection,omitempty"`
 	Defaults   json.RawMessage            `json:"defaults,omitempty"`
 	Env        map[string]string          `json:"env,omitempty"`
 	Fields     []json.RawMessage          `json:"fields,omitempty"`
-}
-
-type Action struct {
-	Title   string   `json:"title"`
-	Effects []string `json:"effects,omitempty"`
 }
 
 func (p Preset) MarshalJSON() ([]byte, error) { return p.Source, nil }
@@ -156,7 +151,7 @@ func compose(provider *Preset, presets map[string]*Preset) (*Preset, error) {
 			}
 			return key + "." + name
 		}
-		actions[key], _ = json.Marshal(Action{Title: strings.TrimPrefix(fragment.Title, provider.Title+" ")})
+		actions[key], _ = json.Marshal(facts.Action{Title: strings.TrimPrefix(fragment.Title, provider.Title+" ")})
 		for action, raw := range f.Catalog.Actions {
 			action = rename(action)
 			if _, dup := actions[action]; dup && action != key {

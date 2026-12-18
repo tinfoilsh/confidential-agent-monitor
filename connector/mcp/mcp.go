@@ -37,12 +37,8 @@ type Setup struct {
 	Pin    *Snapshot `json:"pin"`
 	Preset *Preset   `json:"-"`
 
-	actions   map[string]catalogAction
+	actions   map[string]facts.Action
 	resources facts.Kinds
-}
-
-type catalogAction struct {
-	Effects []string `json:"effects"`
 }
 
 type Client struct {
@@ -81,7 +77,7 @@ func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 	var preset struct {
 		MCP     *Preset `json:"mcp"`
 		Catalog struct {
-			Actions map[string]catalogAction `json:"actions"`
+			Actions map[string]facts.Action `json:"actions"`
 		} `json:"catalog"`
 		Resources facts.Kinds `json:"resources"`
 	}
@@ -254,7 +250,7 @@ func toolHints(t *sdk.Tool) (readOnly, destructive bool) {
 }
 
 // A tool sits under read or use by its read-only hint; a destructive one deletes unless the catalog states its action's effects.
-func toolOperation(tool string, readOnly, destructive bool, actions map[string]catalogAction) *facts.Operation {
+func toolOperation(tool string, readOnly, destructive bool, actions map[string]facts.Action) *facts.Operation {
 	op := &facts.Operation{Action: useAction + "." + tool}
 	if readOnly {
 		op.Action = "read." + tool
@@ -281,7 +277,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	var preset struct {
 		MCP     *Preset `json:"mcp"`
 		Catalog struct {
-			Actions map[string]catalogAction `json:"actions"`
+			Actions map[string]facts.Action `json:"actions"`
 		} `json:"catalog"`
 		Resources facts.Kinds `json:"resources"`
 	}
