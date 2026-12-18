@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
-	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
 const FactsVersion = 16
@@ -186,25 +185,6 @@ type ConnectionInput struct {
 	SendsTo string       `json:"sends_to"`
 	// Some kind of resource the connection's requests act on is public.
 	Public bool `json:"public"`
-}
-
-// MarkReach gives each resource the reach of the nearest of its kind and the kinds holding it that has one, and marks it
-// private where one of the connection's private patterns matches the resource of that kind.
-func (c *Config) MarkReach(connection string, resources []facts.Resource) []facts.Resource {
-	conn, _ := c.Connection(connection)
-	kinds, marked := c.kinds(connection), slices.Clone(resources)
-	for i, r := range marked {
-		held := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
-		for depth, kind := 0, r.Kind; kind != ""; depth, kind = depth+1, kinds[kind].Parent {
-			if marked[i].Reach = kinds[kind].Reach; marked[i].Reach != "" {
-				marked[i].Private = depth < len(held) && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
-					return kinds[kind].Matches(pattern, held[depth].Name)
-				})
-				break
-			}
-		}
-	}
-	return marked
 }
 
 type Outcome string

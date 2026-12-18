@@ -118,7 +118,7 @@ type tiers struct {
 	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest entry of the access.
 	floored bool
 	// For each resource a request names, the tiers of the grants that cover it, which only raise what the blocks resolve.
-	covering [][][]block
+	covering []tiers
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -153,7 +153,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 	if len(t.covering) != 0 && !unmatched(lineage, effects) {
 		least := map[string]Setting{}
 		for _, g := range t.covering {
-			for e, s := range (tiers{blocks: g}).modes(lineage, effects) {
+			for e, s := range g.modes(lineage, effects) {
 				if modeRank[s.Mode] <= modeRank[modes[e].Mode] {
 					s = modes[e]
 				}
@@ -244,7 +244,7 @@ func (c *Config) naming(t tiers, connection string, resources []facts.Resource) 
 	kinds := c.kinds(connection)
 	for _, x := range resources {
 		var sorted [][]block
-		for _, h := range append([]facts.Resource{x}, facts.Ancestors(kinds, x)...) {
+		for _, h := range append([]facts.Resource{x}, kinds.Ancestors(x)...) {
 			found := map[[3]int][]block{}
 			for tier, blocks := range t.blocks {
 				for _, b := range blocks {
@@ -260,7 +260,7 @@ func (c *Config) naming(t tiers, connection string, resources []facts.Resource) 
 				sorted = append(sorted, found[rank])
 			}
 		}
-		t.covering = append(t.covering, sorted)
+		t.covering = append(t.covering, tiers{blocks: sorted})
 	}
 	return t
 }
@@ -322,7 +322,7 @@ func (t tiers) level() Level {
 	}
 	least := rank
 	for i, g := range t.covering {
-		if r := max(rank, slices.Index(accessLevels, tiers{blocks: g}.level())); i == 0 || r < least {
+		if r := max(rank, slices.Index(accessLevels, g.level())); i == 0 || r < least {
 			least = r
 		}
 	}
@@ -331,7 +331,7 @@ func (t tiers) level() Level {
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
 	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
-	t.covering = [][][]block{{t.grants()}}
+	t.covering = []tiers{{blocks: [][]block{t.grants()}}}
 	settings := slices.Collect(maps.Values(c.actionSettings(t, connection)))
 	for e := range Vocabulary {
 		settings = append(settings, t.modes(nil, []string{e})[e])
@@ -351,7 +351,7 @@ func (c *Config) EffectModes(identity string, groups []string, connection string
 func (c *Config) HeldModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule, resources []facts.Resource) map[string]Setting {
 	t := c.tiersFor(identity, groups, connection, rules)
 	if kind == KindAdmission {
-		t.covering = [][][]block{{t.grants()}}
+		t.covering = []tiers{{blocks: [][]block{t.grants()}}}
 		return t.modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)

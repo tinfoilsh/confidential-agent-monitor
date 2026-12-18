@@ -126,7 +126,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Resources: facts.ActsOn(preset.Resources, o.selectors())}
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Resources: preset.Resources.ActsOn(o.selectors())}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
 			listed.Title = id
@@ -792,7 +792,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	f.Title = fmt.Sprintf("%s: %s", config.title, o.ID)
 	f.Parameters = parameters
 	f.Scope = grant
-	f.Resources = facts.NameResources(config.resources, o.selectors(), parameters)
+	f.Resources = config.resources.NameResources(o.selectors(), parameters)
 	f.Shared = map[string]string{}
 	for name, s := range o.Scope {
 		switch parameters[name].(type) {

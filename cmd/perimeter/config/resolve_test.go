@@ -188,7 +188,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 					approved = append(approved, q.ID)
 				}
 			}
-			f.Resources = c.MarkReach(boundConnection, f.Resources)
+			f.Resources = c.kinds(boundConnection).MarkReach(f.Resources, conn.PolicyOptions.Private)
 			in, err := facts.JSON[map[string]any](f)
 			if err != nil {
 				t.Fatal(err)
@@ -355,7 +355,7 @@ func TestPrivatePatternsDecideWhoDataReaches(t *testing.T) {
 		{"mail.send", map[string]any{"org": "a", "repo": "r1", "to": "b"}, AudienceAnyone},
 	} {
 		in, err := facts.JSON[map[string]any](boundFacts{Version: FactsVersion, Kind: KindOperation, Connection: boundConnection, Operation: c.ResolveAction(boundConnection, q.action),
-			Parameters: q.params, Resources: c.MarkReach(boundConnection, boundResources(preset, q.params))})
+			Parameters: q.params, Resources: preset.Kinds.MarkReach(boundResources(preset, q.params), conn.PolicyOptions.Private)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -523,7 +523,7 @@ func boundResources(preset *catalog.Preset, params map[string]any) []facts.Resou
 	for name := range params {
 		scope[name] = facts.Selector{}
 	}
-	return facts.NameResources(preset.Kinds, scope, params)
+	return preset.Kinds.NameResources(scope, params)
 }
 
 // How authorization resolves each effect: its mode under the live rules and resource blocks that cover the request, an ask those rules waive counting as allow.

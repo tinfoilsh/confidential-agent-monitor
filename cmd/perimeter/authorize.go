@@ -171,7 +171,8 @@ func (st *settings) eventFacts(connection string, o facts.Observation, err error
 }
 
 func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) connections.Flow) (requestFacts, *refusal) {
-	f := requestFacts{Parameters: o.Parameters, Resources: st.MarkReach(connection, o.Resources), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
+	conn, _ := st.Connection(connection)
+	f := requestFacts{Parameters: o.Parameters, Resources: st.Preset(connection).Kinds.MarkReach(o.Resources, conn.PolicyOptions.Private), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
 	// An operation with no effects would skip every access setting.
 	if o.Operation != nil && o.Operation.Effects != nil && !config.ValidEffects(o.Operation.Effects) {
 		return f, refuse(format.CauseInvalid, "an operation's effects must be one or more effects of the vocabulary")

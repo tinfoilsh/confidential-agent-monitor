@@ -238,7 +238,7 @@ func (r *Request) Describe(s *Setup) (facts.Observation, error) {
 		maps.Copy(f.Parameters, scope)
 		f.Scope = facts.Project(scope, p.Grant)
 		_, pinned := s.Pin.pinned()
-		f.Resources = facts.NameResources(s.resources, p.selectable(r.Tool, pinned[r.Tool]), scope)
+		f.Resources = s.resources.NameResources(p.selectable(r.Tool, pinned[r.Tool]), scope)
 		return f, err
 	}
 	return f, nil
@@ -288,7 +288,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	for _, t := range setup.Pin.Tools {
 		readOnly, destructive := toolHints(t)
 		op := toolOperation(t.Name, readOnly, destructive, preset.Catalog.Actions)
-		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: facts.ActsOn(preset.Resources, preset.MCP.selectable(t.Name, t))}
+		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: preset.Resources.ActsOn(preset.MCP.selectable(t.Name, t))}
 	}
 	return ops, nil
 }

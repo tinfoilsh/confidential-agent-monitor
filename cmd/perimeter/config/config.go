@@ -193,7 +193,7 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 	return nil
 }
 
-func (c *Config) kinds(connection string) map[string]facts.ResourceKind {
+func (c *Config) kinds(connection string) facts.Kinds {
 	if p := c.Preset(connection); p != nil {
 		return p.Kinds
 	}
@@ -208,7 +208,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
 		}
 		holds := slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(other facts.ResourceKind) bool { return other.Parent == kind })
-		shape, path := k.Names[0].Parameters()
+		shape, path := k.Parameters[0], k.Path
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
 			parts := strings.Split(selector, "/")
