@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
@@ -22,6 +22,7 @@ const maxPort = 65535
 type TCP struct {
 	Hosts []string `json:"hosts"`
 	Ports []uint32 `json:"ports,omitempty"`
+	hosts []glob.Glob
 }
 
 func Parse(config json.RawMessage) (*TCP, error) {
@@ -33,9 +34,11 @@ func Parse(config json.RawMessage) (*TCP, error) {
 		return nil, errors.New("TCP needs at least one host pattern")
 	}
 	for _, host := range c.Hosts {
-		if _, err := path.Match(host, "example.com"); err != nil || host == "" || strings.ContainsAny(host, "/\\ \t\r\n") {
+		g, err := facts.Glob(strings.ToLower(host))
+		if err != nil || host == "" || strings.ContainsAny(host, "/\\ \t\r\n") {
 			return nil, fmt.Errorf("invalid TCP host pattern %q", host)
 		}
+		c.hosts = append(c.hosts, g)
 	}
 	for _, port := range c.Ports {
 		if port == 0 || port > maxPort {
@@ -53,13 +56,10 @@ func (c *TCP) Claim(target connector.Target) int {
 		return -1
 	}
 	score := -1
-	for _, pattern := range c.Hosts {
-		if ok, _ := path.Match(strings.ToLower(pattern), strings.ToLower(target.Host)); ok {
-			if pattern == "*" {
-				score = max(score, 0)
-			} else {
-				score = max(score, len(pattern))
-			}
+	host := strings.ToLower(target.Host)
+	for i, pattern := range c.hosts {
+		if pattern.Match(host) {
+			score = max(score, facts.Specificity(c.Hosts[i]))
 		}
 	}
 	return score

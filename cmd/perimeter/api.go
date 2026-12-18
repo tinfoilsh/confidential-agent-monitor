@@ -285,7 +285,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 			}
 		})
 		if live != nil && live.facts != nil {
-			live.Scope = live.facts.scope()
+			live.Scope = live.facts.RuleScope()
 			raw, err := json.Marshal(live.facts)
 			if err != nil {
 				return nil, err

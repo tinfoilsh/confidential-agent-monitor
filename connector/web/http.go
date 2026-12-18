@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
@@ -41,6 +43,11 @@ const (
 
 	SignInAction = "session.sign-in"
 
+	gitPushMediaType = "application/x-git-receive-pack-request"
+	gitBranchRefs    = "refs/heads/"
+	// A line of Git's protocol starts with its length in this many hex digits, which the length counts.
+	pktLineLengthDigits = 4
+
 	// Go's HTTP/2 client writes a request body through a buffer of at most this size.
 	HTTP2WriteBufferBytes = 512 << 10
 )
@@ -52,6 +59,8 @@ var (
 
 	errNoncanonicalPath = errors.New("the path is not canonical")
 
+	objectID = regexp.MustCompile(`\A(?:[[:xdigit:]]{40}|[[:xdigit:]]{64})\z`)
+
 	customEffects = []string{"execute", "send"}
 )
 
@@ -62,6 +71,8 @@ type Setup struct {
 	title, origin string
 	base          string
 	slots         Slots
+	resources     facts.Kinds
+	patterns      []glob.Glob
 }
 
 type Handler struct {
@@ -478,6 +489,9 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, paths *
 	case len(body) == 0:
 		layer.BodyKind = bodyNone
 		return nil
+	case len(r.Header.Values("Content-Encoding")) == 0 && slices.Equal(types, []string{gitPushMediaType}):
+		layer.Body = map[string]any{"branches": pushedBranches(body)}
+		return nil
 	case int64(len(body)) > limit || len(r.Header.Values("Content-Encoding")) > 0 || len(types) != 1 || !utf8.Valid(body):
 		return nil
 	}
@@ -511,6 +525,30 @@ func inspect(r *http.Request, layer *HTTPFacts, limit, parseLimit int64, paths *
 		}
 	}
 	return nil
+}
+
+// pushedBranches names the branches a push's commands update, or only an unnamed one where it cannot read every command exactly.
+func pushedBranches(body []byte) []any {
+	branches := []any{}
+	for len(body) >= pktLineLengthDigits {
+		n, err := strconv.ParseUint(string(body[:pktLineLengthDigits]), 16, 16)
+		if err == nil && n == 0 {
+			return branches
+		}
+		if err != nil || n < pktLineLengthDigits || n > uint64(len(body)) {
+			break
+		}
+		line, _, _ := strings.Cut(strings.TrimSuffix(string(body[pktLineLengthDigits:n]), "\n"), "\x00")
+		body = body[n:]
+		switch command := strings.SplitN(line, " ", 3); {
+		case command[0] == "shallow":
+		case len(command) != 3 || !objectID.MatchString(command[0]) || !objectID.MatchString(command[1]) || !strings.HasPrefix(command[2], "refs/"):
+			return []any{""}
+		case strings.HasPrefix(command[2], gitBranchRefs):
+			branches = append(branches, strings.TrimPrefix(command[2], gitBranchRefs))
+		}
+	}
+	return []any{""}
 }
 
 func readBody(r *http.Request, limit int64) ([]byte, error) {

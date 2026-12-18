@@ -24,7 +24,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 	if action == "" {
 		return e, nil
 	}
-	kind, f := config.KindOperation, &requestFacts{}
+	kind, f := config.KindOperation, &config.Facts{}
 	switch action {
 	case config.KindAdmission:
 		kind = config.KindAdmission
@@ -39,7 +39,7 @@ func (s held) explain(ctx context.Context, p facts.Principal, connection, action
 	if refused != nil {
 		return explanation{}, refused
 	}
-	e.Modes, e.Decision = st.EffectModes(p.Name, p.Groups, connection, f.Operation, kind, rules), r.Decision
+	e.Modes, e.Decision = st.EffectModes(config.Facts{Principal: p, Connection: connection, Operation: f.Operation, Kind: kind}, rules), r.Decision
 	return e, nil
 }
 

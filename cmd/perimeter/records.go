@@ -33,6 +33,8 @@ const (
 	maxAllowFor          = 3 * 24 * time.Hour
 	maxReasonBytes       = 4096
 	maxSummaryTitleBytes = 512
+	maxSummaryNames      = 16
+	maxSummaryNameBytes  = 256
 	auditPrefix          = "audit/"
 )
 
@@ -71,10 +73,10 @@ type record struct {
 	Minutes  int                `json:"minutes,omitempty"`
 
 	// The facts while the record is live; encoded once, when it is audited.
-	facts *requestFacts
+	facts *config.Facts
 	// Once audited, a record keeps only its summary; its audit segment holds the facts.
 	segment string
-	summary summaryFacts
+	summary config.Facts
 	// Closed once the request waiting on the record has taken its answers.
 	taken chan struct{}
 }
@@ -92,27 +94,43 @@ type recordSummary struct {
 	Summary bool               `json:"summary"`
 	Reviews []Review           `json:"reviews,omitempty"`
 	Segment string             `json:"segment,omitempty"`
-	Facts   summaryFacts       `json:"facts"`
+	Facts   config.Facts       `json:"facts"`
 }
 
-type summaryFacts struct {
-	Kind       string           `json:"kind"`
-	Principal  facts.Principal  `json:"principal"`
-	Connection string           `json:"connection"`
-	Service    string           `json:"service"`
-	Operation  *facts.Operation `json:"operation"`
-	Title      string           `json:"title"`
-}
-
-func (r *record) summaryFacts() (f summaryFacts) {
-	if l := r.facts; l != nil {
-		return summaryFacts{Kind: l.Kind, Principal: l.Principal, Connection: l.Connection, Service: l.Service, Operation: l.Operation, Title: l.Title}
-	}
-	if r.segment != "" {
+func (r *record) summaryFacts() (f config.Facts) {
+	switch {
+	case r.facts != nil:
+		f = *r.facts
+	case r.segment != "":
 		return r.summary
+	default:
+		_ = json.Unmarshal(r.Facts, &f)
 	}
-	_ = json.Unmarshal(r.Facts, &f)
+	f.Scope, f.Parameters, f.Details, f.Shared = nil, nil, nil, nil
+	f.Resources = summaryResources(f.Resources)
 	return f
+}
+
+// A summary names a few short resources for the console to suggest; it counts the rest as unnamed, so that access judged
+// on it is never raised for them.
+func summaryResources(resources map[string]config.ResourceGroup) map[string]config.ResourceGroup {
+	summary, left := map[string]config.ResourceGroup{}, maxSummaryNames
+	keep := func(names []string) (kept []string) {
+		for _, name := range names {
+			if left > 0 && len(name) <= maxSummaryNameBytes {
+				kept, left = append(kept, name), left-1
+			}
+		}
+		return kept
+	}
+	for _, kind := range slices.Sorted(maps.Keys(resources)) {
+		g := resources[kind]
+		names, private := keep(g.Names), keep(g.Private)
+		g.Unnamed = g.Unnamed || len(names) < len(g.Names) || len(private) < len(g.Private)
+		g.Names, g.Private = names, private
+		summary[kind] = g
+	}
+	return summary
 }
 
 func (s held) summaries(shows func(subject string) bool) []recordSummary {
@@ -188,7 +206,7 @@ type auditLine struct {
 }
 
 type storedFacts struct {
-	*requestFacts
+	*config.Facts
 	Parameters map[string]any    `json:"parameters"`
 	Shared     map[string]string `json:"shared,omitempty"`
 }
@@ -270,12 +288,13 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomled
 }
 
 // The owner holds everything; anyone else what their access allows outright without rules.
-func (s held) holds(c caller, f summaryFacts) bool {
+func (s held) holds(c caller, f config.Facts) bool {
 	if c.Name == config.OwnerName {
 		return true
 	}
 	p, known := s.identities.Lookup(c.Key)
-	modes := s.settings.Load().HeldModes(p.Name, p.Groups, f.Connection, f.Operation, f.Kind, nil)
+	f.Principal = p
+	modes := s.settings.Load().HeldModes(f, nil)
 	return known && !slices.ContainsFunc(slices.Collect(maps.Values(modes)), func(m config.Setting) bool { return m.Mode != config.ModeAllow })
 }
 
@@ -388,7 +407,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			}
 			scope := audited
 			if r.facts != nil {
-				scope = r.facts.scope()
+				scope = r.facts.RuleScope()
 			}
 			return h.ruleChange(r, scope, input.Minutes)
 		}, check: func(h held) error {
@@ -631,7 +650,7 @@ func (s *state) draftProposal(st *settings, source string, p facts.Principal, ta
 	if err != nil {
 		return "", nil, nil, err
 	}
-	raw, err := json.Marshal(requestFacts{Version: config.FactsVersion, Principal: p, Connection: target,
+	raw, err := json.Marshal(config.Facts{Version: config.FactsVersion, Principal: p, Connection: target,
 		Service: "policy-proposal", Title: reason, Parameters: map[string]any{},
 		Details: map[string]any{"policy": policyDiff{SourceDiff: sourceDiff(source, candidate)}}})
 	return candidate, cfg, raw, err

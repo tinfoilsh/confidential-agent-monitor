@@ -7,6 +7,7 @@ require (
 	github.com/go-openapi/jsonpointer v0.22.5
 	github.com/oasdiff/yaml v0.1.1
 	github.com/rbretecher/go-postman-collection v0.9.0
+	github.com/tinfoilsh/confidential-agent-monitor v0.0.0
 	github.com/vektah/gqlparser/v2 v2.5.60
 	google.golang.org/api v0.300.0
 	sigs.k8s.io/yaml v1.6.0
@@ -22,13 +23,13 @@ require (
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-openapi/swag/jsonname v0.25.5 // indirect
+	github.com/gobwas/glob v0.2.3 // indirect
 	github.com/google/s2a-go v0.1.10 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.22 // indirect
 	github.com/googleapis/gax-go/v2 v2.26.2 // indirect
 	github.com/oasdiff/yaml3 v0.0.14 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
-	github.com/tinfoilsh/confidential-agent-monitor v0.0.0
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.69.0 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect

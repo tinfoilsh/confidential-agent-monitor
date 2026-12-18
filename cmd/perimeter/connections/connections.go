@@ -99,12 +99,6 @@ const (
 	userAgent     = clientName + "/" + clientVersion
 )
 
-// A connector's hint about one request: who sees what it sends, and what its response returns to the agent.
-type Flow struct {
-	SendsTo string       `json:"sends_to"`
-	Returns format.Label `json:"returns"`
-}
-
 type Setup struct {
 	config.ConnectionSpec
 	Network           string
@@ -116,7 +110,7 @@ type Setup struct {
 	PerMessage        bool
 	ListsPlaceholders bool
 	NeedsHostKey      bool
-	Flow              func(facts.Observation) Flow
+	Flow              func(facts.Observation) config.Flow
 	Open              func(ctx context.Context, h worker.Host) (connector.Instance, error)
 }
 
@@ -144,7 +138,7 @@ func Parse(spec config.ConnectionSpec) (*Setup, error) {
 	if parse == nil {
 		return nil, fmt.Errorf("unknown kind %s", spec.Protocol)
 	}
-	p := &Setup{ConnectionSpec: spec, Network: "tcp", Flow: func(facts.Observation) Flow { return Flow{} }}
+	p := &Setup{ConnectionSpec: spec, Network: "tcp", Flow: func(facts.Observation) config.Flow { return config.Flow{} }}
 	if err := parse(spec, p); err != nil {
 		return nil, err
 	}
@@ -179,7 +173,7 @@ func parseTCP(spec config.ConnectionSpec, p *Setup) error {
 		return err
 	}
 	p.Claim, p.Hosts = t.Claim, t.Hosts
-	p.Flow = func(facts.Observation) Flow { return opaqueFlow }
+	p.Flow = func(facts.Observation) config.Flow { return opaqueFlow }
 	p.Open = func(_ context.Context, h worker.Host) (connector.Instance, error) {
 		return connector.Instance{Serve: t.Handler(h.Dial, RelayDrain)}, nil
 	}
@@ -270,20 +264,20 @@ func applyHTTPSetup(p *Setup, setup *web.Setup, set slots.Set) error {
 			sends[id] = audience
 		}
 	}
-	p.Flow = func(o facts.Observation) Flow {
+	p.Flow = func(o facts.Observation) config.Flow {
 		websocket, method := web.WebSocket(o)
 		switch {
 		// A message the upstream sends on a WebSocket reaches only the agent.
 		case websocket && method == "":
-			return Flow{SendsTo: config.AudienceMe}
+			return config.Flow{SendsTo: config.AudienceMe}
 		case o.Operation == nil:
-			return Flow{}
+			return config.Flow{}
 		case o.Operation.Action == web.SignInAction:
-			return Flow{SendsTo: config.AudienceMe, Returns: config.InitialLabel}
+			return config.Flow{SendsTo: config.AudienceMe, Returns: config.InitialLabel}
 		case o.Operation.Action == facts.CustomAction && o.Operation.ID == "":
 			return opaqueFlow
 		}
-		return Flow{SendsTo: sends[o.Operation.ID]}
+		return config.Flow{SendsTo: sends[o.Operation.ID]}
 	}
 	return nil
 }
@@ -355,11 +349,11 @@ func applyMCPSetup(p *Setup, setup *mcp.Setup, repo string) error {
 		}
 	}
 	p.Hosts, p.SecretNames = setup.Hosts(), []string{"token"}
-	flow := Flow{SendsTo: sends}
+	flow := config.Flow{SendsTo: sends}
 	if observes != nil {
 		flow.Returns = *observes
 	}
-	p.Flow = func(facts.Observation) Flow { return flow }
+	p.Flow = func(facts.Observation) config.Flow { return flow }
 	p.Open = func(ctx context.Context, h worker.Host) (connector.Instance, error) {
 		transport := netx.Transport(h.Dial)
 		var base http.RoundTripper = transport
@@ -530,12 +524,12 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 			}
 			err = json.Unmarshal(spec.Options, &options)
 		}
-		p.Flow = func(o facts.Observation) Flow {
+		p.Flow = func(o facts.Observation) config.Flow {
 			to, err := facts.JSON[[]string](o.Parameters["to"])
 			if err != nil || slices.ContainsFunc(to, func(a string) bool { return !strings.EqualFold(a, options.Address) }) {
-				return Flow{SendsTo: config.AudienceAnyone}
+				return config.Flow{SendsTo: config.AudienceAnyone}
 			}
-			return Flow{SendsTo: config.SendsToConnection}
+			return config.Flow{SendsTo: config.SendsToConnection}
 		}
 	case "redis":
 		var c *redis.Redis
@@ -580,18 +574,20 @@ func parseEndpoint(spec config.ConnectionSpec, p *Setup) error {
 	return nil
 }
 
-func sendsToConnection(facts.Observation) Flow { return Flow{SendsTo: config.SendsToConnection} }
+func sendsToConnection(facts.Observation) config.Flow {
+	return config.Flow{SendsTo: config.SendsToConnection}
+}
 
-var opaqueFlow = Flow{SendsTo: config.AudienceAnyone, Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustUntrusted}}
+var opaqueFlow = config.Flow{SendsTo: config.AudienceAnyone, Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustUntrusted}}
 
 var privateActions = map[string]bool{config.RequestsRead: true, config.AuditRead: true}
 
 // Requests and the audit log are the owner's private data; every other action shows configuration, which is not.
-func PerimeterFlow(o facts.Observation) Flow {
+func PerimeterFlow(o facts.Observation) config.Flow {
 	if o.Operation != nil && privateActions[o.Operation.Action] {
-		return Flow{Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustTrusted}}
+		return config.Flow{Returns: format.Label{Audience: config.AudienceMe, Trust: config.TrustTrusted}}
 	}
-	return Flow{Returns: config.InitialLabel}
+	return config.Flow{Returns: config.InitialLabel}
 }
 
 func validSendsTo(sends string) bool {

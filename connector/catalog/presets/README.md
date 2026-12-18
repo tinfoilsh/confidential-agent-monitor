@@ -34,14 +34,14 @@ Protocol definitions have their own sections:
 - `http.format_suffixes` lists suffixes such as `.json` that a request's last path segment may add to an operation path's last literal segment, so `/tickets.json` matches `/tickets`. Captures keep the suffix.
 - `http.trailing_slash` lets a request add or omit one trailing slash, except where an operation path ends in a `{name*}` capture, whose value keeps it.
 - `http.origins` maps set names to origin templates such as `https://dynamodb.{region}.amazonaws.com`. An operation whose origin is `{name}` matches any template in the set; `{origin}` also matches the configured `policy_options.origin`. That origin can end in a base path, such as `https://example.com/rundeck`; `{origin}` operations then match only requests under it, and their paths omit it. A host label is literal or holds one capture, written like a path capture, that matches one whole label. Captures become string parameters unless the scope already selects that name; `{"from": "host", "at": "region"}` reads them. Templates in one set with the same number of labels must capture the same names in the same labels.
-- Top-level `fragments` maps lowercase keys to presets with HTTP operations and no fragments of their own. Loading adds each fragment's actions under `key.` with a `key` parent titled after the fragment, less a leading provider title, unless it defines `key` itself, its operations as `key.<ID>`, its origin sets as `key` (for `origin`) or `key.<name>`, and its sensitive query names. Its setup, defaults and warning are ignored. Name collisions, public scope in a fragment and operations on an origin set the fragment does not define fail loading.
+- Top-level `fragments` maps lowercase keys to presets with HTTP operations and no fragments of their own. Loading adds each fragment's actions under `key.` with a `key` parent titled after the fragment, less a leading provider title, unless it defines `key` itself, its operations as `key.<ID>`, its origin sets as `key` (for `origin`) or `key.<name>`, and its sensitive query names. Its setup, defaults and warning are ignored. Name collisions, resources in a fragment and operations on an origin set the fragment does not define fail loading.
 - A slot origin `https://*.example.com` covers every HTTPS host under that domain on the default port; an exact slot on another connection outranks it. A base path in a slot origin prefixes the slot's `path`. A header slot's `Authorization` scheme matches in any case. A `sigv4` slot that omits `service` or `region` takes them from the client's credential scope; one that omits `secret` reads JSON AWS credentials from its value.
 - A connection whose preset's one HTTP operation is a catch-all `request` taking any method and path, such as `custom_api`'s, can list `http.endpoints` as `{methods, path}` entries. Each listed method and path replaces it with a copy of that operation with that ID, such as `GET /items/{id}`, under an action of its own beneath the operation's, with any dot in it written `%2E`. Access, approvals and `match_only` then apply to them as to any listed operation; an empty list lists none.
 - `http.sensitive_query` lists high-entropy bearer query values to fingerprint before capture, including unknown or invalid requests. Extracted parameters see the same fingerprints, preserving approval distinctions without retaining the credentials. Literal query-value matchers cannot use these fields.
-- `mcp.scope` selects service resource identifiers from MCP tool arguments.
+- `mcp.scope` selects service resource identifiers from MCP tool arguments. `mcp.unscoped` lists the tools whose arguments do not say what they act on, such as searches, which name no resource.
 - `mcp.token` places a pasted token like an `http.slots` entry instead of `Authorization: Bearer`: a `header` with an optional `prefix`, a `query` parameter, or the `basic` `user` or `password`. OAuth sign-ins still send `Authorization: Bearer`.
 - `grant` on an HTTP operation or `mcp` names the scope fields a saved approval binds. Omitted, it binds every parameter; `[]` binds none.
-- `public_scope` names the extracted parameters that identify public or private resources across protocols.
+- `resources` maps each kind of resource the preset's requests act on, such as `repository`, to the `names` that name one: templates such as `{owner}/{repo}`, whose parameters' values are its name; the first gives the name's shape, and a last parameter written `{path*}` takes a value that may hold `/`. A request acts on a resource for each template its operation can select: an HTTP operation whose scope selects every parameter as a string or an array, optional or not, and an MCP tool whose pinned input schema declares them all, or any tool that is not pinned. A missing value leaves the resource unnamed; an array names one for each element, and none where it is absent or empty. A kind's resources are held by those of the kind with the longest template that starts its first, as `{owner}` starts `{owner}/{repo}`, so an `organization` holds a `repository`, and a request that names both acts on the one held. A kind marked `ignore_case` names its resources in lowercase. A kind whose `reach` is `public` holds resources anyone may see, along with what they hold, unless the connection's `policy_options.private` patterns, written as the selectors of an access block's `resources`, match their names. A kind whose `reach` is `recipient`, such as a user, receives what a request delivers: sending or sharing to one those patterns do not match, or that the request leaves unnamed, reaches anyone.
 - `catalog.env` maps environment variables to credential keys, such as `"GH_TOKEN": "GITHUB_TOKEN"`. The connection list gives each variable its credential's placeholder, and the CLI exports it.
 
 For example:
@@ -73,6 +73,8 @@ MCP selectors always read arguments, so they need only `at`, an optional `type`,
 and `optional`. Missing optional values are accepted; present values must have
 the declared type. The default type is `string`. Unknown configuration fields
 are rejected.
+An HTTP `array` selector with `split`, such as `","`, reads a list written as one string, split at those characters and at whitespace.
+A Git push's body reads as `{"branches": [...]}`, the branches its commands update, or one empty name where it cannot read every command.
 
 Each connector describes its own parsed requests in Go. HTTP and GraphQL matching
 live in `connector/web`; MCP argument selection lives in `connector/mcp`.
@@ -208,6 +210,21 @@ request waits cannot be covered by an approval of the earlier requirements.
 Saved approvals survive policy and data edits: a requirement they do not name
 still asks. An edit to a connection's setup or preset removes its saved approvals.
 
+An access block's `resources` table sets access to the resources a connection's requests act on,
+by kind, then selector. A selector is a resource's name in which `*` matches any run of characters
+within one part and `**` any run across the parts of a last part that is a path, such as `tinfoilsh/noise`,
+`tinfoilsh/api-*`, `tinfoilsh/*` or `tinfoilsh/noise/docs/**`, and holds a level and actions. No other
+character is special, and `?`, `[`, `]`, `{`, `}` and `\` are refused, as in private patterns. Unless every part is `*`, its
+first part is written in full where it has more than one part or its kind holds another, such
+as an organization. A resource gets the access of the most specific selector that matches it, the one
+with the most characters besides `*`, then the fewest `*`, on its own kind before the kinds that hold it and the identity's own before its
+groups', or the identity's access where that is more permissive, so `off` keeps a broader selector
+from a resource. A request gets the least of what its resources get. A selector reaches only
+requests that name its resource, under the name they give it: one on a Slack channel's ID misses a
+request that gives its name, and one on a branch leaves a request that names only the repository
+to the repository's access. A request that leaves a resource unnamed or acts on none, such as a
+GraphQL call, is decided by the identity's access alone.
+
 Approval rules can inspect `data.perimeter.base_gaps`, the remaining built-in
 requirements after saved waivers. Allow rules can inspect `data.perimeter.gaps`,
 which also includes custom requirements. An approval rule that depends on the
@@ -252,8 +269,8 @@ Rego sources stay the same. Display-only changes do not require a bump. A versio
 change invalidates earlier saved approvals.
 
 GitHub's HTTP section covers REST, Git smart HTTP, and GraphQL. The GitHub MCP
-preset's section extracts repository identifiers. Both presets' `public_scope`
-applies the connection's private repository patterns. Unlisted API requests
+preset's section extracts repository identifiers. Both presets mark repositories
+public unless the connection's private repository patterns match them. Unlisted API requests
 remain unknown.
 
 For an API without a preset, choose **Add connection → API → Custom API**. Its API

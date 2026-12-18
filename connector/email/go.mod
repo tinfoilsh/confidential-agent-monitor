@@ -12,6 +12,7 @@ require (
 require (
 	code.dny.dev/ssrf v0.3.0 // indirect
 	github.com/emersion/go-message v0.18.2 // indirect
+	github.com/gobwas/glob v0.2.3 // indirect
 )
 
 replace github.com/tinfoilsh/confidential-agent-monitor => ../..

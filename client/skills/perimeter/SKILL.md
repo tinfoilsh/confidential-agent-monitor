@@ -98,6 +98,19 @@ endpoint or propose a connection that covers it, such as `custom_api`. On a
    a `pay.metered` key decides ahead of a `pay` key. Group membership belongs to the owner. Setup for a new connection
    goes under `["connections", NAME]` with the fields its catalog entry lists.
    A deletion uses `"delete": true` instead of `value`.
+
+   Access can also be added for one resource where a connection's requests
+   name one, such as a GitHub repository, under
+   `["identities", NAME, "connections", CONNECTION, "resources", KIND, SELECTOR]`,
+   where the kinds are the `resources` `perimeter catalog --json` lists for its
+   preset, such as `repository`. A selector is the values that name one, joined by `/`,
+   where `*` matches within one value and `**` across the `/` of a path: `acme/*` covers every repository of
+   acme, `acme/api-*` those whose names start with `api-`, and `acme/api` one
+   of them. A resource block holds a level and actions. The closest matching
+   selector decides a resource's access, never below your access to the whole
+   connection, and a request gets the least of what its resources get. Requests
+   that name no resource, such as the GitHub GraphQL calls `gh pr create` makes,
+   or leave one unnamed follow your access to the whole connection.
 4. `perimeter policy status ID` reports `pending`, `allowed`, `denied` or
    `outdated`. Propose again if the ID is gone after a Perimeter restart.
 

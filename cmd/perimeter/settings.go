@@ -155,7 +155,7 @@ func (s *state) prepareSettings(ctx context.Context, cfg *config.Config, source 
 			}
 		}
 	}
-	program, err := config.PreparePolicy[requestFacts](ctx, cfg, basePolicy)
+	program, err := config.PreparePolicy(ctx, cfg, basePolicy)
 	if err != nil {
 		return nil, err
 	}

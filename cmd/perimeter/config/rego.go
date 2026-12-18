@@ -40,11 +40,11 @@ func prepareRego(ctx context.Context, modules map[string]string, data map[string
 }
 
 // A rule that reads a field the input lacks never applies, which fails open for an approval, so reading one is a type error.
-func inputSchema[F any]() (*ast.SchemaSet, error) {
+func inputSchema() (*ast.SchemaSet, error) {
 	opts := &jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{reflect.TypeFor[json.RawMessage](): {}}}
 	input, err := jsonschema.For[DecisionInput](opts)
 	if err == nil {
-		input.Properties["facts"], err = jsonschema.For[F](opts)
+		input.Properties["facts"], err = jsonschema.For[Facts](opts)
 	}
 	var schema any
 	if err == nil {

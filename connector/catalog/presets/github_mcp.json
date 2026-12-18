@@ -1,6 +1,6 @@
 {
   "title": "GitHub",
-  "public_scope": ["owner", "repo"],
+  "resources": {"organization": {"names": ["{owner}", "{new_owner}"], "ignore_case": true}, "repository": {"names": ["{owner}/{repo}"], "reach": "public", "ignore_case": true}},
   "catalog": {
     "group": "mcp",
     "order": 42,
@@ -31,8 +31,10 @@
   },
   "mcp": {
     "scope": {
+      "new_owner": {"at": "/organization", "optional": true},
       "owner": {"at": "/owner", "optional": true},
       "repo": {"at": "/repo", "optional": true}
-    }
+    },
+    "unscoped": ["search_issues", "search_pull_requests"]
   }
 }

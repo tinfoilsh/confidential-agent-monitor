@@ -11,18 +11,13 @@ import (
 
 // ActionNode is one action of a connection's tree, which is the same for every identity.
 type ActionNode struct {
-	Key      string       `json:"key"`
-	Title    string       `json:"title"`
-	Effects  []string     `json:"effects"`
-	Children []ActionNode `json:"children,omitempty"`
-}
-
-type ResolvedNode struct {
 	Key     string   `json:"key"`
 	Title   string   `json:"title"`
 	Effects []string `json:"effects"`
-	Setting
-	Children []ResolvedNode `json:"children,omitempty"`
+	Kinds   []string `json:"resources,omitempty"`
+	// What an identity gets, in a tree resolved for one.
+	*Setting
+	Children []ActionNode `json:"children,omitempty"`
 }
 
 func (c *Config) titles(connection string) map[string]string {
@@ -64,8 +59,16 @@ func (c *Config) actionTree(connection string) []ActionNode {
 	for key := range titles {
 		add(key, nil)
 	}
+	kinds := map[string][]string{}
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
+		for kind := range o.Resources {
+			for _, a := range catalog.Lineage(o.Operation.Action) {
+				if !slices.Contains(kinds[a], kind) {
+					kinds[a] = append(kinds[a], kind)
+				}
+			}
+		}
 	}
 	for _, key := range slices.Collect(maps.Keys(effects)) {
 		if op := preset.Catalog.Resolve("", key, nil); op != nil {
@@ -88,7 +91,7 @@ func (c *Config) actionTree(connection string) []ActionNode {
 			if !named {
 				title = segmentTitle(key[strings.LastIndexByte(key, '.')+1:])
 			}
-			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Children: build(key)})
+			nodes = append(nodes, ActionNode{Key: key, Title: cmp.Or(title, key), Effects: slices.Sorted(maps.Keys(effects[key])), Kinds: slices.Sorted(slices.Values(kinds[key])), Children: build(key)})
 		}
 		return nodes
 	}
@@ -99,10 +102,12 @@ func (t tiers) setting(n ActionNode) Setting {
 	return strictest(t.modes(catalog.Lineage(n.Key), n.Effects))
 }
 
-func (t tiers) tree(nodes []ActionNode) []ResolvedNode {
-	var resolved []ResolvedNode
+func (t tiers) tree(nodes []ActionNode) []ActionNode {
+	var resolved []ActionNode
 	for _, n := range nodes {
-		resolved = append(resolved, ResolvedNode{Key: n.Key, Title: n.Title, Effects: n.Effects, Setting: t.setting(n), Children: t.tree(n.Children)})
+		s := t.setting(n)
+		n.Setting, n.Children = &s, t.tree(n.Children)
+		resolved = append(resolved, n)
 	}
 	return resolved
 }

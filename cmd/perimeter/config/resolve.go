@@ -49,7 +49,7 @@ type Resolved struct {
 	Level   Level              `json:"level"`
 	Effects map[string]Setting `json:"effects"`
 	Actions map[string]Setting `json:"actions,omitempty"`
-	Tree    []ResolvedNode     `json:"tree,omitempty"`
+	Tree    []ActionNode       `json:"tree,omitempty"`
 }
 
 // The first part may already be a path, so it is not quoted.
@@ -116,6 +116,8 @@ type tiers struct {
 	unset  string
 	// A request no reviewed operation matched could be any of them, so it gets no more than the strictest entry of the access.
 	floored bool
+	// For each resource a request names, the tiers of the grants that cover it, which only raise what the blocks resolve.
+	covering []tiers
 }
 
 func (t tiers) modes(lineage, effects []string) map[string]Setting {
@@ -146,7 +148,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 		}
 		modes[e] = s
 	}
-	return modes
+	return t.raise(modes, lineage, effects)
 }
 
 func unmatched(lineage, effects []string) bool {
@@ -222,7 +224,7 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 	// A configured action lists its own setting, whatever caps an unrecognized request.
 	t.floored = false
 	actions := map[string]Setting{}
-	for _, b := range slices.Concat(t.blocks...) {
+	for _, b := range slices.Concat(slices.Concat(t.blocks...), t.grants()) {
 		for a := range b.access.Actions {
 			var effects []string
 			if op := c.ResolveAction(connection, a); op != nil {
@@ -235,13 +237,13 @@ func (c *Config) actionSettings(t tiers, connection string) map[string]Setting {
 }
 
 func (c *Config) Resolve(identity string, groups []string, connection string) Resolved {
-	r, t := c.resolve(identity, groups, connection)
+	r, t := c.resolve(identity, groups, connection, nil)
 	r.Tree = t.tree(c.trees[connection])
 	return r
 }
 
-func (c *Config) resolve(identity string, groups []string, connection string) (Resolved, tiers) {
-	t := c.tiersFor(identity, groups, connection, nil)
+func (c *Config) resolve(identity string, groups []string, connection string, resources map[string]ResourceGroup) (Resolved, tiers) {
+	t := c.grantsOn(c.tiersFor(identity, groups, connection, nil), connection, resources)
 	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: c.actionSettings(t, connection)}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -257,14 +259,14 @@ func (t tiers) level() Level {
 			rank = max(rank, slices.Index(accessLevels, b.access.Level))
 		}
 		if rank >= 0 {
-			return accessLevels[rank]
+			return t.raiseLevel(accessLevels[rank])
 		}
 	}
-	return LevelOff
+	return t.raiseLevel(LevelOff)
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
-	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
+	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).anyGrant()
 	settings := slices.Collect(maps.Values(c.actionSettings(t, connection)))
 	for e := range Vocabulary {
 		settings = append(settings, t.modes(nil, []string{e})[e])
@@ -272,25 +274,25 @@ func (c *Config) Reaches(identity string, groups []string, connection string) bo
 	return slices.ContainsFunc(settings, func(s Setting) bool { return s.Mode != ModeOff })
 }
 
-// A session opens on any live rule that allows; each request in it needs the rules that cover it.
-func (c *Config) EffectModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
-	if kind == KindAdmission {
-		rules = c.LiveRules(identity, connection)
+// A session opens on any live rule that allows or resource block; each request in it needs the ones that cover it.
+func (c *Config) EffectModes(f Facts, rules map[string]Rule) map[string]Setting {
+	if f.Kind == KindAdmission {
+		rules = c.LiveRules(f.Principal.Name, f.Connection)
 	}
-	return c.HeldModes(identity, groups, connection, op, kind, rules)
+	return c.HeldModes(f, rules)
 }
 
 // HeldModes count only the rules given, a session's too.
-func (c *Config) HeldModes(identity string, groups []string, connection string, op *facts.Operation, kind string, rules map[string]Rule) map[string]Setting {
-	t := c.tiersFor(identity, groups, connection, rules)
-	if kind == KindAdmission {
-		return t.modes(nil, []string{"session"})
+func (c *Config) HeldModes(f Facts, rules map[string]Rule) map[string]Setting {
+	t := c.tiersFor(f.Principal.Name, f.Principal.Groups, f.Connection, rules)
+	if f.Kind == KindAdmission {
+		return t.anyGrant().modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)
-	if op != nil && len(op.Effects) != 0 {
+	if op := f.Operation; op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
 	}
-	return t.modes(lineage, effects)
+	return c.grantsOn(t, f.Connection, f.Resources).modes(lineage, effects)
 }
 
 func (c *Config) ruleOperation(r Cover) *facts.Operation {
@@ -374,6 +376,19 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 			}
 			return nil
 		}
+		// Exceeds does not weigh resource blocks, and removing one can widen access as adding one can, so only the owner changes them.
+		rescoped := func(who string, was, now tiers) error {
+			had, has := was.grants(), now.grants()
+			in := func(blocks []block, g block) bool {
+				return slices.ContainsFunc(blocks, func(h block) bool { return h.path == g.path && same(h.access, g.access) })
+			}
+			for _, g := range slices.Concat(had, has) {
+				if !in(had, g) || !in(has, g) {
+					return fmt.Errorf("%s would change the access of %s, which only the owner can", who, g.path)
+				}
+			}
+			return nil
+		}
 		// Every group's block in one tier gives the most any mix of groups can.
 		var anyGroup []block
 		for _, g := range after.Groups {
@@ -394,8 +409,8 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 					}
 				}
 			}
-			who := "identity " + name
-			err := beyond(who, now.Rules, before.tiersFor(name, was.Groups, connection, nil), after.tiersFor(name, now.Groups, connection, granted))
+			who, prior := "identity "+name, before.tiersFor(name, was.Groups, connection, nil)
+			err := cmp.Or(rescoped(who, prior, after.tiersFor(name, now.Groups, connection, nil)), beyond(who, now.Rules, prior, after.tiersFor(name, now.Groups, connection, granted)))
 			if now.Certificate {
 				had, has := []block{{access: was.Connections[connection]}}, []block{{access: now.Connections[connection]}}
 				// What its block stops covering falls to its groups, uncapped, as a principal joins only some of them.
@@ -420,7 +435,8 @@ func Exceeds(before, after *Config, p facts.Principal) error {
 		for _, name := range slices.Sorted(maps.Keys(groups)) {
 			who := "group " + name
 			had, has := []block{{access: before.Groups[name].Connections[connection]}}, []block{{access: after.Groups[name].Connections[connection]}}
-			err := beyond(who, answers, before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil))
+			was, now := before.tiersFor("", []string{name}, connection, nil), after.tiersFor("", []string{name}, connection, nil)
+			err := cmp.Or(rescoped(who, was, now), beyond(who, answers, was, now))
 			if err = cmp.Or(err, joinable(who, answers, alone(had), alone(has))); err != nil {
 				return err
 			}

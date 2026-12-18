@@ -26,10 +26,16 @@ type Operation struct {
 
 const CustomAction = "request"
 
+type Action struct {
+	Title   string   `json:"title"`
+	Effects []string `json:"effects,omitempty"`
+}
+
 type Observation struct {
 	Operation  *Operation     `json:"operation"`
 	Parameters map[string]any `json:"parameters"`
 	Scope      map[string]any `json:"scope"`
+	Resources  Resources      `json:"resources,omitempty"`
 	Title      string         `json:"title"`
 	Details    any            `json:"details"`
 	// Parameters that are values within Details, by JSON pointer, so that an encoding holds each once.

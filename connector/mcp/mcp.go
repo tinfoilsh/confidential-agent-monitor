@@ -37,11 +37,8 @@ type Setup struct {
 	Pin    *Snapshot `json:"pin"`
 	Preset *Preset   `json:"-"`
 
-	actions map[string]catalogAction
-}
-
-type catalogAction struct {
-	Effects []string `json:"effects"`
+	actions   map[string]facts.Action
+	resources facts.Kinds
 }
 
 type Client struct {
@@ -73,16 +70,19 @@ func Parse(config, definition json.RawMessage) (*Setup, error) {
 	return setup, Decode(config, definition, setup, setup)
 }
 
+type presetDefinition struct {
+	MCP     *Preset `json:"mcp"`
+	Catalog struct {
+		Actions map[string]facts.Action `json:"actions"`
+	} `json:"catalog"`
+	Resources facts.Kinds `json:"resources"`
+}
+
 func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 	if err := facts.DecodeNumbers(config, into); err != nil {
 		return err
 	}
-	var preset struct {
-		MCP     *Preset `json:"mcp"`
-		Catalog struct {
-			Actions map[string]catalogAction `json:"actions"`
-		} `json:"catalog"`
-	}
+	var preset presetDefinition
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
 			return err
@@ -95,7 +95,7 @@ func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 	if _, password := u.User.Password(); password {
 		return errURL
 	}
-	setup.Preset, setup.actions = preset.MCP, preset.Catalog.Actions
+	setup.Preset, setup.actions, setup.resources = preset.MCP, preset.Catalog.Actions, preset.Resources
 	return nil
 }
 
@@ -239,6 +239,8 @@ func (r *Request) Describe(s *Setup) (facts.Observation, error) {
 		scope, err := facts.Select(p.scope, args)
 		maps.Copy(f.Parameters, scope)
 		f.Scope = facts.Project(scope, p.Grant)
+		_, pinned := s.Pin.pinned()
+		f.Resources = s.resources.NameResources(p.selectable(r.Tool, pinned[r.Tool]), scope)
 		return f, err
 	}
 	return f, nil
@@ -250,7 +252,7 @@ func toolHints(t *sdk.Tool) (readOnly, destructive bool) {
 }
 
 // A tool sits under read or use by its read-only hint; a destructive one deletes unless the catalog states its action's effects.
-func toolOperation(tool string, readOnly, destructive bool, actions map[string]catalogAction) *facts.Operation {
+func toolOperation(tool string, readOnly, destructive bool, actions map[string]facts.Action) *facts.Operation {
 	op := &facts.Operation{Action: useAction + "." + tool}
 	if readOnly {
 		op.Action = "read." + tool
@@ -274,11 +276,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	var setup struct {
 		Pin *Snapshot `json:"pin"`
 	}
-	var preset struct {
-		Catalog struct {
-			Actions map[string]catalogAction `json:"actions"`
-		} `json:"catalog"`
-	}
+	var preset presetDefinition
 	if err := errors.Join(json.Unmarshal(config, &setup), json.Unmarshal(definition, &preset)); err != nil || setup.Pin == nil {
 		return nil, err
 	}
@@ -286,7 +284,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	for _, t := range setup.Pin.Tools {
 		readOnly, destructive := toolHints(t)
 		op := toolOperation(t.Name, readOnly, destructive, preset.Catalog.Actions)
-		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name)}
+		ops[op.Action] = facts.Observation{Operation: op, Title: cmp.Or(t.Title, t.Name), Resources: preset.Resources.ActsOn(preset.MCP.selectable(t.Name, t))}
 	}
 	return ops, nil
 }
@@ -297,6 +295,7 @@ type Preset struct {
 	Sends    json.RawMessage           `json:"sends,omitempty"`
 	Observes json.RawMessage           `json:"observes,omitempty"`
 	Token    *Placement                `json:"token,omitempty"`
+	Unscoped []string                  `json:"unscoped,omitempty"`
 	scope    []facts.Compiled
 }
 
@@ -305,6 +304,32 @@ type Placement struct {
 	Prefix string `json:"prefix,omitempty"`
 	Query  string `json:"query,omitempty"`
 	Basic  string `json:"basic,omitempty"`
+}
+
+// A tool the preset does not list as unscoped selects each parameter of the scope whose argument its pinned input schema
+// declares, or any if it is not pinned, and a parameter is a list only where that schema says its argument is one too.
+func (p *Preset) selectable(tool string, t *sdk.Tool) map[string]facts.Selector {
+	if p == nil || slices.Contains(p.Unscoped, tool) {
+		return nil
+	}
+	var properties map[string]any
+	if t != nil {
+		schema, _ := t.InputSchema.(map[string]any)
+		properties, _ = schema["properties"].(map[string]any)
+	}
+	scope := map[string]facts.Selector{}
+	for name, s := range p.Scope {
+		argument, _, nested := strings.Cut(strings.TrimPrefix(s.At, "/"), "/")
+		property, declared := properties[argument]
+		if t != nil && !declared {
+			continue
+		}
+		if schema, _ := property.(map[string]any); s.Type == "array" && (nested || schema["type"] != "array") {
+			s.Type = ""
+		}
+		scope[name] = s
+	}
+	return scope
 }
 
 func (p *Preset) UnmarshalJSON(raw []byte) error {

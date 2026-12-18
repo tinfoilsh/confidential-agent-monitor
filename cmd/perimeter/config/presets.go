@@ -7,6 +7,7 @@ import (
 	"maps"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
+	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
 type connectionDefaults struct {
@@ -47,7 +48,8 @@ func ComposePresets(presets map[string]*catalog.Preset) error {
 
 type CatalogEntry struct {
 	*catalog.Catalog
-	Title string `json:"title"`
+	Title string      `json:"title"`
+	Kinds facts.Kinds `json:"resources,omitempty"`
 }
 
 func CatalogEntries(cfg *Config) (entries map[string]CatalogEntry, digest string, err error) {
@@ -60,7 +62,7 @@ func CatalogEntries(cfg *Config) (entries map[string]CatalogEntry, digest string
 	entries = map[string]CatalogEntry{}
 	for name, p := range presets {
 		metadata := *p.Catalog
-		entry := CatalogEntry{Catalog: &metadata, Title: p.Title}
+		entry := CatalogEntry{Catalog: &metadata, Title: p.Title, Kinds: p.Kinds}
 		if !used[name] {
 			metadata.Actions = nil
 		}

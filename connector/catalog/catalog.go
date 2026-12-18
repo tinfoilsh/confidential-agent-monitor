@@ -24,11 +24,11 @@ var Shipped, _ = fs.Sub(embedded, "presets")
 var fragmentKey = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 
 type Preset struct {
-	Title       string            `json:"title"`
-	Catalog     *Catalog          `json:"catalog"`
-	PublicScope []string          `json:"public_scope,omitempty"`
-	Fragments   map[string]string `json:"fragments,omitempty"`
-	Source      json.RawMessage   `json:"-"`
+	Title     string            `json:"title"`
+	Catalog   *Catalog          `json:"catalog"`
+	Kinds     facts.Kinds       `json:"resources,omitempty"`
+	Fragments map[string]string `json:"fragments,omitempty"`
+	Source    json.RawMessage   `json:"-"`
 }
 
 type Catalog struct {
@@ -37,16 +37,11 @@ type Catalog struct {
 	Popular    bool                       `json:"popular,omitempty"`
 	Warning    string                     `json:"warning,omitempty"`
 	ReplacedBy string                     `json:"replaced_by,omitempty"`
-	Actions    map[string]Action          `json:"actions,omitempty"`
+	Actions    map[string]facts.Action    `json:"actions,omitempty"`
 	Connection map[string]json.RawMessage `json:"connection,omitempty"`
 	Defaults   json.RawMessage            `json:"defaults,omitempty"`
 	Env        map[string]string          `json:"env,omitempty"`
 	Fields     []json.RawMessage          `json:"fields,omitempty"`
-}
-
-type Action struct {
-	Title   string   `json:"title"`
-	Effects []string `json:"effects,omitempty"`
 }
 
 func (p Preset) MarshalJSON() ([]byte, error) { return p.Source, nil }
@@ -107,9 +102,9 @@ type composite struct {
 		SensitiveQuery []string                      `json:"sensitive_query,omitempty"`
 		Rest           map[string]json.RawMessage    `json:",embed"`
 	} `json:"http"`
-	PublicScope []string                   `json:"public_scope,omitempty"`
-	Fragments   map[string]string          `json:"fragments,omitempty"`
-	Rest        map[string]json.RawMessage `json:",embed"`
+	Resources map[string]json.RawMessage `json:"resources,omitempty"`
+	Fragments map[string]string          `json:"fragments,omitempty"`
+	Rest      map[string]json.RawMessage `json:",embed"`
 }
 
 type compositeOperation struct {
@@ -141,8 +136,8 @@ func compose(provider *Preset, presets map[string]*Preset) (*Preset, error) {
 	actions, operations, origins := map[string]json.RawMessage{}, map[string]compositeOperation{}, map[string]json.RawMessage{}
 	for key, name := range c.Fragments {
 		fragment, f := presets[name], composite{}
-		if fragment == nil || !fragmentKey.MatchString(key) || json.Unmarshal(fragment.Source, &f) != nil || len(f.Fragments) != 0 || len(f.HTTP.Operations) == 0 || len(f.PublicScope) != 0 {
-			return nil, fmt.Errorf("fragment %s must name a preset with HTTP operations, no fragments and no public scope under a lowercase key", key)
+		if fragment == nil || !fragmentKey.MatchString(key) || json.Unmarshal(fragment.Source, &f) != nil || len(f.Fragments) != 0 || len(f.HTTP.Operations) == 0 || len(f.Resources) != 0 {
+			return nil, fmt.Errorf("fragment %s must name a preset with HTTP operations, no fragments and no resources under a lowercase key", key)
 		}
 		rename := func(action string) string {
 			if action == key || strings.HasPrefix(action, key+".") {
@@ -156,7 +151,7 @@ func compose(provider *Preset, presets map[string]*Preset) (*Preset, error) {
 			}
 			return key + "." + name
 		}
-		actions[key], _ = json.Marshal(Action{Title: strings.TrimPrefix(fragment.Title, provider.Title+" ")})
+		actions[key], _ = json.Marshal(facts.Action{Title: strings.TrimPrefix(fragment.Title, provider.Title+" ")})
 		for action, raw := range f.Catalog.Actions {
 			action = rename(action)
 			if _, dup := actions[action]; dup && action != key {

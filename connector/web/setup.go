@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -48,8 +48,9 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
 	var preset struct {
-		Title string  `json:"title"`
-		HTTP  *Preset `json:"http"`
+		Title     string      `json:"title"`
+		HTTP      *Preset     `json:"http"`
+		Resources facts.Kinds `json:"resources"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
@@ -69,7 +70,14 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 			return nil, fmt.Errorf("origin %s may add only a canonical base path", option.Origin)
 		}
 	}
-	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots}, nil
+	patterns := make([]glob.Glob, len(hosts))
+	for i, host := range hosts {
+		var err error
+		if patterns[i], err = facts.Glob(strings.ToLower(host)); err != nil {
+			return nil, err
+		}
+	}
+	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, resources: preset.Resources, patterns: patterns}, nil
 }
 
 func (h *Setup) Claim(target connector.Target) int {
@@ -78,9 +86,9 @@ func (h *Setup) Claim(target connector.Target) int {
 	if target.Port != httpPort && target.Port != httpsPort {
 		return score
 	}
-	for _, pattern := range h.Hosts {
-		if ok, _ := path.Match(pattern, target.Host); ok {
-			score = max(score, len(pattern))
+	for i, pattern := range h.patterns {
+		if pattern.Match(target.Host) {
+			score = max(score, facts.Specificity(h.Hosts[i]))
 		}
 	}
 	return score

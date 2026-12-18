@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -57,6 +58,7 @@ type Slot struct {
 	OAuth   string `json:"oauth,omitempty"`
 	host    string
 	port    uint32
+	pattern glob.Glob
 }
 
 type Set struct {
@@ -116,10 +118,8 @@ func (s Set) Claim(target connector.Target) int {
 	host := strings.ToLower(target.Host)
 	score := -1
 	for _, slot := range s.slots {
-		if slot.host == host && slot.port == target.Port {
-			score = len(host)
-		} else if target.Port == httpsPort && slot.serves("https://"+host) {
-			score = max(score, len(strings.TrimPrefix(slot.Origin, wildcardOrigin)))
+		if slot.port == target.Port && slot.pattern.Match(host) {
+			score = max(score, facts.Specificity(slot.host))
 		}
 	}
 	return score
@@ -130,8 +130,8 @@ func (s Set) Covers(origin, path string) bool {
 }
 
 func (s *Slot) serves(origin string) bool {
-	suffix, wildcard := strings.CutPrefix(s.Origin, wildcardOrigin)
-	return origin == s.Origin || wildcard && strings.HasPrefix(origin, "https://") && strings.HasSuffix(origin, "."+suffix) && len(origin) >= len(s.Origin)
+	host, secure := strings.CutPrefix(origin, "https://")
+	return origin == s.Origin || strings.HasPrefix(s.Origin, wildcardOrigin) && len(origin) >= len(s.Origin) && secure && s.pattern.Match(host)
 }
 
 func (s Set) Form(origin, text string, placeholder func(string) string) (name, field string, inputTypes []string, err error) {
@@ -158,6 +158,10 @@ func (s *Slot) validate() error {
 	}
 	u, _ := url.Parse(s.Origin)
 	s.host, s.port = u.Hostname(), httpsPort
+	var err error
+	if s.pattern, err = facts.Glob(s.host); err != nil {
+		return err
+	}
 	if p := u.Port(); p != "" {
 		n, err := strconv.ParseUint(p, 10, 16)
 		if err != nil || n == 0 || n == httpPort {

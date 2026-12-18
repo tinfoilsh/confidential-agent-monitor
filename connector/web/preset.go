@@ -11,7 +11,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
@@ -84,7 +86,7 @@ type Preset struct {
 	FormatSuffixes []string             `json:"format_suffixes,omitempty"`
 	TrailingSlash  bool                 `json:"trailing_slash,omitempty"`
 	routes         map[routeKey]*routeNode
-	hosts          map[string][][]pathPart
+	hosts          map[string][][]facts.PathPart
 	paths          *bodyPaths
 }
 
@@ -107,6 +109,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		HTTP *struct {
 			Operations map[string]Operation `json:"operations"`
 		} `json:"http"`
+		Resources facts.Kinds `json:"resources"`
 	}
 	if err := json.Unmarshal(definition, &preset); err != nil || preset.HTTP == nil {
 		return nil, err
@@ -123,7 +126,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		if len(o.Effects) == 0 {
 			return nil, fmt.Errorf("invalid operation %q", id)
 		}
-		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}}
+		listed := facts.Observation{Operation: &facts.Operation{ID: id, Action: o.Action, Effects: o.Effects}, Resources: preset.Resources.ActsOn(o.selectors())}
 		// A listed endpoint's ID is its method and path, which titles its action.
 		if c.Endpoints != nil {
 			listed.Title = id
@@ -242,6 +245,14 @@ type Operation struct {
 	Sends        json.RawMessage     `json:"sends,omitempty"`
 }
 
+func (o Operation) selectors() map[string]facts.Selector {
+	scope := map[string]facts.Selector{}
+	for name, s := range o.Scope {
+		scope[name] = s.Selector
+	}
+	return scope
+}
+
 type GraphQLMatch struct {
 	Operation string   `json:"operation"`
 	Field     string   `json:"field,omitempty"`
@@ -252,6 +263,8 @@ type Selector struct {
 	From       string `json:"from,omitempty"`
 	Header     string `json:"header,omitempty"`
 	TrimSuffix string `json:"trim_suffix,omitempty"`
+	// An array given as one string is split at any of these characters or whitespace.
+	Split string `json:"split,omitempty"`
 	facts.Selector
 }
 
@@ -292,7 +305,7 @@ func (compiled *compiledOperation) matches(r *Request, headers map[string][]stri
 	}
 
 	for k := range h.Query {
-		if _, ok := o.Query[k]; !ok && !o.OpenParams && !compiled.params[k] && !slices.ContainsFunc(compiled.keys, func(key *regexp.Regexp) bool { return key.MatchString(k) }) {
+		if _, ok := o.Query[k]; !ok && !o.OpenParams && !compiled.params[k] && !slices.ContainsFunc(compiled.keys, func(key glob.Glob) bool { return key.Match(k) }) {
 			return false, nil
 		}
 	}
@@ -354,7 +367,7 @@ func condition(values map[string][]string, key string, want any) bool {
 
 func (spec Selector) Compile() (facts.Selector, func(any) (any, bool), error) {
 	source, ok := selectorSources[spec.From]
-	if !ok || !spec.Valid() || !source.json && slices.Contains([]string{"number", "boolean", "null"}, spec.Type) {
+	if !ok || !spec.Valid() || !source.json && slices.Contains([]string{"number", "boolean", "null"}, spec.Type) || spec.Split != "" && spec.Type != "array" {
 		return spec.Selector, nil, fmt.Errorf("invalid selector source %q or type %q", spec.From, spec.Type)
 	}
 	var pointer func(any) (any, bool)
@@ -367,7 +380,13 @@ func (spec Selector) Compile() (facts.Selector, func(any) (any, bool), error) {
 	checked := spec.Selector
 	checked.Optional = checked.Optional && source.optional
 	spec.Header = http.CanonicalHeaderKey(spec.Header)
-	return checked, func(doc any) (any, bool) { return spec.value(doc.(*selection), pointer) }, nil
+	return checked, func(doc any) (any, bool) {
+		v, ok := spec.value(doc.(*selection), pointer)
+		if s, isString := v.(string); isString && spec.Split != "" {
+			v, _ = facts.JSON[[]any](strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(spec.Split, r) }))
+		}
+		return v, ok
+	}, nil
 }
 
 func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bool) {
@@ -407,7 +426,7 @@ func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bo
 			return object, true
 		}
 		v, ok := values[at]
-		if spec.Type == "array" {
+		if spec.Type == "array" && spec.Split == "" {
 			items, _ := facts.JSON[[]any](v)
 			return items, ok
 		}
@@ -420,69 +439,35 @@ func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bo
 
 type invalidSelection struct{}
 
-type pathPart struct {
-	literal, name, prefix, suffix string
-	rest                          bool
-}
-
-func compilePath(pattern string) ([]pathPart, error) {
-	if pattern == "*" {
-		return nil, nil
-	}
-	parts := strings.Split(pattern, "/")
-	out := make([]pathPart, 0, len(parts))
-	for i, part := range parts {
-		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "*}") && i == len(parts)-1 {
-			name := part[1 : len(part)-2]
-			if name == "" {
-				return nil, fmt.Errorf("empty path capture")
-			}
-			out = append(out, pathPart{name: name, rest: true})
-			continue
-		}
-		prefix, rest, has := strings.Cut(part, "{")
-		if !has {
-			out = append(out, pathPart{literal: part})
-			continue
-		}
-		name, suffix, ok := strings.Cut(rest, "}")
-		if !ok || name == "" || strings.ContainsAny(name+suffix, "{}*") {
-			return nil, fmt.Errorf("invalid path capture %s", part)
-		}
-		out = append(out, pathPart{name: name, prefix: prefix, suffix: suffix})
-	}
-	return out, nil
-}
-
-func pathCaptures(pattern []pathPart, values []string) (map[string]string, bool) {
+func pathCaptures(pattern []facts.PathPart, values []string) (map[string]string, bool) {
 	var out map[string]string
 	for i, part := range pattern {
 		if i >= len(values) {
 			return nil, false
 		}
-		if part.name == "" {
-			if part.literal != values[i] {
+		if part.Name == "" {
+			if part.Literal != values[i] {
 				return nil, false
 			}
 			continue
 		}
 		value := values[i]
-		if part.rest {
+		if part.Rest {
 			value = strings.Join(values[i:], "/")
 			if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "//") {
 				return nil, false
 			}
 		} else {
-			if !strings.HasPrefix(value, part.prefix) || !strings.HasSuffix(value, part.suffix) || len(value) <= len(part.prefix)+len(part.suffix) {
+			if !strings.HasPrefix(value, part.Prefix) || !strings.HasSuffix(value, part.Suffix) || len(value) <= len(part.Prefix)+len(part.Suffix) {
 				return nil, false
 			}
-			value = value[len(part.prefix) : len(value)-len(part.suffix)]
+			value = value[len(part.Prefix) : len(value)-len(part.Suffix)]
 		}
 		if out == nil {
 			out = map[string]string{}
 		}
-		out[part.name] = value
-		if part.rest {
+		out[part.Name] = value
+		if part.Rest {
 			return out, true
 		}
 	}
@@ -490,13 +475,13 @@ func pathCaptures(pattern []pathPart, values []string) (map[string]string, bool)
 }
 
 // capture also tries the spellings the preset opts into, except where they would change a captured value.
-func (p *Preset) capture(pattern []pathPart, parts []string) (map[string]string, bool) {
+func (p *Preset) capture(pattern []facts.PathPart, parts []string) (map[string]string, bool) {
 	captures, matches := pathCaptures(pattern, parts)
-	if matches || len(pattern) == 0 || pattern[len(pattern)-1].rest {
+	if matches || len(pattern) == 0 || pattern[len(pattern)-1].Rest {
 		return captures, matches
 	}
 	slashed, stripped := p.spellings(parts)
-	if captures, matches = pathCaptures(pattern, slashed); matches || pattern[len(pattern)-1].name != "" {
+	if captures, matches = pathCaptures(pattern, slashed); matches || pattern[len(pattern)-1].Name != "" {
 		return captures, matches
 	}
 	return pathCaptures(pattern, stripped)
@@ -526,11 +511,11 @@ type headerCondition struct {
 
 type compiledOperation struct {
 	operation    *Operation
-	path         []pathPart
+	path         []facts.PathPart
 	pathPatterns map[string]*regexp.Regexp
 	selectors    []facts.Compiled
 	params       map[string]bool
-	keys         []*regexp.Regexp
+	keys         []glob.Glob
 	fields       map[string]func(any) (any, bool)
 	headers      []headerCondition
 	wholeBody    []string
@@ -548,16 +533,16 @@ func (p *Preset) compile() error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	p.hosts = map[string][][]pathPart{}
+	p.hosts = map[string][][]facts.PathPart{}
 	for name, templates := range p.Origins {
 		for _, template := range templates {
-			parts, err := compilePath(strings.ReplaceAll(template, ".", "/"))
+			parts, err := facts.CompilePath(template, ".")
 			if err != nil || strings.Count(template, "/") != 2 || !strings.HasPrefix(template, "https://") && !strings.HasPrefix(template, "http://") ||
-				slices.ContainsFunc(parts, func(part pathPart) bool { return part.rest }) {
+				slices.ContainsFunc(parts, func(part facts.PathPart) bool { return part.Rest }) {
 				return fmt.Errorf("invalid origin template %s", template)
 			}
 			for _, other := range p.hosts[name] {
-				if len(other) == len(parts) && !slices.EqualFunc(other, parts, func(a, b pathPart) bool { return a.name == b.name }) {
+				if len(other) == len(parts) && !slices.EqualFunc(other, parts, func(a, b facts.PathPart) bool { return a.Name == b.Name }) {
 					return fmt.Errorf("origin templates in %s with the same number of labels must capture the same names in the same labels", name)
 				}
 			}
@@ -570,7 +555,7 @@ func (p *Preset) compile() error {
 	for id, operation := range p.Operations {
 		operation.ID = id
 		o := &operation
-		parts, err := compilePath(o.Path)
+		parts, err := facts.CompilePath(o.Path, "/")
 		if err != nil {
 			return err
 		}
@@ -578,7 +563,7 @@ func (p *Preset) compile() error {
 		for name, pattern := range o.PathPatterns {
 			count := 0
 			for _, part := range parts {
-				if part.name == name {
+				if part.Name == name {
 					count++
 				}
 			}
@@ -614,9 +599,9 @@ func (p *Preset) compile() error {
 				return fmt.Errorf("operation %s needs a well-formed query key template %s and a scope binding the whole query", id, key)
 			}
 			for i, piece := range pieces {
-				pieces[i] = regexp.QuoteMeta(piece)
+				pieces[i] = glob.QuoteMeta(piece)
 			}
-			op.keys = append(op.keys, regexp.MustCompile(`\A`+strings.Join(pieces, ".*")+`\z`))
+			op.keys = append(op.keys, glob.MustCompile(strings.Join(pieces, "*")))
 		}
 		for key, value := range o.Headers {
 			op.headers = append(op.headers, headerCondition{strings.ToLower(key), value})
@@ -657,10 +642,10 @@ func (p *Preset) compile() error {
 			continue
 		}
 		for _, part := range parts {
-			if part.rest {
+			if part.Rest {
 				break
 			}
-			if part.name != "" {
+			if part.Name != "" {
 				if node.capture == nil {
 					node.capture = &routeNode{}
 				}
@@ -669,15 +654,15 @@ func (p *Preset) compile() error {
 				if node.literal == nil {
 					node.literal = map[string]*routeNode{}
 				}
-				child := node.literal[part.literal]
+				child := node.literal[part.Literal]
 				if child == nil {
 					child = &routeNode{}
-					node.literal[part.literal] = child
+					node.literal[part.Literal] = child
 				}
 				node = child
 			}
 		}
-		if parts[len(parts)-1].rest {
+		if parts[len(parts)-1].Rest {
 			node.rest = append(node.rest, op)
 		} else {
 			node.exact = append(node.exact, op)
@@ -722,7 +707,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 		}
 		return parts
 	}
-	hosts, labels := map[string]map[string]string{}, strings.Split(strings.ReplaceAll(h.Origin, ".", "/"), "/")
+	hosts, labels := map[string]map[string]string{}, strings.Split(h.Origin, ".")
 	for name, templates := range p.hosts {
 		set := "{" + name + "}"
 		for _, template := range templates {
@@ -807,11 +792,12 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 	f.Title = fmt.Sprintf("%s: %s", config.title, o.ID)
 	f.Parameters = parameters
 	f.Scope = grant
+	f.Resources = config.resources.NameResources(o.selectors(), parameters)
 	f.Shared = map[string]string{}
 	for name, s := range o.Scope {
 		switch parameters[name].(type) {
 		case map[string]any, []any:
-			if s.From == "body" {
+			if s.From == "body" && s.Split == "" {
 				f.Shared[name] = "/http/body" + s.At
 			}
 		}

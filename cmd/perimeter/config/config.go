@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -36,6 +37,8 @@ type Access struct {
 	Level   Level           `json:"level,omitempty"`
 	Actions map[string]Mode `json:"actions,omitempty"`
 	Effects map[string]Mode `json:"effects,omitempty"`
+	// Access to the resources of a kind that a selector covers, by kind, then selector, such as repository, then acme/api-*.
+	ByResource map[string]map[string]Access `json:"resources,omitempty"`
 }
 
 type Group struct {
@@ -141,6 +144,8 @@ type Config struct {
 	operations map[string]map[string]facts.Observation
 	specs      map[string]ConnectionSpec
 	trees      map[string][]ActionNode
+	// Private patterns and resource selectors, compiled once.
+	patterns map[string]glob.Glob
 }
 
 type PresetLoader func(*Config) (map[string]*catalog.Preset, error)
@@ -177,10 +182,13 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 			return fmt.Errorf("%s: connection %s does not exist", at, connection)
 		}
 		// A level there would grant every action of the Perimeter's API, root included.
-		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil) {
+		if connection == PerimeterConnection && (a.Level != "" || a.Effects != nil || a.ByResource != nil) {
 			return fmt.Errorf("%s: the %s connection is granted by actions only", at, PerimeterConnection)
 		}
 		if err := validateBlock(at, a); err != nil {
+			return err
+		}
+		if err := c.validateResources(at, connection, a.ByResource); err != nil {
 			return err
 		}
 	}
@@ -218,6 +226,7 @@ func (c *Config) validate(operations OperationLister) error {
 	}
 	c.operations = map[string]map[string]facts.Observation{}
 	c.specs = map[string]ConnectionSpec{}
+	c.patterns = map[string]glob.Glob{}
 	for name, conn := range c.Connections {
 		if name == AgentConnection || name == PerimeterConnection {
 			return fmt.Errorf("connection name %s is reserved", name)
@@ -239,6 +248,11 @@ func (c *Config) validate(operations OperationLister) error {
 		for id, o := range c.operations[name] {
 			if o.Operation.Effects != nil && !ValidEffects(o.Operation.Effects) {
 				return fmt.Errorf("connection %s: invalid effects for operation %s", name, id)
+			}
+		}
+		for _, pattern := range conn.PolicyOptions.Private {
+			if err := c.compile(pattern); err != nil {
+				return fmt.Errorf("connection %s: %w", name, err)
 			}
 		}
 	}
@@ -484,6 +498,8 @@ type ownerResolved struct {
 	Resolved
 	Settings []Setting `json:"settings,omitempty"`
 	Nodes    []int     `json:"nodes,omitempty"`
+	// What requests naming each resource listed in the holder's blocks get, by kind, then selector.
+	ByResource map[string]map[string]ownerResolved `json:"resources,omitempty"`
 }
 
 type OwnerConfig struct {
@@ -506,9 +522,26 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 		v.Connections[name] = connection
 	}
 	owned := func(identity string, groups []string, connection string) ownerResolved {
-		r, t := c.resolve(identity, groups, connection)
-		o := ownerResolved{Resolved: r}
-		o.Settings, o.Nodes = t.indexed(c.trees[connection])
+		pack := func(r Resolved, t tiers) ownerResolved {
+			o := ownerResolved{Resolved: r}
+			o.Settings, o.Nodes = t.indexed(c.trees[connection])
+			return o
+		}
+		r, t := c.resolve(identity, groups, connection, nil)
+		o := pack(r, t)
+		for _, b := range slices.Concat(t.blocks...) {
+			for kind, selectors := range b.access.ByResource {
+				if o.ByResource == nil {
+					o.ByResource = map[string]map[string]ownerResolved{}
+				}
+				if o.ByResource[kind] == nil {
+					o.ByResource[kind] = map[string]ownerResolved{}
+				}
+				for selector := range selectors {
+					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, selectorResource(kind, selector)))
+				}
+			}
+		}
 		return o
 	}
 	resolved := map[string]map[string]ownerResolved{}
@@ -688,7 +721,7 @@ type Enrollment struct {
 
 func (c *Config) ActionOff(p facts.Principal, action string) bool {
 	op := c.ResolveAction(PerimeterConnection, action)
-	return strictest(c.EffectModes(p.Name, p.Groups, PerimeterConnection, op, KindOperation, nil)).Mode == ModeOff
+	return strictest(c.EffectModes(Facts{Principal: p, Connection: PerimeterConnection, Operation: op, Kind: KindOperation}, nil)).Mode == ModeOff
 }
 
 func (c *Config) Enroll(input map[string]Enrollment, enrolled map[string]bool, fields map[string]func(json.RawMessage) error) ([]tomledit.Change, error) {

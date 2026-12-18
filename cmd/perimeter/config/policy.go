@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
+	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
 const FactsVersion = 15
@@ -113,8 +114,7 @@ var (
 //go:embed lib.rego
 var standardPolicy string
 
-// F is the type of the facts a decision's input carries.
-func PreparePolicy[F any](ctx context.Context, cfg *Config, base string) (*Program, error) {
+func PreparePolicy(ctx context.Context, cfg *Config, base string) (*Program, error) {
 	for _, name := range protectedData {
 		if _, ok := cfg.Data[name]; ok {
 			return nil, fmt.Errorf("data.%s is reserved for the Perimeter", name)
@@ -145,7 +145,7 @@ func PreparePolicy[F any](ctx context.Context, cfg *Config, base string) (*Progr
 		}
 		modules[filename] = cfg.Policies[name]
 	}
-	input, err := inputSchema[F]()
+	input, err := inputSchema()
 	if err != nil {
 		return nil, err
 	}
@@ -169,6 +169,60 @@ func checkBase(base string) error {
 	return nil
 }
 
+type Facts struct {
+	Scope      map[string]any           `json:"-"`
+	Version    int                      `json:"version"`
+	Kind       string                   `json:"kind"`
+	Principal  facts.Principal          `json:"principal"`
+	Service    string                   `json:"service"`
+	Connection string                   `json:"connection"`
+	Operation  *facts.Operation         `json:"operation"`
+	Parameters map[string]any           `json:"parameters"`
+	Resources  map[string]ResourceGroup `json:"resources,omitempty"`
+	Label      format.Label             `json:"label"`
+	Flow       Flow                     `json:"flow"`
+	Title      string                   `json:"title"`
+	Details    any                      `json:"details"`
+	// Parameters that are values within Details, which an audit line holds only there.
+	Shared map[string]string `json:"-"`
+}
+
+// A request with no scope of its own is scoped by all its parameters.
+func (f *Facts) RuleScope() map[string]any {
+	if f.Scope == nil {
+		return f.Parameters
+	}
+	return f.Scope
+}
+
+// The parameters, details and resources enter the policy as they are, without another encoding.
+func (f Facts) Input() (map[string]any, error) {
+	parameters, details, resources := f.Parameters, f.Details, f.Resources
+	f.Parameters, f.Details, f.Resources = nil, nil, nil
+	in, err := facts.JSON[map[string]any](f)
+	if err == nil {
+		groups := map[string]any{}
+		for kind, g := range resources {
+			group := map[string]any{"reach": g.Reach, "unnamed": g.Unnamed}
+			if len(g.Names) != 0 {
+				group["names"] = g.Names
+			}
+			if len(g.Private) != 0 {
+				group["private"] = g.Private
+			}
+			groups[kind] = group
+		}
+		in["parameters"], in["details"], in["resources"] = parameters, details, groups
+	}
+	return in, err
+}
+
+// A connector's hint about one request: who sees what it sends, and what its response returns to the agent.
+type Flow struct {
+	SendsTo string       `json:"sends_to"`
+	Returns format.Label `json:"returns"`
+}
+
 type DecisionInput struct {
 	Facts         map[string]any     `json:"facts"`
 	Authorization AuthorizationInput `json:"authorization"`
@@ -181,10 +235,10 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns   format.Label `json:"returns"`
-	SendsTo   string       `json:"sends_to"`
-	Private   []string     `json:"private"`
-	Resources []string     `json:"resource"`
+	Returns format.Label `json:"returns"`
+	SendsTo string       `json:"sends_to"`
+	// Some kind of resource the connection's requests act on is public.
+	Public bool `json:"public"`
 }
 
 type Outcome string

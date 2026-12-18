@@ -47,40 +47,45 @@ denied_mode := {"mode": "off", "from": "the Perimeter"}
 
 mode_of(effect) := object.get(auth.modes, effect, denied_mode)
 
-# A preset's resource lists the parameters that together name one resource, such as owner and repo.
-names := [v | some key in conn.resource; v := facts.parameters[key]; is_string(v); v != ""]
-
-resource := concat("/", names) if {
-	names != []
-	count(names) == count(conn.resource)
+# The resources the request acts on of each kind that can be public, such as repositories.
+public_kinds contains r if {
+	some r in facts.resources
+	r.reach == "public"
 }
 
-# The owner marks resources private with globs such as tinfoilsh/*; any other named resource is public.
-private if {
-	some pattern in conn.private
-	glob.match(pattern, ["/"], resource)
-}
+# Some resource of the kind is unnamed, or named and matched by no private pattern.
+exposed(r) if r.unnamed
 
+exposed(r) if count(r.names) != 0
+
+# The owner marks resources private with patterns such as tinfoilsh/*; any other named resource is public.
 public if {
-	resource
-	not private
+	count(public_kinds) != 0
+	every r in public_kinds {
+		not r.unnamed
+		not r.private
+	}
 }
 
-target := resource if stores
-
-# Data stored in a public resource reaches anyone, whatever the connector hints; so does data stored in a resource
-# the request does not fully name, which may be public, and a delivery to unnamed recipients.
+# Whatever the connector hints, data stored in a resource that may be public, or delivered to a recipient the owner has not
+# marked private, reaches anyone; a request that names no resource of a public kind may still act on one.
 sends_to := "anyone" if {
 	stores
-	public
+	some r in public_kinds
+	exposed(r)
+} else := "anyone" if {
+	delivers
+	some r in facts.resources
+	r.reach == "recipient"
+	exposed(r)
 } else := "anyone" if {
 	stores
-	count(conn.resource) != 0
-	not resource
+	conn.public
+	count(public_kinds) == 0
 } else := "anyone" if {
 	flow.sends_to == ""
 	delivers
-	not target
+	count(public_kinds) == 0
 } else := conn.sends_to if {
 	flow.sends_to in {"", "connection"}
 } else := flow.sends_to
