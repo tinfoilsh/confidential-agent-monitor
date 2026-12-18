@@ -1211,7 +1211,7 @@ def browse_activity(screen, owner):
                 curses.beep()
             waiting = pending
             ids = [record["id"] for record in records]
-            row = ids.index(selected) if selected in ids else 0
+            row = ids.index(selected) if row and selected in ids else 0
         height, width = screen.getmaxyx()
         rows = max(height - 2, 1)
         approvals = len(waiting)
