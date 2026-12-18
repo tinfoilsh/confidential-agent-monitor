@@ -30,6 +30,7 @@ perimeter launch claude # codex,opencode,pi,shell also supported
 
 perimeter connections # List connections and whether they are ready
 perimeter catalog # View the catalog of possible connections
+perimeter activity --follow # Trace requests as they happen; the terminal bell rings when one needs approval
 perimeter run -- your-command # Run a command with Perimeter-aware substitution and routing
 perimeter shell # Enter a shell that uses a Perimeter for access
 ```

@@ -48,6 +48,7 @@ GUEST_CLI = ['python3', '/opt/monitor/perimeter', '--ssh-config', '/home/agent/.
 GUEST_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 AGENT_UID = 1000
 READY_SECONDS = 90
+ACTIVITY_POLL_SECONDS = 5
 STOP_SECONDS = 10
 # A container's own state, kept in per-bunker volumes so a new image can replace the container.
 CONTAINER_VOLUMES = {'workspace': '/workspace', 'home': '/home/agent', 'monitor': '/var/lib/monitor'}
@@ -1143,15 +1144,41 @@ def revoke_identity(owner, name, public_key):
     owner.edit([{"path": ["identities", name], "delete": True}])
 
 
-def launch_vm(args, cli):
-    name = profile_name(args)
+def launch_profile(args):
     config_path = Path(args.client_config).expanduser().resolve()
     try:
-        profile = json.loads(private_read(config_path))["launch_profiles"][name]
+        profile = json.loads(private_read(config_path))["launch_profiles"][profile_name(args)]
     except (FileNotFoundError, KeyError) as error:
         raise Error("run perimeter setup first for this profile") from error
     if profile["version"] != 3:
         raise Error("this launch profile is from an older Perimeter; run perimeter setup with a new --profile")
+    return profile
+
+
+def show_activity(args):
+    profile = launch_profile(args)
+    owner = open_owner(profile, Path(profile["root"]))[0]
+    seen = {}
+    while True:
+        records = owner.request(path="/requests")
+        for record in reversed(records):
+            if seen.get(record["id"]) == record["state"]:
+                continue
+            facts = record["facts"]
+            print(json.dumps(record) if args.json else "  ".join((
+                record["time"], record["state"], facts["principal"]["name"], facts["connection"] or "-",
+                facts["title"] or (facts["operation"] or {}).get("id", ""))))
+            if record["state"] == "pending" and sys.stdout.isatty():
+                print("\a", end="")
+        sys.stdout.flush()
+        if not args.follow:
+            return 0
+        seen = {record["id"]: record["state"] for record in records}
+        time.sleep(ACTIVITY_POLL_SECONDS)
+
+
+def launch_vm(args, cli):
+    profile = launch_profile(args)
     if args.name and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", args.name):
         raise Error("bunker name must contain only lowercase letters, digits and hyphens")
     root = Path(profile["root"])
@@ -1283,7 +1310,7 @@ def owner_policy(args):
     return 0
 
 
-COMMANDS = ("setup", "launch", "destroy", "stop", "export", "_vm-connect", "_agent")
+COMMANDS = ("setup", "launch", "destroy", "stop", "export", "activity", "_vm-connect", "_agent")
 
 
 def add_commands(commands, policy_commands):
@@ -1320,6 +1347,9 @@ def add_commands(commands, policy_commands):
     export.add_argument("--output", required=True, help="new archive file to create on this host")
     for command in (launch, destroy, stop, export):
         command.add_argument("--name", help="bunker identity name instead of one derived from the project directory")
+    activity = commands.add_parser("activity", help="print the Perimeter's recent requests, oldest first, as its owner")
+    activity.add_argument("--follow", action="store_true", help="keep printing new and changed requests; ring the terminal bell when one needs approval")
+    activity.add_argument("--json", action="store_true", help="print each request as a JSON line")
     proxy = commands.add_parser("_vm-connect")
     proxy.add_argument("socket")
     agent = commands.add_parser("_agent")
@@ -1343,6 +1373,8 @@ def command(args, cli):
         return owner_policy(args)
     if args.command == "setup":
         return setup_launch(args)
+    if args.command == "activity":
+        return show_activity(args)
     if args.command == "_vm-connect":
         return proxy(args.socket)
     if args.command == "_agent":
