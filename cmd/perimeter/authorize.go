@@ -171,7 +171,7 @@ func (st *settings) eventFacts(connection string, o facts.Observation, err error
 }
 
 func (st *settings) observationFacts(connection string, o facts.Observation, flow func(facts.Observation) connections.Flow) (requestFacts, *refusal) {
-	f := requestFacts{Parameters: o.Parameters, Resources: st.MarkPrivate(connection, o.Resources), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
+	f := requestFacts{Parameters: o.Parameters, Resources: st.MarkReach(connection, o.Resources), Scope: o.Scope, Title: o.Title, Details: o.Details, Shared: o.Shared, Flow: flow(o)}
 	// An operation with no effects would skip every access setting.
 	if o.Operation != nil && o.Operation.Effects != nil && !config.ValidEffects(o.Operation.Effects) {
 		return f, refuse(format.CauseInvalid, "an operation's effects must be one or more effects of the vocabulary")
@@ -217,7 +217,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 		Facts: in,
 		Authorization: config.AuthorizationInput{Modes: st.EffectModes(p.Name, p.Groups, connection, f.Operation, req.kind, rules, f.Resources),
 			Approved: approved},
-		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Reach: st.Preset(connection).Reach()},
+		Connection: config.ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: st.Preset(connection).Kinds.Public()},
 	}
 	d, err := st.policy.Decide(ctx, input)
 	if err != nil {

@@ -37,7 +37,9 @@ const (
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// One of the connection's private patterns matches the nearest of it and the resources holding it whose kind can be public or receive.
+	// The reach of its kind, or else of the nearest kind holding it.
+	Reach string `json:"reach,omitempty"`
+	// One of the connection's private patterns matches the nearest of it and the resources holding it whose kind has a reach.
 	Private bool `json:"private,omitempty"`
 }
 
@@ -118,6 +120,11 @@ func (kinds *Kinds) UnmarshalJSON(raw []byte) error {
 	}
 	*kinds = decoded
 	return nil
+}
+
+// Public reports whether resources of some kind are public.
+func (kinds Kinds) Public() bool {
+	return slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(k ResourceKind) bool { return k.Reach == ReachPublic })
 }
 
 // Ancestors lists the resources that hold a named resource, nearest first, each named by the start of its name.

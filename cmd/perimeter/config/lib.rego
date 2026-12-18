@@ -50,7 +50,7 @@ mode_of(effect) := object.get(auth.modes, effect, denied_mode)
 # Each resource the request acts on of a kind that can be public, such as acme/api, unnamed where it does not say which.
 of_public_kind contains r if {
 	some r in facts.resources
-	conn.reach[r.kind] == "public"
+	r.reach == "public"
 }
 
 # The owner marks resources private with patterns such as tinfoilsh/*; any other named resource is public.
@@ -71,11 +71,11 @@ sends_to := "anyone" if {
 } else := "anyone" if {
 	delivers
 	some r in facts.resources
-	conn.reach[r.kind] == "recipient"
+	r.reach == "recipient"
 	not r.private
 } else := "anyone" if {
 	stores
-	"public" in conn.reach
+	conn.public
 	count(of_public_kind) == 0
 } else := "anyone" if {
 	flow.sends_to == ""

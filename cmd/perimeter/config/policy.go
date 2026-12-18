@@ -182,22 +182,27 @@ type AuthorizationInput struct {
 }
 
 type ConnectionInput struct {
-	Returns format.Label      `json:"returns"`
-	SendsTo string            `json:"sends_to"`
-	Reach   map[string]string `json:"reach"`
+	Returns format.Label `json:"returns"`
+	SendsTo string       `json:"sends_to"`
+	// Some kind of resource the connection's requests act on is public.
+	Public bool `json:"public"`
 }
 
-// MarkPrivate marks each named resource private where one of the connection's private patterns matches the nearest of it and
-// the resources holding it whose kind can be public or receive.
-func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []facts.Resource {
+// MarkReach gives each resource the reach of the nearest of its kind and the kinds holding it that has one, and marks it
+// private where one of the connection's private patterns matches the resource of that kind.
+func (c *Config) MarkReach(connection string, resources []facts.Resource) []facts.Resource {
 	conn, _ := c.Connection(connection)
 	kinds, marked := c.kinds(connection), slices.Clone(resources)
 	for i, r := range marked {
-		chain := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
-		at := slices.IndexFunc(chain, func(h facts.Resource) bool { return kinds[h.Kind].Reach != "" })
-		marked[i].Private = at >= 0 && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
-			return kinds[chain[at].Kind].Matches(pattern, chain[at].Name)
-		})
+		held := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
+		for depth, kind := 0, r.Kind; kind != ""; depth, kind = depth+1, kinds[kind].Parent {
+			if marked[i].Reach = kinds[kind].Reach; marked[i].Reach != "" {
+				marked[i].Private = depth < len(held) && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
+					return kinds[kind].Matches(pattern, held[depth].Name)
+				})
+				break
+			}
+		}
 	}
 	return marked
 }

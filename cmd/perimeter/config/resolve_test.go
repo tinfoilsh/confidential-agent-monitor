@@ -188,14 +188,14 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 					approved = append(approved, q.ID)
 				}
 			}
-			f.Resources = c.MarkPrivate(boundConnection, f.Resources)
+			f.Resources = c.MarkReach(boundConnection, f.Resources)
 			in, err := facts.JSON[map[string]any](f)
 			if err != nil {
 				t.Fatal(err)
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
 				Authorization: AuthorizationInput{Modes: c.EffectModes(f.Principal.Name, f.Principal.Groups, boundConnection, f.Operation, f.Kind, rules, f.Resources), Approved: approved},
-				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Reach: c.Preset(boundConnection).Reach()}})
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.Preset(boundConnection).Kinds.Public()}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -355,11 +355,11 @@ func TestPrivatePatternsDecideWhoDataReaches(t *testing.T) {
 		{"mail.send", map[string]any{"org": "a", "repo": "r1", "to": "b"}, AudienceAnyone},
 	} {
 		in, err := facts.JSON[map[string]any](boundFacts{Version: FactsVersion, Kind: KindOperation, Connection: boundConnection, Operation: c.ResolveAction(boundConnection, q.action),
-			Parameters: q.params, Resources: c.MarkPrivate(boundConnection, boundResources(preset, q.params))})
+			Parameters: q.params, Resources: c.MarkReach(boundConnection, boundResources(preset, q.params))})
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Reach: preset.Reach()}})
+		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Public: preset.Kinds.Public()}})
 		if err != nil || d.SendsTo != q.want {
 			t.Errorf("%s on %v reaches %s (%v), want %s", q.action, q.params, d.SendsTo, err, q.want)
 		}

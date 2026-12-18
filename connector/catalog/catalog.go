@@ -31,20 +31,6 @@ type Preset struct {
 	Source    json.RawMessage   `json:"-"`
 }
 
-// Each kind's reach, or that of the nearest kind holding it.
-func (p *Preset) Reach() map[string]string {
-	reach := map[string]string{}
-	for kind := range p.Kinds {
-		for k := kind; k != ""; k = p.Kinds[k].Parent {
-			if r := p.Kinds[k].Reach; r != "" {
-				reach[kind] = r
-				break
-			}
-		}
-	}
-	return reach
-}
-
 type Catalog struct {
 	Group      string                     `json:"group,omitempty"`
 	Order      int                        `json:"order,omitempty"`
