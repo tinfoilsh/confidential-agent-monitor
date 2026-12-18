@@ -52,9 +52,9 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 
 func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Setup, error) {
 	var preset struct {
-		Title     string                        `json:"title"`
-		HTTP      *Preset                       `json:"http"`
-		Resources map[string]facts.ResourceKind `json:"resources"`
+		Title     string      `json:"title"`
+		HTTP      *Preset     `json:"http"`
+		Resources facts.Kinds `json:"resources"`
 	}
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {

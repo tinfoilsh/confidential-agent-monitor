@@ -32,8 +32,8 @@ const (
 	boundParent        = "organization"
 	boundPath          = "branch"
 	boundPreset        = `{"title":"T","resources":{"` + boundParent + `":{"names":["{org}","{to}"],"reach":"recipient","ignore_case":true},
-		"` + boundKind + `":{"names":["{org}/{repo}"],"parent":"` + boundParent + `","reach":"public","ignore_case":true},
-		"` + boundPath + `":{"names":["{org}/{repo}/{branch*}"],"parent":"` + boundKind + `","ignore_case":true}},"catalog":{"actions":{
+		"` + boundKind + `":{"names":["{org}/{repo}"],"reach":"public","ignore_case":true},
+		"` + boundPath + `":{"names":["{org}/{repo}/{branch*}"],"ignore_case":true}},"catalog":{"actions":{
 		"doc.read":{"title":"Read","effects":["read"]},
 		"doc.write":{"title":"Write","effects":["write"]},
 		"doc.write.force":{"title":"Force","effects":["write","delete"]},

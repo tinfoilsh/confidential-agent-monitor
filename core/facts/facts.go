@@ -59,8 +59,8 @@ func (t Template) Parameters() (parameters []string, path bool) {
 // A kind of resource that requests name, such as a repository, by any of its Names, the first giving their shape.
 type ResourceKind struct {
 	Names []Template `json:"names"`
-	// The kind whose resources hold this kind's, each named by the start of the names of those it holds.
-	Parent string `json:"parent,omitempty"`
+	// The kind with the longest name template that starts this kind's first, whose resources hold this kind's.
+	Parent string `json:"-"`
 	// Resources of a public kind are public, and those of a recipient kind, such as users, receive what a request delivers, which reaches anyone, unless the connection's private patterns match them.
 	Reach string `json:"reach,omitempty"`
 	// Names that differ only in letter case name the same resource.
@@ -73,6 +73,51 @@ func (k ResourceKind) Matches(pattern, name string) bool {
 		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	}
 	return name != "" && Match(pattern, name, '/')
+}
+
+// Kinds are the kinds of resource a preset's requests act on, by name.
+type Kinds map[string]ResourceKind
+
+func (kinds *Kinds) UnmarshalJSON(raw []byte) error {
+	var decoded map[string]ResourceKind
+	if err := json.Unmarshal(raw, &decoded); err != nil {
+		return err
+	}
+	for kind, k := range decoded {
+		valid := len(k.Names) != 0 && slices.Contains([]string{"", ReachPublic, ReachRecipient}, k.Reach)
+		for _, t := range k.Names {
+			shape, path := k.Names[0].Parameters()
+			list, rest := t.Parameters()
+			valid = valid && list != nil && len(list) == len(shape) && rest == path
+		}
+		if !valid {
+			return fmt.Errorf("resource kind %s needs name templates of one shape and a reach of public or recipient if any", kind)
+		}
+	}
+	for kind, k := range decoded {
+		var parents []string
+		longest := 0
+		for _, other := range slices.Sorted(maps.Keys(decoded)) {
+			for _, t := range decoded[other].Names {
+				if !strings.HasPrefix(string(k.Names[0]), string(t)+"/") || len(t) < longest {
+					continue
+				}
+				if len(t) > longest {
+					longest, parents = len(t), nil
+				}
+				parents = append(parents, other)
+			}
+		}
+		if parents = slices.Compact(parents); len(parents) > 1 || len(parents) == 1 && decoded[parents[0]].IgnoreCase != k.IgnoreCase {
+			return fmt.Errorf("resource kind %s needs one kind whose name template starts its own, agreeing on ignore_case", kind)
+		}
+		if len(parents) == 1 {
+			k.Parent = parents[0]
+			decoded[kind] = k
+		}
+	}
+	*kinds = decoded
+	return nil
 }
 
 // Ancestors lists the resources that hold a named resource, nearest first, each named by the start of its name.

@@ -24,11 +24,11 @@ var Shipped, _ = fs.Sub(embedded, "presets")
 var fragmentKey = regexp.MustCompile(`\A[a-z][a-z0-9_]*\z`)
 
 type Preset struct {
-	Title     string                        `json:"title"`
-	Catalog   *Catalog                      `json:"catalog"`
-	Kinds     map[string]facts.ResourceKind `json:"resources,omitempty"`
-	Fragments map[string]string             `json:"fragments,omitempty"`
-	Source    json.RawMessage               `json:"-"`
+	Title     string            `json:"title"`
+	Catalog   *Catalog          `json:"catalog"`
+	Kinds     facts.Kinds       `json:"resources,omitempty"`
+	Fragments map[string]string `json:"fragments,omitempty"`
+	Source    json.RawMessage   `json:"-"`
 }
 
 // Each kind's reach, or that of the nearest kind holding it.
@@ -72,18 +72,6 @@ func Decode(raw []byte) (*Preset, error) {
 	}
 	if p.Catalog == nil {
 		return nil, errors.New("catalog must be an object")
-	}
-	for kind, k := range p.Kinds {
-		parent, ok := p.Kinds[k.Parent]
-		valid := slices.Contains([]string{"", facts.ReachPublic, facts.ReachRecipient}, k.Reach) && len(k.Names) != 0 && (k.Parent == "" || ok && parent.IgnoreCase == k.IgnoreCase && slices.ContainsFunc(parent.Names, func(t facts.Template) bool { return strings.HasPrefix(string(k.Names[0]), string(t)+"/") }))
-		for _, t := range k.Names {
-			shape, path := k.Names[0].Parameters()
-			list, rest := t.Parameters()
-			valid = valid && list != nil && len(list) == len(shape) && rest == path
-		}
-		if !valid {
-			return nil, fmt.Errorf("resource kind %s needs name templates of one shape, a parent with one that starts its first and agrees on ignore_case, and a reach of public or recipient if any", kind)
-		}
 	}
 	return &p, nil
 }

@@ -6344,14 +6344,12 @@
         "{owner}/{repo}/{branch*}",
         "{owner}/{repo}/{new_branch*}"
       ],
-      "parent": "repository",
       "ignore_case": true
     },
     "file": {
       "names": [
         "{owner}/{repo}/{path*}"
       ],
-      "parent": "repository",
       "ignore_case": true
     },
     "organization": {
@@ -6367,7 +6365,6 @@
         "{owner}/{repo}",
         "{template_owner}/{template_repo}"
       ],
-      "parent": "organization",
       "reach": "public",
       "ignore_case": true
     },
@@ -6375,7 +6372,6 @@
       "names": [
         "{org}/{team_slug}"
       ],
-      "parent": "organization",
       "reach": "recipient",
       "ignore_case": true
     },

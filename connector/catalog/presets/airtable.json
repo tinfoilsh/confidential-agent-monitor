@@ -461,8 +461,7 @@
     "table": {
       "names": [
         "{base}/{table}"
-      ],
-      "parent": "base"
+      ]
     },
     "user": {
       "names": [

@@ -109,7 +109,7 @@ func Operations(config, definition json.RawMessage, matchOnly bool) (map[string]
 		HTTP *struct {
 			Operations map[string]Operation `json:"operations"`
 		} `json:"http"`
-		Resources map[string]facts.ResourceKind `json:"resources"`
+		Resources facts.Kinds `json:"resources"`
 	}
 	if err := json.Unmarshal(definition, &preset); err != nil || preset.HTTP == nil {
 		return nil, err

@@ -70,7 +70,7 @@ type Setup struct {
 	title, origin string
 	base          string
 	slots         Slots
-	resources     map[string]facts.ResourceKind
+	resources     facts.Kinds
 }
 
 type Handler struct {

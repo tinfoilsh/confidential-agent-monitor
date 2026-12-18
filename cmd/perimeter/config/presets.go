@@ -48,8 +48,8 @@ func ComposePresets(presets map[string]*catalog.Preset) error {
 
 type CatalogEntry struct {
 	*catalog.Catalog
-	Title string                        `json:"title"`
-	Kinds map[string]facts.ResourceKind `json:"resources,omitempty"`
+	Title string      `json:"title"`
+	Kinds facts.Kinds `json:"resources,omitempty"`
 }
 
 func CatalogEntries(cfg *Config) (entries map[string]CatalogEntry, digest string, err error) {
