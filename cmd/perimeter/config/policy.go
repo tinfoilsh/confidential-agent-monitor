@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -188,7 +187,7 @@ type ConnectionInput struct {
 	Reach   map[string]string `json:"reach"`
 }
 
-// MarkPrivate marks each named resource private where one of the connection's private globs matches the nearest of it and
+// MarkPrivate marks each named resource private where one of the connection's private patterns matches the nearest of it and
 // the resources holding it whose kind can be public or receive.
 func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []facts.Resource {
 	conn, _ := c.Connection(connection)
@@ -196,12 +195,8 @@ func (c *Config) MarkPrivate(connection string, resources []facts.Resource) []fa
 	for i, r := range marked {
 		chain := append([]facts.Resource{r}, facts.Ancestors(kinds, r)...)
 		at := slices.IndexFunc(chain, func(h facts.Resource) bool { return kinds[h.Kind].Reach != "" })
-		marked[i].Private = at >= 0 && r.Name != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
-			if kinds[chain[at].Kind].IgnoreCase {
-				pattern = strings.ToLower(pattern)
-			}
-			g, err := glob.Compile(pattern, '/')
-			return err == nil && g.Match(chain[at].Name)
+		marked[i].Private = at >= 0 && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
+			return kinds[chain[at].Kind].Matches(pattern, chain[at].Name)
 		})
 	}
 	return marked

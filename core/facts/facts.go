@@ -37,7 +37,7 @@ const (
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// One of the connection's private globs matches the nearest of it and the resources holding it whose kind can be public or receive.
+	// One of the connection's private patterns matches the nearest of it and the resources holding it whose kind can be public or receive.
 	Private bool `json:"private,omitempty"`
 }
 

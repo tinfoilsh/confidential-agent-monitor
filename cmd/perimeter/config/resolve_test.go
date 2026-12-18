@@ -333,12 +333,12 @@ func TestResourceGrantsDecide(t *testing.T) {
 	}
 }
 
-// Data stored in or delivered to a resource reaches anyone unless a private glob matches its nearest holder that can be public or receive.
-func TestPrivateGlobsDecideWhoDataReaches(t *testing.T) {
+// Data stored in or delivered to a resource reaches anyone unless a private pattern matches its nearest holder that can be public or receive.
+func TestPrivatePatternsDecideWhoDataReaches(t *testing.T) {
 	preset, _ := boundSetup(t)
 	c := boundConfig(t, preset, boundPolicy{})
 	conn := c.Connections[boundConnection]
-	conn.PolicyOptions.Private = []string{"a/r?"}
+	conn.PolicyOptions.Private = []string{"a/R*1"}
 	c.Connections[boundConnection] = conn
 	program, err := PreparePolicy[boundFacts](t.Context(), &Config{Policies: map[string]string{"owner": boundOwnerPolicy}}, "")
 	if err != nil {
