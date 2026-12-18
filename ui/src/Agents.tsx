@@ -953,7 +953,7 @@ export function AgentConnectionAccess(props: {
       .sort(
         ([, a], [, b]) =>
           Number(a.reach === "recipient") - Number(b.reach === "recipient") ||
-          a.names[0].length - b.names[0].length,
+          a.names[0].split("/").length - b.names[0].split("/").length,
       )
       .map(([kind]) => kind);
   const ownResources = () =>
@@ -1274,8 +1274,8 @@ function ResourceKind(props: {
               aria-label={`Add ${props.kind}`}
               list={`${id}-resources`}
               placeholder={
-                spec().names[0].length > 1
-                  ? spec().names[0].join("/").replace(/\*$/, "")
+                spec().names[0].includes("/")
+                  ? spec().names[0].replace(/[{}*]/g, "")
                   : props.kind
               }
               required

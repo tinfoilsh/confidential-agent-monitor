@@ -85,7 +85,7 @@ type Preset struct {
 	FormatSuffixes []string             `json:"format_suffixes,omitempty"`
 	TrailingSlash  bool                 `json:"trailing_slash,omitempty"`
 	routes         map[routeKey]*routeNode
-	hosts          map[string][][]pathPart
+	hosts          map[string][][]facts.PathPart
 	paths          *bodyPaths
 }
 
@@ -438,69 +438,35 @@ func (spec Selector) value(r *selection, pointer func(any) (any, bool)) (any, bo
 
 type invalidSelection struct{}
 
-type pathPart struct {
-	literal, name, prefix, suffix string
-	rest                          bool
-}
-
-func compilePath(pattern string) ([]pathPart, error) {
-	if pattern == "*" {
-		return nil, nil
-	}
-	parts := strings.Split(pattern, "/")
-	out := make([]pathPart, 0, len(parts))
-	for i, part := range parts {
-		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "*}") && i == len(parts)-1 {
-			name := part[1 : len(part)-2]
-			if name == "" {
-				return nil, fmt.Errorf("empty path capture")
-			}
-			out = append(out, pathPart{name: name, rest: true})
-			continue
-		}
-		prefix, rest, has := strings.Cut(part, "{")
-		if !has {
-			out = append(out, pathPart{literal: part})
-			continue
-		}
-		name, suffix, ok := strings.Cut(rest, "}")
-		if !ok || name == "" || strings.ContainsAny(name+suffix, "{}*") {
-			return nil, fmt.Errorf("invalid path capture %s", part)
-		}
-		out = append(out, pathPart{name: name, prefix: prefix, suffix: suffix})
-	}
-	return out, nil
-}
-
-func pathCaptures(pattern []pathPart, values []string) (map[string]string, bool) {
+func pathCaptures(pattern []facts.PathPart, values []string) (map[string]string, bool) {
 	var out map[string]string
 	for i, part := range pattern {
 		if i >= len(values) {
 			return nil, false
 		}
-		if part.name == "" {
-			if part.literal != values[i] {
+		if part.Name == "" {
+			if part.Literal != values[i] {
 				return nil, false
 			}
 			continue
 		}
 		value := values[i]
-		if part.rest {
+		if part.Rest {
 			value = strings.Join(values[i:], "/")
 			if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "//") {
 				return nil, false
 			}
 		} else {
-			if !strings.HasPrefix(value, part.prefix) || !strings.HasSuffix(value, part.suffix) || len(value) <= len(part.prefix)+len(part.suffix) {
+			if !strings.HasPrefix(value, part.Prefix) || !strings.HasSuffix(value, part.Suffix) || len(value) <= len(part.Prefix)+len(part.Suffix) {
 				return nil, false
 			}
-			value = value[len(part.prefix) : len(value)-len(part.suffix)]
+			value = value[len(part.Prefix) : len(value)-len(part.Suffix)]
 		}
 		if out == nil {
 			out = map[string]string{}
 		}
-		out[part.name] = value
-		if part.rest {
+		out[part.Name] = value
+		if part.Rest {
 			return out, true
 		}
 	}
@@ -508,13 +474,13 @@ func pathCaptures(pattern []pathPart, values []string) (map[string]string, bool)
 }
 
 // capture also tries the spellings the preset opts into, except where they would change a captured value.
-func (p *Preset) capture(pattern []pathPart, parts []string) (map[string]string, bool) {
+func (p *Preset) capture(pattern []facts.PathPart, parts []string) (map[string]string, bool) {
 	captures, matches := pathCaptures(pattern, parts)
-	if matches || len(pattern) == 0 || pattern[len(pattern)-1].rest {
+	if matches || len(pattern) == 0 || pattern[len(pattern)-1].Rest {
 		return captures, matches
 	}
 	slashed, stripped := p.spellings(parts)
-	if captures, matches = pathCaptures(pattern, slashed); matches || pattern[len(pattern)-1].name != "" {
+	if captures, matches = pathCaptures(pattern, slashed); matches || pattern[len(pattern)-1].Name != "" {
 		return captures, matches
 	}
 	return pathCaptures(pattern, stripped)
@@ -544,7 +510,7 @@ type headerCondition struct {
 
 type compiledOperation struct {
 	operation    *Operation
-	path         []pathPart
+	path         []facts.PathPart
 	pathPatterns map[string]*regexp.Regexp
 	selectors    []facts.Compiled
 	params       map[string]bool
@@ -566,16 +532,16 @@ func (p *Preset) compile() error {
 	if err := p.validate(); err != nil {
 		return err
 	}
-	p.hosts = map[string][][]pathPart{}
+	p.hosts = map[string][][]facts.PathPart{}
 	for name, templates := range p.Origins {
 		for _, template := range templates {
-			parts, err := compilePath(strings.ReplaceAll(template, ".", "/"))
+			parts, err := facts.CompilePath(strings.ReplaceAll(template, ".", "/"))
 			if err != nil || strings.Count(template, "/") != 2 || !strings.HasPrefix(template, "https://") && !strings.HasPrefix(template, "http://") ||
-				slices.ContainsFunc(parts, func(part pathPart) bool { return part.rest }) {
+				slices.ContainsFunc(parts, func(part facts.PathPart) bool { return part.Rest }) {
 				return fmt.Errorf("invalid origin template %s", template)
 			}
 			for _, other := range p.hosts[name] {
-				if len(other) == len(parts) && !slices.EqualFunc(other, parts, func(a, b pathPart) bool { return a.name == b.name }) {
+				if len(other) == len(parts) && !slices.EqualFunc(other, parts, func(a, b facts.PathPart) bool { return a.Name == b.Name }) {
 					return fmt.Errorf("origin templates in %s with the same number of labels must capture the same names in the same labels", name)
 				}
 			}
@@ -588,7 +554,7 @@ func (p *Preset) compile() error {
 	for id, operation := range p.Operations {
 		operation.ID = id
 		o := &operation
-		parts, err := compilePath(o.Path)
+		parts, err := facts.CompilePath(o.Path)
 		if err != nil {
 			return err
 		}
@@ -596,7 +562,7 @@ func (p *Preset) compile() error {
 		for name, pattern := range o.PathPatterns {
 			count := 0
 			for _, part := range parts {
-				if part.name == name {
+				if part.Name == name {
 					count++
 				}
 			}
@@ -675,10 +641,10 @@ func (p *Preset) compile() error {
 			continue
 		}
 		for _, part := range parts {
-			if part.rest {
+			if part.Rest {
 				break
 			}
-			if part.name != "" {
+			if part.Name != "" {
 				if node.capture == nil {
 					node.capture = &routeNode{}
 				}
@@ -687,15 +653,15 @@ func (p *Preset) compile() error {
 				if node.literal == nil {
 					node.literal = map[string]*routeNode{}
 				}
-				child := node.literal[part.literal]
+				child := node.literal[part.Literal]
 				if child == nil {
 					child = &routeNode{}
-					node.literal[part.literal] = child
+					node.literal[part.Literal] = child
 				}
 				node = child
 			}
 		}
-		if parts[len(parts)-1].rest {
+		if parts[len(parts)-1].Rest {
 			node.rest = append(node.rest, op)
 		} else {
 			node.exact = append(node.exact, op)

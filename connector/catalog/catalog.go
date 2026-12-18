@@ -75,15 +75,14 @@ func Decode(raw []byte) (*Preset, error) {
 	}
 	for kind, k := range p.Kinds {
 		parent, ok := p.Kinds[k.Parent]
-		valid := slices.Contains([]string{"", facts.ReachPublic, facts.ReachRecipient}, k.Reach) && len(k.Names) != 0 && len(k.Names[0]) != 0 && (k.Parent == "" || ok && len(parent.Names) != 0 && len(parent.Names[0]) < len(k.Names[0]) && !strings.HasSuffix(strings.Join(parent.Names[0], "/"), "*") && parent.IgnoreCase == k.IgnoreCase)
-		for _, list := range k.Names {
-			for i, name := range list {
-				parameter, path := strings.CutSuffix(name, "*")
-				valid = valid && len(list) == len(k.Names[0]) && parameter != "" && path == (i == len(list)-1 && strings.HasSuffix(k.Names[0][i], "*"))
-			}
+		valid := slices.Contains([]string{"", facts.ReachPublic, facts.ReachRecipient}, k.Reach) && len(k.Names) != 0 && (k.Parent == "" || ok && parent.IgnoreCase == k.IgnoreCase && slices.ContainsFunc(parent.Names, func(t facts.Template) bool { return strings.HasPrefix(string(k.Names[0]), string(t)+"/") }))
+		for _, t := range k.Names {
+			shape, path := k.Names[0].Parameters()
+			list, rest := t.Parameters()
+			valid = valid && list != nil && len(list) == len(shape) && rest == path
 		}
 		if !valid {
-			return nil, fmt.Errorf("resource kind %s needs lists of parameters of one length, all or none ending in a path, a parent with fewer that is not a path and agrees on ignore_case, and a reach of public or recipient if any", kind)
+			return nil, fmt.Errorf("resource kind %s needs name templates of one shape, a parent with one that starts its first and agrees on ignore_case, and a reach of public or recipient if any", kind)
 		}
 	}
 	return &p, nil

@@ -455,25 +455,18 @@
   "resources": {
     "base": {
       "names": [
-        [
-          "base"
-        ]
+        "{base}"
       ]
     },
     "table": {
       "names": [
-        [
-          "base",
-          "table"
-        ]
+        "{base}/{table}"
       ],
       "parent": "base"
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ]
+        "{recipient}"
       ],
       "reach": "recipient"
     }

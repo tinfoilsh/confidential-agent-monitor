@@ -15,7 +15,7 @@ func TestToolsNameResources(t *testing.T) {
 		{"name":"get","inputSchema":{"type":"object","properties":{"owner":{"type":"string"},"repo":{"type":"string"}}}},
 		{"name":"search","inputSchema":{"type":"object","properties":{"owner":{"type":"string"},"repo":{"type":"string"}}}},
 		{"name":"list","inputSchema":{"type":"object","properties":{"owner":{"type":"string"}}}}]}}`),
-		json.RawMessage(`{"resources":{"organization":{"names":[["owner"]]},"repository":{"names":[["owner","repo"]],"parent":"organization"}},
+		json.RawMessage(`{"resources":{"organization":{"names":["{owner}"]},"repository":{"names":["{owner}/{repo}"],"parent":"organization"}},
 		"mcp":{"scope":{"owner":{"at":"/owner","optional":true},"repo":{"at":"/repo","optional":true}},"unscoped":["search"]}}`))
 	if err != nil {
 		t.Fatal(err)

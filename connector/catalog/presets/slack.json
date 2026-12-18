@@ -1960,25 +1960,15 @@
   "resources": {
     "channel": {
       "names": [
-        [
-          "channel"
-        ],
-        [
-          "channel_id"
-        ],
-        [
-          "destination"
-        ]
+        "{channel}",
+        "{channel_id}",
+        "{destination}"
       ]
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ],
-        [
-          "recipient_email"
-        ]
+        "{recipient}",
+        "{recipient_email}"
       ],
       "reach": "recipient",
       "ignore_case": true

@@ -6341,55 +6341,31 @@
   "resources": {
     "branch": {
       "names": [
-        [
-          "owner",
-          "repo",
-          "branch*"
-        ],
-        [
-          "owner",
-          "repo",
-          "new_branch*"
-        ]
+        "{owner}/{repo}/{branch*}",
+        "{owner}/{repo}/{new_branch*}"
       ],
       "parent": "repository",
       "ignore_case": true
     },
     "file": {
       "names": [
-        [
-          "owner",
-          "repo",
-          "path*"
-        ]
+        "{owner}/{repo}/{path*}"
       ],
       "parent": "repository",
       "ignore_case": true
     },
     "organization": {
       "names": [
-        [
-          "org"
-        ],
-        [
-          "owner"
-        ],
-        [
-          "new_owner"
-        ]
+        "{org}",
+        "{owner}",
+        "{new_owner}"
       ],
       "ignore_case": true
     },
     "repository": {
       "names": [
-        [
-          "owner",
-          "repo"
-        ],
-        [
-          "template_owner",
-          "template_repo"
-        ]
+        "{owner}/{repo}",
+        "{template_owner}/{template_repo}"
       ],
       "parent": "organization",
       "reach": "public",
@@ -6397,10 +6373,7 @@
     },
     "team": {
       "names": [
-        [
-          "org",
-          "team_slug"
-        ]
+        "{org}/{team_slug}"
       ],
       "parent": "organization",
       "reach": "recipient",
@@ -6408,9 +6381,7 @@
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ]
+        "{recipient}"
       ],
       "reach": "recipient",
       "ignore_case": true

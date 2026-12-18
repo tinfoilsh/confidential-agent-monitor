@@ -189,23 +189,15 @@
   "resources": {
     "calendar": {
       "names": [
-        [
-          "calendarId"
-        ],
-        [
-          "calendar"
-        ],
-        [
-          "destination"
-        ]
+        "{calendarId}",
+        "{calendar}",
+        "{destination}"
       ],
       "ignore_case": true
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ]
+        "{recipient}"
       ],
       "reach": "recipient",
       "ignore_case": true

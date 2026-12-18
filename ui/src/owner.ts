@@ -147,7 +147,7 @@ export type Preset = {
   resources?: Record<string, ResourceKind>;
 };
 export type ResourceKind = {
-  names: string[][];
+  names: string[];
   reach?: "public" | "recipient";
   ignore_case?: boolean;
 };

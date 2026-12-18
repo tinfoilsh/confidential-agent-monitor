@@ -284,22 +284,14 @@
   "resources": {
     "file": {
       "names": [
-        [
-          "fileId"
-        ],
-        [
-          "file"
-        ],
-        [
-          "destination"
-        ]
+        "{fileId}",
+        "{file}",
+        "{destination}"
       ]
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ]
+        "{recipient}"
       ],
       "reach": "recipient",
       "ignore_case": true

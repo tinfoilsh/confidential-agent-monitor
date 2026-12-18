@@ -211,8 +211,9 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
 			parts := k.Split(selector)
-			if len(parts) != len(k.Names[0]) || slices.Contains(parts, "") {
-				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.TrimSuffix(strings.Join(k.Names[0], "/"), "*"))
+			shape, _ := k.Names[0].Parameters()
+			if len(parts) != len(shape) || slices.Contains(parts, "") {
+				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(shape, "/"))
 			}
 			// Anyone can take a name in an account that is not theirs.
 			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {

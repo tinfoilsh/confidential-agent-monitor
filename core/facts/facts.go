@@ -41,10 +41,24 @@ type Resource struct {
 	Private bool `json:"private,omitempty"`
 }
 
-// A kind of resource that requests name, such as a repository. Each list of Names gives parameters whose values, joined by /, name one, such as owner then repo.
-// A last parameter written with a trailing *, such as path*, takes a value that may hold /.
+// Template names a resource by its parameters' values, such as {owner}/{repo}, where a last parameter written {path*} takes a value that may hold /.
+type Template string
+
+// Parameters lists the template's parameters and whether the last takes a value that may hold /, or none where it is no such template.
+func (t Template) Parameters() (parameters []string, path bool) {
+	parts, err := CompilePath(string(t))
+	if err != nil || len(parts) == 0 || slices.ContainsFunc(parts, func(p PathPart) bool { return p.Name == "" || p.Prefix+p.Suffix != "" }) {
+		return nil, false
+	}
+	for _, p := range parts {
+		parameters = append(parameters, p.Name)
+	}
+	return parameters, parts[len(parts)-1].Rest
+}
+
+// A kind of resource that requests name, such as a repository, by any of its Names, the first giving their shape.
 type ResourceKind struct {
-	Names [][]string `json:"names"`
+	Names []Template `json:"names"`
 	// The kind whose resources hold this kind's, each named by the start of the names of those it holds.
 	Parent string `json:"parent,omitempty"`
 	// Resources of a public kind are public, and those of a recipient kind, such as users, receive what a request delivers, which reaches anyone, unless the connection's private patterns match them.
@@ -55,7 +69,7 @@ type ResourceKind struct {
 
 // Split cuts a name into the kind's parts, the last taking the rest of the name where it is a path.
 func (k ResourceKind) Split(name string) []string {
-	if shape := k.Names[0]; strings.HasSuffix(shape[len(shape)-1], "*") {
+	if shape, path := k.Names[0].Parameters(); path {
 		return strings.SplitN(name, "/", len(shape))
 	}
 	return strings.Split(name, "/")
@@ -66,8 +80,9 @@ func (k ResourceKind) Matches(pattern, name string) bool {
 	if k.IgnoreCase {
 		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	}
+	shape, _ := k.Names[0].Parameters()
 	patterns, names := k.Split(pattern), k.Split(name)
-	if len(patterns) != len(names) || len(names) != len(k.Names[0]) || slices.Contains(names, "") {
+	if len(patterns) != len(names) || len(names) != len(shape) || slices.Contains(names, "") {
 		return false
 	}
 	for i, p := range patterns {
@@ -97,15 +112,17 @@ func Ancestors(kinds map[string]ResourceKind, r Resource) []Resource {
 	var held []Resource
 	parts := strings.Split(r.Name, "/")
 	for kind := kinds[r.Kind].Parent; kind != "" && r.Name != ""; kind = kinds[kind].Parent {
-		held = append(held, Resource{Kind: kind, Name: strings.Join(parts[:len(kinds[kind].Names[0])], "/")})
+		shape, _ := kinds[kind].Names[0].Parameters()
+		held = append(held, Resource{Kind: kind, Name: strings.Join(parts[:len(shape)], "/")})
 	}
 	return held
 }
 
-// A list names a resource where the scope selects each of its parameters as a string or a list of strings.
-func selects(scope map[string]Selector, list []string) bool {
+// A template names a resource where the scope selects each of its parameters as a string or a list of strings.
+func selects(scope map[string]Selector, template Template) bool {
+	list, _ := template.Parameters()
 	return !slices.ContainsFunc(list, func(name string) bool {
-		s, ok := scope[strings.TrimSuffix(name, "*")]
+		s, ok := scope[name]
 		return !ok || !slices.Contains([]string{"", "string", "array"}, s.Type)
 	})
 }
@@ -114,7 +131,7 @@ func selects(scope map[string]Selector, list []string) bool {
 func ActsOn(kinds map[string]ResourceKind, scope map[string]Selector) []Resource {
 	var kinded []Resource
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
-		if slices.ContainsFunc(kinds[kind].Names, func(list []string) bool { return selects(scope, list) }) {
+		if slices.ContainsFunc(kinds[kind].Names, func(template Template) bool { return selects(scope, template) }) {
 			kinded = append(kinded, Resource{Kind: kind})
 		}
 	}
@@ -128,13 +145,13 @@ func NameResources(kinds map[string]ResourceKind, scope map[string]Selector, par
 	seen := map[Resource]bool{}
 	for _, kind := range slices.Sorted(maps.Keys(kinds)) {
 		k := kinds[kind]
-		for _, list := range k.Names {
-			if !selects(scope, list) {
+		for _, template := range k.Names {
+			if !selects(scope, template) {
 				continue
 			}
+			list, path := template.Parameters()
 			combinations := [][]string{nil}
-			for _, name := range list {
-				parameter, path := strings.CutSuffix(name, "*")
+			for i, parameter := range list {
 				values := []any{parameters[parameter]}
 				if elements, ok := parameters[parameter].([]any); ok || parameters[parameter] == nil && scope[parameter].Type == "array" {
 					values = elements
@@ -143,7 +160,7 @@ func NameResources(kinds map[string]ResourceKind, scope map[string]Selector, par
 				for _, c := range combinations {
 					for _, v := range values {
 						s, _ := v.(string)
-						if segments := strings.Split(s, "/"); len(segments) > 1 && !path || slices.ContainsFunc(segments, func(segment string) bool { return segment == "" || segment == "." || segment == ".." }) {
+						if segments := strings.Split(s, "/"); len(segments) > 1 && !(path && i == len(list)-1) || slices.ContainsFunc(segments, func(segment string) bool { return segment == "" || segment == "." || segment == ".." }) {
 							s = ""
 						}
 						next = append(next, append(slices.Clone(c), s))

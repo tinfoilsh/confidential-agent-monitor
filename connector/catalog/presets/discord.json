@@ -1031,32 +1031,20 @@
   "resources": {
     "channel": {
       "names": [
-        [
-          "channel_id"
-        ],
-        [
-          "channel"
-        ],
-        [
-          "webhook_channel_id"
-        ]
+        "{channel_id}",
+        "{channel}",
+        "{webhook_channel_id}"
       ]
     },
     "server": {
       "names": [
-        [
-          "guild_id"
-        ],
-        [
-          "guild"
-        ]
+        "{guild_id}",
+        "{guild}"
       ]
     },
     "user": {
       "names": [
-        [
-          "recipient"
-        ]
+        "{recipient}"
       ],
       "reach": "recipient"
     }
