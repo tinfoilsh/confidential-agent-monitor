@@ -58,7 +58,7 @@ func (kinds *Kinds) UnmarshalJSON(raw []byte) error {
 			k.Parameters, k.Path = append(k.Parameters, parameters), parts[len(parts)-1].Rest
 		}
 		if !valid {
-			return fmt.Errorf("resource kind %s needs name templates of one shape and a reach of public or recipient if any", kind)
+			return fmt.Errorf("resource kind %s needs name templates of the same number of whole {name} segments, all or none ending in {name*}, and a reach of public or recipient if any", kind)
 		}
 		decoded[kind] = k
 	}
@@ -131,7 +131,7 @@ func (kinds Kinds) NameResources(scope map[string]Selector, parameters map[strin
 			combinations := [][]string{nil}
 			for i, parameter := range list {
 				values := []any{parameters[parameter]}
-				if elements, ok := parameters[parameter].([]any); ok || parameters[parameter] == nil && scope[parameter].Type == "array" {
+				if elements, ok := parameters[parameter].([]any); ok || parameters[parameter] == nil && scope[parameter].Type == "array" && scope[parameter].Optional {
 					values = elements
 				}
 				var next [][]string

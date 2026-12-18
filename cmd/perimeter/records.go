@@ -268,7 +268,8 @@ func (s held) holds(c caller, f config.Facts) bool {
 		return true
 	}
 	p, known := s.identities.Lookup(c.Key)
-	modes := s.settings.Load().HeldModes(config.Facts{Principal: p, Connection: f.Connection, Operation: f.Operation, Kind: f.Kind}, nil)
+	f.Principal = p
+	modes := s.settings.Load().HeldModes(f, nil)
 	return known && !slices.ContainsFunc(slices.Collect(maps.Values(modes)), func(m config.Setting) bool { return m.Mode != config.ModeAllow })
 }
 

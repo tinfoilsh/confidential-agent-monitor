@@ -91,7 +91,8 @@ const accessItem = (
     ? {
         label:
           kind === "actions"
-            ? owner.pathTitle((action) => actions?.[action]?.title, name)
+            ? name &&
+              owner.pathTitle((action) => actions?.[action]?.title, name)
             : name,
         kind: "mode",
         leaf,

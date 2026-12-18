@@ -21,8 +21,8 @@ func CompilePath(pattern, separator string) ([]PathPart, error) {
 	for i, part := range parts {
 		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "*}") && i == len(parts)-1 {
 			name := part[1 : len(part)-2]
-			if name == "" {
-				return nil, fmt.Errorf("empty path capture")
+			if name == "" || strings.ContainsAny(name, "{}*") {
+				return nil, fmt.Errorf("invalid path capture %s", part)
 			}
 			out = append(out, PathPart{Name: name, Rest: true})
 			continue

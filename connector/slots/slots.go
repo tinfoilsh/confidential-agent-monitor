@@ -128,7 +128,7 @@ func (s Set) Covers(origin, path string) bool {
 }
 
 func (s *Slot) serves(origin string) bool {
-	return origin == s.Origin || strings.HasPrefix(s.Origin, wildcardOrigin) && facts.Match(s.Origin, origin)
+	return origin == s.Origin || strings.HasPrefix(s.Origin, wildcardOrigin) && len(origin) >= len(s.Origin) && facts.Match(s.Origin, origin)
 }
 
 func (s Set) Form(origin, text string, placeholder func(string) string) (name, field string, inputTypes []string, err error) {
