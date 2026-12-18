@@ -208,15 +208,16 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
 		}
 		holds := slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(other facts.ResourceKind) bool { return other.Parent == kind })
+		shape, path := k.Names[0].Parameters()
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
-			parts := k.Split(selector)
-			shape, _ := k.Names[0].Parameters()
-			if len(parts) != len(shape) || slices.Contains(parts, "") {
-				return fmt.Errorf("%s: name the %s as %s, with * for any part of a value", where, kind, strings.Join(shape, "/"))
+			parts := strings.Split(selector, "/")
+			if _, err := facts.Glob(selector, '/'); err != nil || slices.Contains(parts, "") || len(parts) < len(shape) || len(parts) > len(shape) && !path ||
+				strings.Contains(selector, "**") && (!path || strings.Contains(strings.Join(parts[:len(shape)-1], "/"), "**")) {
+				return fmt.Errorf("%s: name the %s as %s, where * matches within a part and ** across the parts of a path", where, kind, strings.Join(shape, "/"))
 			}
 			// Anyone can take a name in an account that is not theirs.
-			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return part != "*" }) {
+			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return strings.Trim(part, "*") != "" }) {
 				return fmt.Errorf("%s: write the first part of the %s in full, unless every part is *", where, kind)
 			}
 			if g.Effects != nil || g.ByResource != nil {
@@ -282,6 +283,11 @@ func (c *Config) validate(operations OperationLister) error {
 		for id, o := range c.operations[name] {
 			if o.Operation.Effects != nil && !ValidEffects(o.Operation.Effects) {
 				return fmt.Errorf("connection %s: invalid effects for operation %s", name, id)
+			}
+		}
+		for _, pattern := range conn.PolicyOptions.Private {
+			if _, err := facts.Glob(pattern, '/'); err != nil {
+				return fmt.Errorf("connection %s: %w", name, err)
 			}
 		}
 	}
@@ -567,8 +573,9 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 					o.ByResource[kind] = map[string]ownerResolved{}
 				}
 				for selector := range selectors {
-					// As * is their only wildcard, the selectors that match another as a name are those that cover it.
-					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: selector}}))
+					// Read as a name, with each ** standing for several parts, a selector is matched by the selectors that cover it.
+					name := strings.ReplaceAll(selector, "**", "**/**")
+					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: name}}))
 				}
 			}
 		}

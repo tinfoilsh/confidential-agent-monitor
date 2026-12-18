@@ -46,7 +46,7 @@ type Template string
 
 // Parameters lists the template's parameters and whether the last takes a value that may hold /, or none where it is no such template.
 func (t Template) Parameters() (parameters []string, path bool) {
-	parts, err := CompilePath(string(t))
+	parts, err := CompilePath(string(t), "/")
 	if err != nil || len(parts) == 0 || slices.ContainsFunc(parts, func(p PathPart) bool { return p.Name == "" || p.Prefix+p.Suffix != "" }) {
 		return nil, false
 	}
@@ -67,44 +67,12 @@ type ResourceKind struct {
 	IgnoreCase bool `json:"ignore_case,omitempty"`
 }
 
-// Split cuts a name into the kind's parts, the last taking the rest of the name where it is a path.
-func (k ResourceKind) Split(name string) []string {
-	if shape, path := k.Names[0].Parameters(); path {
-		return strings.SplitN(name, "/", len(shape))
-	}
-	return strings.Split(name, "/")
-}
-
-// Matches reports whether a pattern covers a name part by part, where * matches any run of characters and nothing else is special.
+// Matches reports whether a pattern covers a named resource, where * matches within a part of its name and ** across parts.
 func (k ResourceKind) Matches(pattern, name string) bool {
 	if k.IgnoreCase {
 		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	}
-	shape, _ := k.Names[0].Parameters()
-	patterns, names := k.Split(pattern), k.Split(name)
-	if len(patterns) != len(names) || len(names) != len(shape) || slices.Contains(names, "") {
-		return false
-	}
-	for i, p := range patterns {
-		if !wildcard(p, names[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func wildcard(pattern, name string) bool {
-	literals := strings.Split(pattern, "*")
-	if len(literals) == 1 {
-		return pattern == name
-	}
-	rest, ok := strings.CutPrefix(name, literals[0])
-	for _, literal := range literals[1 : len(literals)-1] {
-		if ok {
-			_, rest, ok = strings.Cut(rest, literal)
-		}
-	}
-	return ok && strings.HasSuffix(rest, literals[len(literals)-1])
+	return name != "" && Match(pattern, name, '/')
 }
 
 // Ancestors lists the resources that hold a named resource, nearest first, each named by the start of its name.

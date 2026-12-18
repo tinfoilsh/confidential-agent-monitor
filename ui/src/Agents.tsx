@@ -1306,7 +1306,7 @@ function ResourceKind(props: {
       <Show when={adding()}>
         <p class="muted">
           Access for requests to a matching {props.kind}; the closest match
-          decides. Use * for any part.
+          decides. Use * within a part and ** across the parts of a path.
         </p>
       </Show>
       <Show when={resources().length}>

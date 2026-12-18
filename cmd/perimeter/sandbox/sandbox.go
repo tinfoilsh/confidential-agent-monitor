@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,8 +63,7 @@ func ReservedRoute(host string) bool {
 func routeAllowed(hosts []string, host string) bool {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	return slices.ContainsFunc(hosts, func(pattern string) bool {
-		ok, _ := path.Match(strings.ToLower(pattern), host)
-		return ok && ReservedRoute(pattern)
+		return facts.Match(strings.ToLower(pattern), host) && ReservedRoute(pattern)
 	})
 }
 

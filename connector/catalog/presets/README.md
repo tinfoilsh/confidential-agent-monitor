@@ -212,11 +212,12 @@ still asks. An edit to a connection's setup or preset removes its saved approval
 
 An access block's `resources` table sets access to the resources a connection's requests act on,
 by kind, then selector. A selector is a resource's name in which `*` matches any run of characters
-within one part, and across `/` in a last part that is a path, such as `tinfoilsh/noise`,
-`tinfoilsh/api-*` or `tinfoilsh/*`, and holds a level and actions. Unless every part is `*`, its
+within one part and `**` any run across the parts of a last part that is a path, such as `tinfoilsh/noise`,
+`tinfoilsh/api-*`, `tinfoilsh/*` or `tinfoilsh/noise/docs/**`, and holds a level and actions. No other
+character is special, and `?`, `[`, `]`, `{`, `}` and `\` are refused, as in private patterns. Unless every part is `*`, its
 first part is written in full where it has more than one part or its kind holds another, such
-as an organization. A resource gets the access of the most specific selector that
-matches it, on its own kind before the kinds that hold it and the identity's own before its
+as an organization. A resource gets the access of the most specific selector that matches it, the one
+with the most characters besides `*`, then the fewest `*`, on its own kind before the kinds that hold it and the identity's own before its
 groups', or the identity's access where that is more permissive, so `off` keeps a broader selector
 from a resource. A request gets the least of what its resources get. A selector reaches only
 requests that name its resource, under the name they give it: one on a Slack channel's ID misses a

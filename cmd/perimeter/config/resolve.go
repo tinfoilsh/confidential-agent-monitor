@@ -238,40 +238,27 @@ func (t tiers) grants() []block {
 	return all
 }
 
-// A grant on a resource's own kind decides before one on a kind holding it, then, part by part, a selector before any that
-// covers more, then the holder's own block before its groups'.
+// A grant on a resource's own kind decides before one on a kind holding it, then one whose selector has more literal
+// characters, then fewer stars, so a selector decides before any that covers it, then the holder's own block before its groups'.
 func (c *Config) naming(t tiers, connection string, resources []facts.Resource) tiers {
-	type ranked struct {
-		rank []int
-		block
-	}
 	kinds := c.kinds(connection)
 	for _, x := range resources {
-		held := append([]facts.Resource{x}, facts.Ancestors(kinds, x)...)
-		var found []ranked
-		for tier, blocks := range t.blocks {
-			for _, b := range blocks {
-				for i, h := range held {
+		var sorted [][]block
+		for _, h := range append([]facts.Resource{x}, facts.Ancestors(kinds, x)...) {
+			found := map[[3]int][]block{}
+			for tier, blocks := range t.blocks {
+				for _, b := range blocks {
 					for selector, g := range b.access.ByResource[h.Kind] {
-						if !kinds[h.Kind].Matches(selector, h.Name) {
-							continue
+						if kinds[h.Kind].Matches(selector, h.Name) {
+							rank := [3]int{-facts.Specificity(selector), strings.Count(selector, "*"), tier}
+							found[rank] = append(found[rank], block{tomlPath(b.path, "resources", h.Kind, selector), g})
 						}
-						rank := []int{i}
-						for _, part := range kinds[h.Kind].Split(selector) {
-							rank = append(rank, strings.Count(part, "*")-len(part), len(strings.FieldsFunc(part, func(r rune) bool { return r != '*' })))
-						}
-						found = append(found, ranked{append(rank, tier), block{tomlPath(b.path, "resources", h.Kind, selector), g}})
 					}
 				}
 			}
-		}
-		slices.SortFunc(found, func(a, b ranked) int { return slices.Compare(a.rank, b.rank) })
-		var sorted [][]block
-		for i, g := range found {
-			if i == 0 || !slices.Equal(g.rank, found[i-1].rank) {
-				sorted = append(sorted, nil)
+			for _, rank := range slices.SortedFunc(maps.Keys(found), func(a, b [3]int) int { return slices.Compare(a[:], b[:]) }) {
+				sorted = append(sorted, found[rank])
 			}
-			sorted[len(sorted)-1] = append(sorted[len(sorted)-1], g.block)
 		}
 		t.covering = append(t.covering, tiers{blocks: sorted})
 	}

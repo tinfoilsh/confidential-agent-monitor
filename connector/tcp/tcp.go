@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,7 +32,7 @@ func Parse(config json.RawMessage) (*TCP, error) {
 		return nil, errors.New("TCP needs at least one host pattern")
 	}
 	for _, host := range c.Hosts {
-		if _, err := path.Match(host, "example.com"); err != nil || host == "" || strings.ContainsAny(host, "/\\ \t\r\n") {
+		if _, err := facts.Glob(host); err != nil || host == "" || strings.ContainsAny(host, "/\\ \t\r\n") {
 			return nil, fmt.Errorf("invalid TCP host pattern %q", host)
 		}
 	}
@@ -54,12 +53,8 @@ func (c *TCP) Claim(target connector.Target) int {
 	}
 	score := -1
 	for _, pattern := range c.Hosts {
-		if ok, _ := path.Match(strings.ToLower(pattern), strings.ToLower(target.Host)); ok {
-			if pattern == "*" {
-				score = max(score, 0)
-			} else {
-				score = max(score, len(pattern))
-			}
+		if pattern = strings.ToLower(pattern); facts.Match(pattern, strings.ToLower(target.Host)) {
+			score = max(score, facts.Specificity(pattern))
 		}
 	}
 	return score

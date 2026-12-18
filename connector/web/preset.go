@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
@@ -304,7 +305,7 @@ func (compiled *compiledOperation) matches(r *Request, headers map[string][]stri
 	}
 
 	for k := range h.Query {
-		if _, ok := o.Query[k]; !ok && !o.OpenParams && !compiled.params[k] && !slices.ContainsFunc(compiled.keys, func(key *regexp.Regexp) bool { return key.MatchString(k) }) {
+		if _, ok := o.Query[k]; !ok && !o.OpenParams && !compiled.params[k] && !slices.ContainsFunc(compiled.keys, func(key glob.Glob) bool { return key.Match(k) }) {
 			return false, nil
 		}
 	}
@@ -514,7 +515,7 @@ type compiledOperation struct {
 	pathPatterns map[string]*regexp.Regexp
 	selectors    []facts.Compiled
 	params       map[string]bool
-	keys         []*regexp.Regexp
+	keys         []glob.Glob
 	fields       map[string]func(any) (any, bool)
 	headers      []headerCondition
 	wholeBody    []string
@@ -535,7 +536,7 @@ func (p *Preset) compile() error {
 	p.hosts = map[string][][]facts.PathPart{}
 	for name, templates := range p.Origins {
 		for _, template := range templates {
-			parts, err := facts.CompilePath(strings.ReplaceAll(template, ".", "/"))
+			parts, err := facts.CompilePath(template, ".")
 			if err != nil || strings.Count(template, "/") != 2 || !strings.HasPrefix(template, "https://") && !strings.HasPrefix(template, "http://") ||
 				slices.ContainsFunc(parts, func(part facts.PathPart) bool { return part.Rest }) {
 				return fmt.Errorf("invalid origin template %s", template)
@@ -554,7 +555,7 @@ func (p *Preset) compile() error {
 	for id, operation := range p.Operations {
 		operation.ID = id
 		o := &operation
-		parts, err := facts.CompilePath(o.Path)
+		parts, err := facts.CompilePath(o.Path, "/")
 		if err != nil {
 			return err
 		}
@@ -598,9 +599,9 @@ func (p *Preset) compile() error {
 				return fmt.Errorf("operation %s needs a well-formed query key template %s and a scope binding the whole query", id, key)
 			}
 			for i, piece := range pieces {
-				pieces[i] = regexp.QuoteMeta(piece)
+				pieces[i] = glob.QuoteMeta(piece)
 			}
-			op.keys = append(op.keys, regexp.MustCompile(`\A`+strings.Join(pieces, ".*")+`\z`))
+			op.keys = append(op.keys, glob.MustCompile(strings.Join(pieces, "*")))
 		}
 		for key, value := range o.Headers {
 			op.headers = append(op.headers, headerCondition{strings.ToLower(key), value})
@@ -706,7 +707,7 @@ func (p *Preset) Match(r *Request, config *Setup, f facts.Observation) (facts.Ob
 		}
 		return parts
 	}
-	hosts, labels := map[string]map[string]string{}, strings.Split(strings.ReplaceAll(h.Origin, ".", "/"), "/")
+	hosts, labels := map[string]map[string]string{}, strings.Split(h.Origin, ".")
 	for name, templates := range p.hosts {
 		set := "{" + name + "}"
 		for _, template := range templates {

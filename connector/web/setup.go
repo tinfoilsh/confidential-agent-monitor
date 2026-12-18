@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
@@ -28,6 +27,11 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 	}
 	if err := facts.DecodeNumbers(config, &c); err != nil {
 		return nil, err
+	}
+	for _, host := range c.Hosts {
+		if _, err := facts.Glob(host); err != nil {
+			return nil, err
+		}
 	}
 	s, err := slots(c.Slots)
 	if err != nil {
@@ -80,8 +84,8 @@ func (h *Setup) Claim(target connector.Target) int {
 		return score
 	}
 	for _, pattern := range h.Hosts {
-		if ok, _ := path.Match(pattern, target.Host); ok {
-			score = max(score, len(pattern))
+		if pattern = strings.ToLower(pattern); facts.Match(pattern, target.Host) {
+			score = max(score, facts.Specificity(pattern))
 		}
 	}
 	return score

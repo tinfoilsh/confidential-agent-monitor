@@ -257,15 +257,15 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 	}
 }
 
-// As * is a selector's only wildcard, it matches another selector as a name exactly when it covers every resource the other does,
-// and then the other decides a request naming such a resource unless the two are equivalent.
+// Read as a name, with each ** standing for several parts, a selector is matched by another exactly when the other covers every
+// resource it does, and then it decides a request naming such a resource unless the two are equivalent.
 func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 	preset, keys := boundSetup(t)
 	c := boundConfig(t, preset, boundPolicy{})
 	accepts := func(kind, selector string) bool {
 		return c.validateResources("", boundConnection, map[string]map[string]Access{kind: {selector: {}}}) == nil
 	}
-	for kind, selectors := range map[string][]string{boundKind: {"", "a", "a/", "a/r/1", "*/r1", "a*/r1"}, boundPath: {"a/r", "a/r/", "*/r/main"}, boundParent: {"a*"}} {
+	for kind, selectors := range map[string][]string{boundKind: {"", "a", "a/", "a/r/1", "*/r1", "a*/r1", "a/**", "a/r?", "a/r[1]"}, boundPath: {"a/r", "a/r/", "*/r/main", "a/**/main"}, boundParent: {"a*"}} {
 		for _, selector := range selectors {
 			if accepts(kind, selector) {
 				t.Errorf("%s selector %q was accepted", kind, selector)
@@ -273,22 +273,23 @@ func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 		}
 	}
 	for kind, examples := range map[string][2][]string{
-		boundKind: {{"a/r1", "A/R1", "a/r*", "a/*r*", "a/*", "*/*", "a/*1", "a/r*1", "a/r?", "a/r[1]"}, {"a/r", "a/r1", "a/r2", "a/r11", "a/x1", "a/xr", "b/r1"}},
-		boundPath: {{"a/r/main", "a/r/*", "a/r/x/*", "a/r/*/y", "a/r/x*", "a/*/*", "*/*/*"}, {"a/r/main", "a/r/x", "a/r/xy", "a/r/x/y", "a/r/x/y/z", "a/r/x/z/y", "a/s/x", "b/r/main"}},
+		boundKind: {{"a/r1", "A/R1", "a/r*", "a/*r*", "a/*", "*/*", "a/*1", "a/r*1"}, {"a/r", "a/r1", "a/r2", "a/r11", "a/x1", "a/xr", "b/r1"}},
+		boundPath: {{"a/r/main", "a/r/*", "a/r/x/*", "a/r/*/y", "a/r/x*", "a/*/*", "*/*/*", "a/r/**", "a/*/**", "a/r/x/**"}, {"a/r/main", "a/r/x", "a/r/xy", "a/r/x/y", "a/r/x/y/z", "a/r/x/z/y", "a/s/x", "b/r/main"}},
 	} {
 		k, selectors := preset.Kinds[kind], examples[0]
+		name := func(selector string) string { return strings.ReplaceAll(selector, "**", "**/**") }
 		for _, wide := range selectors {
 			if !accepts(kind, wide) {
 				t.Errorf("%s selector %q was refused", kind, wide)
 			}
 			for _, narrow := range selectors {
 				every := !slices.ContainsFunc(slices.Concat(selectors, examples[1]), func(name string) bool { return k.Matches(narrow, name) && !k.Matches(wide, name) })
-				if k.Matches(wide, narrow) != every {
+				if k.Matches(wide, name(narrow)) != every {
 					t.Errorf("%s matches %s as a name: %v; it covers every resource %s does: %v", wide, narrow, !every, narrow, every)
 				}
-				if every && !k.Matches(narrow, wide) {
+				if every && !k.Matches(narrow, name(wide)) {
 					cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {ByResource: map[string]map[string]Access{kind: {wide: {Level: LevelAllow}, narrow: {Level: LevelAsk}}}}}}}})
-					if got := cfg.EffectModes("x", nil, boundConnection, cfg.ResolveAction(boundConnection, "doc.write"), KindOperation, nil, []facts.Resource{{Kind: kind, Name: narrow}})["write"].Mode; got != ModeAsk {
+					if got := cfg.EffectModes("x", nil, boundConnection, cfg.ResolveAction(boundConnection, "doc.write"), KindOperation, nil, []facts.Resource{{Kind: kind, Name: name(narrow)}})["write"].Mode; got != ModeAsk {
 						t.Errorf("%s set to ask under %s set to allow leaves write at %s", narrow, wide, got)
 					}
 				}

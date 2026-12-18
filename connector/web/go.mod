@@ -8,6 +8,9 @@ require (
 	github.com/vektah/gqlparser/v2 v2.5.58
 )
 
-require code.dny.dev/ssrf v0.3.0 // indirect
+require (
+	code.dny.dev/ssrf v0.3.0 // indirect
+	github.com/gobwas/glob v0.2.3 // indirect
+)
 
 replace github.com/tinfoilsh/confidential-agent-monitor => ../..

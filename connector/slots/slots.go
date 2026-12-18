@@ -116,10 +116,8 @@ func (s Set) Claim(target connector.Target) int {
 	host := strings.ToLower(target.Host)
 	score := -1
 	for _, slot := range s.slots {
-		if slot.host == host && slot.port == target.Port {
-			score = len(host)
-		} else if target.Port == httpsPort && slot.serves("https://"+host) {
-			score = max(score, len(strings.TrimPrefix(slot.Origin, wildcardOrigin)))
+		if slot.port == target.Port && facts.Match(slot.host, host) {
+			score = max(score, facts.Specificity(slot.host))
 		}
 	}
 	return score
@@ -130,8 +128,7 @@ func (s Set) Covers(origin, path string) bool {
 }
 
 func (s *Slot) serves(origin string) bool {
-	suffix, wildcard := strings.CutPrefix(s.Origin, wildcardOrigin)
-	return origin == s.Origin || wildcard && strings.HasPrefix(origin, "https://") && strings.HasSuffix(origin, "."+suffix) && len(origin) >= len(s.Origin)
+	return origin == s.Origin || strings.HasPrefix(s.Origin, wildcardOrigin) && facts.Match(s.Origin, origin)
 }
 
 func (s Set) Form(origin, text string, placeholder func(string) string) (name, field string, inputTypes []string, err error) {
