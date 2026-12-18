@@ -178,7 +178,7 @@ type Facts struct {
 	Connection string           `json:"connection"`
 	Operation  *facts.Operation `json:"operation"`
 	Parameters map[string]any   `json:"parameters"`
-	Resources  []facts.Resource `json:"resources,omitempty"`
+	Resources  []Resource       `json:"resources,omitempty"`
 	Label      format.Label     `json:"label"`
 	Flow       Flow             `json:"flow"`
 	Title      string           `json:"title"`

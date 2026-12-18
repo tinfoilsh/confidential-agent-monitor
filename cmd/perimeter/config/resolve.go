@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -149,22 +148,7 @@ func (t tiers) modes(lineage, effects []string) map[string]Setting {
 		}
 		modes[e] = s
 	}
-	// Each effect gets the least any resource gets; a request no reviewed operation matched gets the blocks' alone, as it could act on any.
-	if len(t.covering) != 0 && !unmatched(lineage, effects) {
-		least := map[string]Setting{}
-		for _, g := range t.covering {
-			for e, s := range g.modes(lineage, effects) {
-				if modeRank[s.Mode] <= modeRank[modes[e].Mode] {
-					s = modes[e]
-				}
-				if l, ok := least[e]; !ok || compareSettings(s, l) < 0 {
-					least[e] = s
-				}
-			}
-		}
-		return least
-	}
-	return modes
+	return t.raise(modes, lineage, effects)
 }
 
 func unmatched(lineage, effects []string) bool {
@@ -226,45 +210,6 @@ func (c *Config) tiersFor(identity string, groups []string, connection string, r
 	return t
 }
 
-func (t tiers) grants() []block {
-	var all []block
-	for _, b := range slices.Concat(t.blocks...) {
-		for kind, selectors := range b.access.ByResource {
-			for selector, g := range selectors {
-				all = append(all, block{tomlPath(b.path, "resources", kind, selector), g})
-			}
-		}
-	}
-	return all
-}
-
-// A grant on a resource's own kind decides before one on a kind holding it, then one whose selector has more literal
-// characters, then fewer stars, so a selector decides before any that covers it, then the holder's own block before its groups'.
-func (c *Config) naming(t tiers, connection string, resources []facts.Resource) tiers {
-	kinds := c.kinds(connection)
-	for _, x := range resources {
-		var sorted [][]block
-		for _, h := range append([]facts.Resource{x}, kinds.Ancestors(x)...) {
-			found := map[[3]int][]block{}
-			for tier, blocks := range t.blocks {
-				for _, b := range blocks {
-					for selector, g := range b.access.ByResource[h.Kind] {
-						if kinds[h.Kind].Matches(selector, h.Name) {
-							rank := [3]int{-facts.Specificity(selector), strings.Count(selector, "*"), tier}
-							found[rank] = append(found[rank], block{tomlPath(b.path, "resources", h.Kind, selector), g})
-						}
-					}
-				}
-			}
-			for _, rank := range slices.SortedFunc(maps.Keys(found), func(a, b [3]int) int { return slices.Compare(a[:], b[:]) }) {
-				sorted = append(sorted, found[rank])
-			}
-		}
-		t.covering = append(t.covering, tiers{blocks: sorted})
-	}
-	return t
-}
-
 func ruleBlocks(identity string, rules map[string]Rule) []block {
 	var grants []block
 	for id, r := range rules {
@@ -297,8 +242,8 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 	return r
 }
 
-func (c *Config) resolve(identity string, groups []string, connection string, resources []facts.Resource) (Resolved, tiers) {
-	t := c.naming(c.tiersFor(identity, groups, connection, nil), connection, resources)
+func (c *Config) resolve(identity string, groups []string, connection string, resources []Resource) (Resolved, tiers) {
+	t := c.grantsOn(c.tiersFor(identity, groups, connection, nil), connection, resources)
 	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: c.actionSettings(t, connection)}
 	for e := range Vocabulary {
 		maps.Copy(r.Effects, t.modes(nil, []string{e}))
@@ -306,32 +251,22 @@ func (c *Config) resolve(identity string, groups []string, connection string, re
 	return r, t
 }
 
-// The most specific tier with a level decides it; within a tier the most permissive block does. Each resource's grants
-// only raise it, and the least resource decides.
+// The most specific tier with a level decides it; within a tier the most permissive block does.
 func (t tiers) level() Level {
-	rank := 0
 	for _, tier := range t.blocks {
-		decided := -1
+		rank := -1
 		for _, b := range tier {
-			decided = max(decided, slices.Index(accessLevels, b.access.Level))
+			rank = max(rank, slices.Index(accessLevels, b.access.Level))
 		}
-		if decided >= 0 {
-			rank = decided
-			break
-		}
-	}
-	least := rank
-	for i, g := range t.covering {
-		if r := max(rank, slices.Index(accessLevels, g.level())); i == 0 || r < least {
-			least = r
+		if rank >= 0 {
+			return t.raiseLevel(accessLevels[rank])
 		}
 	}
-	return accessLevels[least]
+	return t.raiseLevel(LevelOff)
 }
 
 func (c *Config) Reaches(identity string, groups []string, connection string) bool {
-	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection))
-	t.covering = []tiers{{blocks: [][]block{t.grants()}}}
+	t := c.tiersFor(identity, groups, connection, c.LiveRules(identity, connection)).anyGrant()
 	settings := slices.Collect(maps.Values(c.actionSettings(t, connection)))
 	for e := range Vocabulary {
 		settings = append(settings, t.modes(nil, []string{e})[e])
@@ -351,14 +286,13 @@ func (c *Config) EffectModes(f Facts, rules map[string]Rule) map[string]Setting 
 func (c *Config) HeldModes(f Facts, rules map[string]Rule) map[string]Setting {
 	t := c.tiersFor(f.Principal.Name, f.Principal.Groups, f.Connection, rules)
 	if f.Kind == KindAdmission {
-		t.covering = []tiers{{blocks: [][]block{t.grants()}}}
-		return t.modes(nil, []string{"session"})
+		return t.anyGrant().modes(nil, []string{"session"})
 	}
 	effects, lineage := []string{EffectUnknown}, []string(nil)
 	if op := f.Operation; op != nil && len(op.Effects) != 0 {
 		effects, lineage = op.Effects, catalog.Lineage(op.Action)
 	}
-	return c.naming(t, f.Connection, f.Resources).modes(lineage, effects)
+	return c.grantsOn(t, f.Connection, f.Resources).modes(lineage, effects)
 }
 
 func (c *Config) ruleOperation(r Cover) *facts.Operation {

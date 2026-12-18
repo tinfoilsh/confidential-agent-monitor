@@ -10,7 +10,6 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
@@ -188,44 +187,6 @@ func (c *Config) validateAccess(where string, connections map[string]Access) err
 		}
 		if err := c.validateResources(at, connection, a.ByResource); err != nil {
 			return err
-		}
-	}
-	return nil
-}
-
-func (c *Config) kinds(connection string) facts.Kinds {
-	if p := c.Preset(connection); p != nil {
-		return p.Kinds
-	}
-	return nil
-}
-
-func (c *Config) validateResources(at, connection string, resources map[string]map[string]Access) error {
-	kinds := c.kinds(connection)
-	for kind, selectors := range resources {
-		k, ok := kinds[kind]
-		if !ok {
-			return fmt.Errorf("%s: connection %s names no %s", tomlPath(at, "resources", kind), connection, kind)
-		}
-		holds := slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(other facts.ResourceKind) bool { return other.Parent == kind })
-		shape, path := k.Parameters[0], k.Path
-		for selector, g := range selectors {
-			where := tomlPath(at, "resources", kind, selector)
-			parts := strings.Split(selector, "/")
-			if _, err := facts.Glob(selector, '/'); err != nil || slices.Contains(parts, "") || len(parts) < len(shape) || len(parts) > len(shape) && !path ||
-				strings.Contains(selector, "**") && (!path || strings.Contains(strings.Join(parts[:len(shape)-1], "/"), "**")) {
-				return fmt.Errorf("%s: name the %s as %s, where * matches within a part and ** across the parts of a path", where, kind, strings.Join(shape, "/"))
-			}
-			// Anyone can take a name in an account that is not theirs.
-			if (len(parts) > 1 || holds) && strings.Contains(parts[0], "*") && slices.ContainsFunc(parts, func(part string) bool { return strings.Trim(part, "*") != "" }) {
-				return fmt.Errorf("%s: write the first part of the %s in full, unless every part is *", where, kind)
-			}
-			if g.Effects != nil || g.ByResource != nil {
-				return fmt.Errorf("%s: a resource is granted by a level and actions only", where)
-			}
-			if err := validateBlock(where, g); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
@@ -573,9 +534,7 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 					o.ByResource[kind] = map[string]ownerResolved{}
 				}
 				for selector := range selectors {
-					// Read as a name, with each ** standing for several parts, a selector is matched by the selectors that cover it.
-					name := strings.ReplaceAll(selector, "**", "**/**")
-					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []facts.Resource{{Kind: kind, Name: name}}))
+					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []Resource{selectorResource(kind, selector)}))
 				}
 			}
 		}

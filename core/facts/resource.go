@@ -17,10 +17,6 @@ const (
 type Resource struct {
 	Kind string `json:"kind"`
 	Name string `json:"name"`
-	// The reach of its kind, or else of the nearest kind holding it.
-	Reach string `json:"reach,omitempty"`
-	// One of the connection's private patterns matches the nearest of it and the resources holding it whose kind has a reach.
-	Private bool `json:"private,omitempty"`
 }
 
 // A kind of resource that requests name, such as a repository, by any of its Names, templates of one shape such as
@@ -36,14 +32,6 @@ type ResourceKind struct {
 	Reach string `json:"reach,omitempty"`
 	// Names that differ only in letter case name the same resource.
 	IgnoreCase bool `json:"ignore_case,omitempty"`
-}
-
-// Matches reports whether a pattern covers a named resource, where * matches within a part of its name and ** across parts.
-func (k ResourceKind) Matches(pattern, name string) bool {
-	if k.IgnoreCase {
-		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
-	}
-	return name != "" && Match(pattern, name, '/')
 }
 
 // Kinds are the kinds of resource a preset's requests act on, by name.
@@ -98,11 +86,6 @@ func (kinds *Kinds) UnmarshalJSON(raw []byte) error {
 	}
 	*kinds = decoded
 	return nil
-}
-
-// Public reports whether resources of some kind are public.
-func (kinds Kinds) Public() bool {
-	return slices.ContainsFunc(slices.Collect(maps.Values(kinds)), func(k ResourceKind) bool { return k.Reach == ReachPublic })
 }
 
 // Ancestors lists the resources that hold a named resource, nearest first, each named by the start of its name.
@@ -185,22 +168,4 @@ func (kinds Kinds) NameResources(scope map[string]Selector, parameters map[strin
 		}
 	}
 	return slices.DeleteFunc(named, func(r Resource) bool { return holders[r] })
-}
-
-// MarkReach gives each resource the reach of the nearest of its kind and the kinds holding it that has one, and marks it
-// private where one of the private patterns matches the resource of that kind.
-func (kinds Kinds) MarkReach(resources []Resource, private []string) []Resource {
-	marked := slices.Clone(resources)
-	for i, r := range marked {
-		held := append([]Resource{r}, kinds.Ancestors(r)...)
-		for depth, kind := 0, r.Kind; kind != ""; depth, kind = depth+1, kinds[kind].Parent {
-			if marked[i].Reach = kinds[kind].Reach; marked[i].Reach != "" {
-				marked[i].Private = depth < len(held) && slices.ContainsFunc(private, func(pattern string) bool {
-					return kinds[kind].Matches(pattern, held[depth].Name)
-				})
-				break
-			}
-		}
-	}
-	return marked
 }

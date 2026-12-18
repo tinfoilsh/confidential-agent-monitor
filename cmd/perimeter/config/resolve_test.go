@@ -160,14 +160,13 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 					approved = append(approved, q.ID)
 				}
 			}
-			f.Resources = c.kinds(boundConnection).MarkReach(f.Resources, conn.PolicyOptions.Private)
 			in, err := facts.JSON[map[string]any](f)
 			if err != nil {
 				t.Fatal(err)
 			}
 			d, err := program.Decide(ctx, DecisionInput{Facts: in,
 				Authorization: AuthorizationInput{Modes: c.EffectModes(f, rules), Approved: approved},
-				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.Preset(boundConnection).Kinds.Public()}})
+				Connection:    ConnectionInput{Returns: conn.Returns(), SendsTo: conn.Sends, Public: c.HasPublicKind(boundConnection)}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -204,7 +203,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 							if len(q.Parameters) != 0 {
 								blanked := maps.Clone(q.Parameters)
 								blanked[slices.Sorted(maps.Keys(q.Parameters))[r.IntN(len(q.Parameters))]] = ""
-								f.Resources = boundResources(preset, blanked)
+								f.Resources = boundResources(c, blanked)
 							}
 						}},
 						{"how its parameters are cased", func(f *Facts) {
@@ -212,7 +211,7 @@ func TestDecisionsMonotoneInFacts(t *testing.T) {
 							for name, value := range q.Parameters {
 								cased[name] = strings.ToUpper(value.(string))
 							}
-							f.Resources = boundResources(preset, cased)
+							f.Resources = boundResources(c, cased)
 						}},
 						{"what the agent has seen", func(f *Facts) { f.Label = format.Label{Audience: seen.Audience, Trust: seen.Trust} }},
 					}
@@ -255,13 +254,13 @@ func TestSelectorsCoverWhatTheyMatch(t *testing.T) {
 				t.Errorf("%s selector %q was refused", kind, wide)
 			}
 			for _, narrow := range selectors {
-				every := !slices.ContainsFunc(slices.Concat(selectors, examples[1]), func(name string) bool { return k.Matches(narrow, name) && !k.Matches(wide, name) })
-				if k.Matches(wide, name(narrow)) != every {
+				every := !slices.ContainsFunc(slices.Concat(selectors, examples[1]), func(name string) bool { return matches(k, narrow, name) && !matches(k, wide, name) })
+				if matches(k, wide, name(narrow)) != every {
 					t.Errorf("%s matches %s as a name: %v; it covers every resource %s does: %v", wide, narrow, !every, narrow, every)
 				}
-				if every && !k.Matches(narrow, name(wide)) {
+				if every && !matches(k, narrow, name(wide)) {
 					cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {ByResource: map[string]map[string]Access{kind: {wide: {Level: LevelAllow}, narrow: {Level: LevelAsk}}}}}}}})
-					if got := cfg.EffectModes(Facts{Principal: facts.Principal{Name: "x"}, Connection: boundConnection, Operation: cfg.ResolveAction(boundConnection, "doc.write"), Kind: KindOperation, Resources: []facts.Resource{{Kind: kind, Name: name(narrow)}}}, nil)["write"].Mode; got != ModeAsk {
+					if got := cfg.EffectModes(Facts{Principal: facts.Principal{Name: "x"}, Connection: boundConnection, Operation: cfg.ResolveAction(boundConnection, "doc.write"), Kind: KindOperation, Resources: []Resource{{Resource: facts.Resource{Kind: kind, Name: name(narrow)}}}}, nil)["write"].Mode; got != ModeAsk {
 						t.Errorf("%s set to ask under %s set to allow leaves write at %s", narrow, wide, got)
 					}
 				}
@@ -297,7 +296,7 @@ func TestResourceGrantsDecide(t *testing.T) {
 	} {
 		cfg := boundConfig(t, preset, boundPolicy{identities: map[string]Identity{"x": {Key: keys["x"], Connections: map[string]Access{boundConnection: {Level: c.own, ByResource: c.grants}}}},
 			groups: map[string]Group{GlobalGroup: {Connections: map[string]Access{boundConnection: {ByResource: c.global}}}}})
-		if got := cfg.EffectModes(Facts{Principal: facts.Principal{Name: "x"}, Connection: boundConnection, Operation: cfg.ResolveAction(boundConnection, "doc.write"), Kind: KindOperation, Resources: c.resources}, nil)["write"].Mode; got != c.want {
+		if got := cfg.EffectModes(Facts{Principal: facts.Principal{Name: "x"}, Connection: boundConnection, Operation: cfg.ResolveAction(boundConnection, "doc.write"), Kind: KindOperation, Resources: cfg.Judge(boundConnection, c.resources)}, nil)["write"].Mode; got != c.want {
 			t.Errorf("%s: write is %s, want %s", c.what, got, c.want)
 		}
 		if !cfg.Reaches("x", nil, boundConnection) || cfg.EffectModes(Facts{Principal: facts.Principal{Name: "x"}, Connection: boundConnection, Kind: KindAdmission}, nil)["session"].Mode == ModeOff {
@@ -327,11 +326,11 @@ func TestPrivatePatternsDecideWhoDataReaches(t *testing.T) {
 		{"mail.send", map[string]any{"org": "a", "repo": "r1", "to": "b"}, AudienceAnyone},
 	} {
 		in, err := facts.JSON[map[string]any](Facts{Version: FactsVersion, Kind: KindOperation, Connection: boundConnection, Operation: c.ResolveAction(boundConnection, q.action),
-			Parameters: q.params, Resources: preset.Kinds.MarkReach(boundResources(preset, q.params), conn.PolicyOptions.Private)})
+			Parameters: q.params, Resources: boundResources(c, q.params)})
 		if err != nil {
 			t.Fatal(err)
 		}
-		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Public: preset.Kinds.Public()}})
+		d, err := program.Decide(t.Context(), DecisionInput{Facts: in, Authorization: AuthorizationInput{Modes: map[string]Setting{}}, Connection: ConnectionInput{SendsTo: conn.Sends, Public: c.HasPublicKind(boundConnection)}})
 		if err != nil || d.SendsTo != q.want {
 			t.Errorf("%s on %v reaches %s (%v), want %s", q.action, q.params, d.SendsTo, err, q.want)
 		}
@@ -480,7 +479,7 @@ func boundRequests(c *Config) []Facts {
 	walk = func(nodes []ActionNode) {
 		for _, n := range nodes {
 			for _, params := range boundParams {
-				requests = append(requests, Facts{Kind: KindOperation, Operation: c.ResolveAction(boundConnection, n.Key), Parameters: params, Resources: boundResources(c.Preset(boundConnection), params)})
+				requests = append(requests, Facts{Kind: KindOperation, Operation: c.ResolveAction(boundConnection, n.Key), Parameters: params, Resources: boundResources(c, params)})
 			}
 			walk(n.Children)
 		}
@@ -489,13 +488,13 @@ func boundRequests(c *Config) []Facts {
 	return requests
 }
 
-// The resources a request names whose operation selects just the parameters it carries.
-func boundResources(preset *catalog.Preset, params map[string]any) []facts.Resource {
+// The resources a request names whose operation selects just the parameters it carries, as authorization judges them.
+func boundResources(c *Config, params map[string]any) []Resource {
 	scope := map[string]facts.Selector{}
 	for name := range params {
 		scope[name] = facts.Selector{}
 	}
-	return preset.Kinds.NameResources(scope, params)
+	return c.Judge(boundConnection, c.kinds(boundConnection).NameResources(scope, params))
 }
 
 // How authorization resolves each effect: its mode under the live rules and resource blocks that cover the request, an ask those rules waive counting as allow.

@@ -70,17 +70,19 @@ func Parse(config, definition json.RawMessage) (*Setup, error) {
 	return setup, Decode(config, definition, setup, setup)
 }
 
+type presetDefinition struct {
+	MCP     *Preset `json:"mcp"`
+	Catalog struct {
+		Actions map[string]facts.Action `json:"actions"`
+	} `json:"catalog"`
+	Resources facts.Kinds `json:"resources"`
+}
+
 func Decode(config, definition json.RawMessage, into any, setup *Setup) error {
 	if err := facts.DecodeNumbers(config, into); err != nil {
 		return err
 	}
-	var preset struct {
-		MCP     *Preset `json:"mcp"`
-		Catalog struct {
-			Actions map[string]facts.Action `json:"actions"`
-		} `json:"catalog"`
-		Resources facts.Kinds `json:"resources"`
-	}
+	var preset presetDefinition
 	if len(definition) != 0 {
 		if err := json.Unmarshal(definition, &preset); err != nil {
 			return err
@@ -274,13 +276,7 @@ func Operations(config, definition json.RawMessage) (map[string]facts.Observatio
 	var setup struct {
 		Pin *Snapshot `json:"pin"`
 	}
-	var preset struct {
-		MCP     *Preset `json:"mcp"`
-		Catalog struct {
-			Actions map[string]facts.Action `json:"actions"`
-		} `json:"catalog"`
-		Resources facts.Kinds `json:"resources"`
-	}
+	var preset presetDefinition
 	if err := errors.Join(json.Unmarshal(config, &setup), json.Unmarshal(definition, &preset)); err != nil || setup.Pin == nil {
 		return nil, err
 	}
