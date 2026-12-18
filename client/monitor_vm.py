@@ -54,7 +54,9 @@ ACTIVITY_POLL_SECONDS = 5
 ALLOW_MINUTES = 15
 ANSWERS = {ord("a"): ("once", 0, "Allowed once"), ord("t"): ("save", ALLOW_MINUTES, f"Allowed for {ALLOW_MINUTES} minutes"),
            ord("d"): ("deny", 0, "Denied")}
-ACTIVITY_CONTROLS = f"↑/↓ j/k move   a allow once   t allow for {ALLOW_MINUTES} min   d deny   q quit"
+ACTIVITY_CONTROLS = f" ↑/↓ j/k move   a allow once   t allow for {ALLOW_MINUTES} min   d deny   q quit"
+STATE_COLORS = {"pending": curses.COLOR_YELLOW, "allowed": curses.COLOR_GREEN, "denied": curses.COLOR_RED,
+                "refused": curses.COLOR_RED, "revoked": curses.COLOR_RED}
 STOP_SECONDS = 10
 # A container's own state, kept in per-bunker volumes so a new image can replace the container.
 CONTAINER_VOLUMES = {'workspace': '/workspace', 'home': '/home/agent', 'monitor': '/var/lib/monitor'}
@@ -1175,8 +1177,15 @@ def answer(owner, record_id, decision, minutes):
 
 
 def browse_activity(screen, owner):
+    def fit(text):
+        return text[:width - 1] + "…" if len(text) > width else text.ljust(width)
+
     curses.curs_set(0)
-    records, waiting, row, top, status, key, due = [], set(), 0, 0, "", -1, 0
+    if curses.has_colors():
+        curses.use_default_colors()
+        for color in range(1, 8):
+            curses.init_pair(color, color, -1)
+    records, waiting, row, top, status, key, due = [], set(), 0, 0, ("", 0), -1, 0
     while key != ord("q"):
         if key in (curses.KEY_UP, ord("k")):
             row = max(row - 1, 0)
@@ -1187,16 +1196,16 @@ def browse_activity(screen, owner):
             decision, minutes, done = ANSWERS[key]
             try:
                 answer(owner, selected, decision, minutes)
-                status = f"{done}: {activity_cells(records[row])[4]}"
+                status, selected = (f"{done}: {activity_cells(records[row])[4]}", curses.COLOR_GREEN), None
             except (Error, OSError) as error:
-                status = str(error)
+                status = (str(error), curses.COLOR_RED)
             due = 0
         if time.monotonic() >= due:
             due = time.monotonic() + ACTIVITY_POLL_SECONDS
             try:
-                records = owner.request(path="/requests")
+                records = sorted(owner.request(path="/requests"), key=lambda record: record["state"] != "pending")
             except (Error, OSError) as error:
-                status = str(error)
+                status = (str(error), curses.COLOR_RED)
             pending = {record["id"] for record in records if record["state"] == "pending"}
             if pending - waiting:
                 curses.beep()
@@ -1205,16 +1214,25 @@ def browse_activity(screen, owner):
             row = ids.index(selected) if selected in ids else 0
         height, width = screen.getmaxyx()
         rows = max(height - 2, 1)
-        top = min(max(top, row - rows + 1), row)
+        approvals = len(waiting)
+        lines = [(f"── Approvals ({approvals}) ", curses.COLOR_YELLOW if approvals else curses.COLOR_GREEN), *range(approvals),
+                 ("── Activity ", curses.COLOR_CYAN), *range(approvals, len(records))]
+        at = row + 1 + (row >= approvals)
+        top = max(min(top, at - 1 if row else 0), at - rows + 1)
         cells = [activity_cells(record) for record in records]
         widths = [max(map(len, column)) for column in zip(*cells)]
         screen.erase()
-        for y, index in enumerate(range(top, min(top + rows, len(records)))):
-            line = "  ".join(value.ljust(size) for value, size in zip(cells[index], widths))
-            attributes = (curses.A_REVERSE if index == row else 0) | (curses.A_BOLD if records[index]["state"] == "pending" else 0)
-            screen.addnstr(y, 0, line, width - 1, attributes)
-        screen.addnstr(height - 2, 0, status, width - 1)
-        screen.addnstr(height - 1, 0, ACTIVITY_CONTROLS, width - 1, curses.A_DIM)
+        for y, line in enumerate(lines[top:top + rows]):
+            if isinstance(line, tuple):
+                screen.insnstr(y, 0, line[0].ljust(width, "─")[:width], width, curses.A_BOLD | curses.color_pair(line[1]))
+                continue
+            state = records[line]["state"]
+            attributes = (curses.A_REVERSE if line == row else 0) | (curses.A_BOLD if state == "pending" else 0)
+            text = "  ".join(value.ljust(size) for value, size in zip(cells[line], widths)).rstrip()
+            screen.insnstr(y, 0, fit(text), width, attributes)
+            screen.chgat(y, widths[0] + 2, len(state), attributes | curses.color_pair(STATE_COLORS.get(state, 0)))
+        screen.insnstr(height - 2, 0, fit(status[0]), width, curses.color_pair(status[1]))
+        screen.insnstr(height - 1, 0, fit(ACTIVITY_CONTROLS), width, curses.A_REVERSE)
         screen.refresh()
         screen.timeout(max(int((due - time.monotonic()) * 1000), 0))
         key = screen.getch()
