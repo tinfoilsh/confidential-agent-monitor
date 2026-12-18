@@ -1215,16 +1215,17 @@ def browse_activity(screen, owner):
         height, width = screen.getmaxyx()
         rows = max(height - 2, 1)
         approvals = len(waiting)
-        lines = [(f"── Approvals ({approvals}) ", curses.COLOR_YELLOW if approvals else curses.COLOR_GREEN), *range(approvals),
-                 ("── Activity ", curses.COLOR_CYAN), *range(approvals, len(records))]
-        at = row + 1 + (row >= approvals)
+        lines = [(f"── Approvals ({approvals}) ".ljust(width, "─"), curses.A_BOLD | curses.color_pair(curses.COLOR_YELLOW if approvals else curses.COLOR_GREEN)),
+                 *(range(approvals) or [("No pending requests to review right now.", curses.A_DIM)]),
+                 ("── Activity ".ljust(width, "─"), curses.A_BOLD | curses.color_pair(curses.COLOR_CYAN)), *range(approvals, len(records))]
+        at = lines.index(row) if records else 0
         top = max(min(top, at - 1 if row else 0), at - rows + 1)
         cells = [activity_cells(record) for record in records]
         widths = [max(map(len, column)) for column in zip(*cells)]
         screen.erase()
         for y, line in enumerate(lines[top:top + rows]):
             if isinstance(line, tuple):
-                screen.insnstr(y, 0, line[0].ljust(width, "─")[:width], width, curses.A_BOLD | curses.color_pair(line[1]))
+                screen.insnstr(y, 0, fit(line[0]), width, line[1])
                 continue
             state = records[line]["state"]
             attributes = (curses.A_REVERSE if line == row else 0) | (curses.A_BOLD if state == "pending" else 0)
