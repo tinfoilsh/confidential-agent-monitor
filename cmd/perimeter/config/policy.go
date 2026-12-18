@@ -12,7 +12,7 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
-const FactsVersion = 16
+const FactsVersion = 15
 
 const (
 	KindOperation     = "operation"
