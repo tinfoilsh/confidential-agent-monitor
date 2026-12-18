@@ -4,6 +4,8 @@ import atexit
 import base64
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
+import curses
+from datetime import datetime
 import fcntl
 import getpass
 import hashlib
@@ -49,6 +51,10 @@ GUEST_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'
 AGENT_UID = 1000
 READY_SECONDS = 90
 ACTIVITY_POLL_SECONDS = 5
+ALLOW_MINUTES = 15
+ANSWERS = {ord("a"): ("once", 0, "Allowed once"), ord("t"): ("save", ALLOW_MINUTES, f"Allowed for {ALLOW_MINUTES} minutes"),
+           ord("d"): ("deny", 0, "Denied")}
+ACTIVITY_CONTROLS = f"↑/↓ j/k move   a allow once   t allow for {ALLOW_MINUTES} min   d deny   q quit"
 STOP_SECONDS = 10
 # A container's own state, kept in per-bunker volumes so a new image can replace the container.
 CONTAINER_VOLUMES = {'workspace': '/workspace', 'home': '/home/agent', 'monitor': '/var/lib/monitor'}
@@ -1155,19 +1161,78 @@ def launch_profile(args):
     return profile
 
 
+def activity_cells(record):
+    facts = record["facts"]
+    return (datetime.fromisoformat(record["time"]).astimezone().strftime("%b %d %H:%M:%S"), record["state"],
+            facts["principal"]["name"], facts["connection"] or "-", facts["title"] or (facts["operation"] or {}).get("id", ""))
+
+
+def answer(owner, record_id, decision, minutes):
+    path = "/requests/" + record_id
+    gaps = [] if decision == "deny" else [gap["id"] for gap in (owner.request(path=path).get("decision") or {}).get("gaps", [])]
+    owner.request("POST", {"decision": decision, "gaps": gaps, "minutes": minutes,
+                           "revision": owner.request(path="/policy")["revision"]}, path=path)
+
+
+def browse_activity(screen, owner):
+    curses.curs_set(0)
+    records, waiting, row, top, status, key, due = [], set(), 0, 0, "", -1, 0
+    while key != ord("q"):
+        if key in (curses.KEY_UP, ord("k")):
+            row = max(row - 1, 0)
+        elif key in (curses.KEY_DOWN, ord("j")):
+            row = min(row + 1, max(len(records) - 1, 0))
+        selected = records[row]["id"] if records else None
+        if key in ANSWERS and selected:
+            decision, minutes, done = ANSWERS[key]
+            try:
+                answer(owner, selected, decision, minutes)
+                status = f"{done}: {activity_cells(records[row])[4]}"
+            except (Error, OSError) as error:
+                status = str(error)
+            due = 0
+        if time.monotonic() >= due:
+            due = time.monotonic() + ACTIVITY_POLL_SECONDS
+            try:
+                records = owner.request(path="/requests")
+            except (Error, OSError) as error:
+                status = str(error)
+            pending = {record["id"] for record in records if record["state"] == "pending"}
+            if pending - waiting:
+                curses.beep()
+            waiting = pending
+            ids = [record["id"] for record in records]
+            row = ids.index(selected) if selected in ids else 0
+        height, width = screen.getmaxyx()
+        rows = max(height - 2, 1)
+        top = min(max(top, row - rows + 1), row)
+        cells = [activity_cells(record) for record in records]
+        widths = [max(map(len, column)) for column in zip(*cells)]
+        screen.erase()
+        for y, index in enumerate(range(top, min(top + rows, len(records)))):
+            line = "  ".join(value.ljust(size) for value, size in zip(cells[index], widths))
+            attributes = (curses.A_REVERSE if index == row else 0) | (curses.A_BOLD if records[index]["state"] == "pending" else 0)
+            screen.addnstr(y, 0, line, width - 1, attributes)
+        screen.addnstr(height - 2, 0, status, width - 1)
+        screen.addnstr(height - 1, 0, ACTIVITY_CONTROLS, width - 1, curses.A_DIM)
+        screen.refresh()
+        screen.timeout(max(int((due - time.monotonic()) * 1000), 0))
+        key = screen.getch()
+    return 0
+
+
 def show_activity(args):
     profile = launch_profile(args)
     owner = open_owner(profile, Path(profile["root"]))[0]
+    if sys.stdin.isatty() and sys.stdout.isatty() and not (args.follow or args.json):
+        return curses.wrapper(browse_activity, owner)
     seen = {}
     while True:
         records = owner.request(path="/requests")
         for record in reversed(records):
             if seen.get(record["id"]) == record["state"]:
                 continue
-            facts = record["facts"]
-            print(json.dumps(record) if args.json else "  ".join((
-                record["time"], record["state"], facts["principal"]["name"], facts["connection"] or "-",
-                facts["title"] or (facts["operation"] or {}).get("id", ""))))
+            print(json.dumps(record) if args.json else "  ".join(activity_cells(record)))
             if record["state"] == "pending" and sys.stdout.isatty():
                 print("\a", end="")
         sys.stdout.flush()
@@ -1347,8 +1412,8 @@ def add_commands(commands, policy_commands):
     export.add_argument("--output", required=True, help="new archive file to create on this host")
     for command in (launch, destroy, stop, export):
         command.add_argument("--name", help="bunker identity name instead of one derived from the project directory")
-    activity = commands.add_parser("activity", help="print the Perimeter's recent requests, oldest first, as its owner")
-    activity.add_argument("--follow", action="store_true", help="keep printing new and changed requests; ring the terminal bell when one needs approval")
+    activity = commands.add_parser("activity", help="browse and answer the Perimeter's recent requests as its owner; prints them, oldest first, outside a terminal")
+    activity.add_argument("--follow", action="store_true", help="print new and changed requests as lines; ring the terminal bell when one needs approval")
     activity.add_argument("--json", action="store_true", help="print each request as a JSON line")
     proxy = commands.add_parser("_vm-connect")
     proxy.add_argument("socket")
