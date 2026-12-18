@@ -170,19 +170,19 @@ func checkBase(base string) error {
 }
 
 type Facts struct {
-	Scope      map[string]any   `json:"-"`
-	Version    int              `json:"version"`
-	Kind       string           `json:"kind"`
-	Principal  facts.Principal  `json:"principal"`
-	Service    string           `json:"service"`
-	Connection string           `json:"connection"`
-	Operation  *facts.Operation `json:"operation"`
-	Parameters map[string]any   `json:"parameters"`
-	Resources  []Resource       `json:"resources,omitempty"`
-	Label      format.Label     `json:"label"`
-	Flow       Flow             `json:"flow"`
-	Title      string           `json:"title"`
-	Details    any              `json:"details"`
+	Scope      map[string]any           `json:"-"`
+	Version    int                      `json:"version"`
+	Kind       string                   `json:"kind"`
+	Principal  facts.Principal          `json:"principal"`
+	Service    string                   `json:"service"`
+	Connection string                   `json:"connection"`
+	Operation  *facts.Operation         `json:"operation"`
+	Parameters map[string]any           `json:"parameters"`
+	Resources  map[string]ResourceGroup `json:"resources,omitempty"`
+	Label      format.Label             `json:"label"`
+	Flow       Flow                     `json:"flow"`
+	Title      string                   `json:"title"`
+	Details    any                      `json:"details"`
 	// Parameters that are values within Details, which an audit line holds only there.
 	Shared map[string]string `json:"-"`
 }
@@ -195,13 +195,24 @@ func (f *Facts) RuleScope() map[string]any {
 	return f.Scope
 }
 
-// The parameters and details enter the policy as decoded, without another encoding.
+// The parameters, details and resources enter the policy as they are, without another encoding.
 func (f Facts) Input() (map[string]any, error) {
-	parameters, details := f.Parameters, f.Details
-	f.Parameters, f.Details = nil, nil
+	parameters, details, resources := f.Parameters, f.Details, f.Resources
+	f.Parameters, f.Details, f.Resources = nil, nil, nil
 	in, err := facts.JSON[map[string]any](f)
 	if err == nil {
-		in["parameters"], in["details"] = parameters, details
+		groups := map[string]any{}
+		for kind, g := range resources {
+			group := map[string]any{"reach": g.Reach, "unnamed": g.Unnamed}
+			if len(g.Names) != 0 {
+				group["names"] = g.Names
+			}
+			if len(g.Private) != 0 {
+				group["private"] = g.Private
+			}
+			groups[kind] = group
+		}
+		in["parameters"], in["details"], in["resources"] = parameters, details, groups
 	}
 	return in, err
 }

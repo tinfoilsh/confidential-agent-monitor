@@ -33,6 +33,8 @@ const (
 	maxAllowFor          = 3 * 24 * time.Hour
 	maxReasonBytes       = 4096
 	maxSummaryTitleBytes = 512
+	maxSummaryNames      = 16
+	maxSummaryNameBytes  = 256
 	auditPrefix          = "audit/"
 )
 
@@ -105,7 +107,30 @@ func (r *record) summaryFacts() (f config.Facts) {
 		_ = json.Unmarshal(r.Facts, &f)
 	}
 	f.Scope, f.Parameters, f.Details, f.Shared = nil, nil, nil, nil
+	f.Resources = summaryResources(f.Resources)
 	return f
+}
+
+// A summary names a few short resources for the console to suggest; it counts the rest as unnamed, so that access judged
+// on it is never raised for them.
+func summaryResources(resources map[string]config.ResourceGroup) map[string]config.ResourceGroup {
+	summary, left := map[string]config.ResourceGroup{}, maxSummaryNames
+	keep := func(names []string) (kept []string) {
+		for _, name := range names {
+			if left > 0 && len(name) <= maxSummaryNameBytes {
+				kept, left = append(kept, name), left-1
+			}
+		}
+		return kept
+	}
+	for _, kind := range slices.Sorted(maps.Keys(resources)) {
+		g := resources[kind]
+		names, private := keep(g.Names), keep(g.Private)
+		g.Unnamed = g.Unnamed || len(names) < len(g.Names) || len(private) < len(g.Private)
+		g.Names, g.Private = names, private
+		summary[kind] = g
+	}
+	return summary
 }
 
 func (s held) summaries(shows func(subject string) bool) []recordSummary {

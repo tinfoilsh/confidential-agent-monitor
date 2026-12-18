@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
@@ -27,11 +28,6 @@ func Parse(config, definition, options json.RawMessage, slots func(json.RawMessa
 	}
 	if err := facts.DecodeNumbers(config, &c); err != nil {
 		return nil, err
-	}
-	for _, host := range c.Hosts {
-		if _, err := facts.Glob(host); err != nil {
-			return nil, err
-		}
 	}
 	s, err := slots(c.Slots)
 	if err != nil {
@@ -74,7 +70,14 @@ func New(definition, options json.RawMessage, hosts []string, slots Slots) (*Set
 			return nil, fmt.Errorf("origin %s may add only a canonical base path", option.Origin)
 		}
 	}
-	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, resources: preset.Resources}, nil
+	patterns := make([]glob.Glob, len(hosts))
+	for i, host := range hosts {
+		var err error
+		if patterns[i], err = facts.Glob(strings.ToLower(host)); err != nil {
+			return nil, err
+		}
+	}
+	return &Setup{Hosts: hosts, Preset: preset.HTTP, title: preset.Title, origin: origin, base: base, slots: slots, resources: preset.Resources, patterns: patterns}, nil
 }
 
 func (h *Setup) Claim(target connector.Target) int {
@@ -83,9 +86,9 @@ func (h *Setup) Claim(target connector.Target) int {
 	if target.Port != httpPort && target.Port != httpsPort {
 		return score
 	}
-	for _, pattern := range h.Hosts {
-		if pattern = strings.ToLower(pattern); facts.Match(pattern, target.Host) {
-			score = max(score, facts.Specificity(pattern))
+	for i, pattern := range h.patterns {
+		if pattern.Match(target.Host) {
+			score = max(score, facts.Specificity(h.Hosts[i]))
 		}
 	}
 	return score

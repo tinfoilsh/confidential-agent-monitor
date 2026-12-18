@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/binary"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,33 +10,40 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 )
 
-// A resource a request acts on, as the policy judges it.
-type Resource struct {
-	facts.Resource
-	// The reach of its kind, or else of the nearest kind holding it.
+// The resources of one kind a request acts on, as the policy judges them.
+type ResourceGroup struct {
+	// The reach of the kind, or else of the nearest kind holding it.
 	Reach string `json:"reach,omitempty"`
-	// One of the connection's private patterns matches the nearest of it and the resources holding it whose kind has a reach.
-	Private bool `json:"private,omitempty"`
+	// The names no private pattern matches, and those one does, which it matches on the nearest holder of a kind with a reach.
+	Names   []string `json:"names,omitempty"`
+	Private []string `json:"private,omitempty"`
+	// Some resource of the kind is unnamed.
+	Unnamed bool `json:"unnamed,omitempty"`
 }
 
-// Judge gives each resource the reach of the nearest of its kind and the kinds holding it that has one, and marks it
-// private where one of the connection's private patterns matches the resource of that kind.
-func (c *Config) Judge(connection string, resources []facts.Resource) []Resource {
+// Judge gives each kind of resource the reach of the nearest of it and the kinds holding it that has one, and sets apart
+// the names one of the connection's private patterns matches on the resource of that kind.
+func (c *Config) Judge(connection string, resources facts.Resources) map[string]ResourceGroup {
 	kinds := c.kinds(connection)
 	conn, _ := c.Connection(connection)
-	var judged []Resource
-	for _, r := range resources {
-		j := Resource{Resource: r}
-		held := append([]facts.Resource{r}, kinds.Ancestors(r)...)
-		for depth, kind := 0, r.Kind; kind != ""; depth, kind = depth+1, kinds[kind].Parent {
-			if j.Reach = kinds[kind].Reach; j.Reach != "" {
-				j.Private = depth < len(held) && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool {
-					return matches(kinds[kind], pattern, held[depth].Name)
-				})
-				break
+	judged := map[string]ResourceGroup{}
+	for kind, names := range resources {
+		at := kind
+		for at != "" && kinds[at].Reach == "" {
+			at = kinds[at].Parent
+		}
+		g := ResourceGroup{Reach: kinds[at].Reach}
+		for _, name := range names {
+			switch {
+			case name == "":
+				g.Unnamed = true
+			case at != "" && slices.ContainsFunc(conn.PolicyOptions.Private, func(pattern string) bool { return c.matches(kinds[at], pattern, kinds.Holder(kind, at, name)) }):
+				g.Private = append(g.Private, name)
+			default:
+				g.Names = append(g.Names, name)
 			}
 		}
-		judged = append(judged, j)
+		judged[kind] = g
 	}
 	return judged
 }
@@ -53,16 +61,32 @@ func (c *Config) kinds(connection string) facts.Kinds {
 }
 
 // matches reports whether a pattern covers a named resource, where * matches within a part of its name and ** across parts.
-func matches(k facts.ResourceKind, pattern, name string) bool {
+func (c *Config) matches(k facts.ResourceKind, pattern, name string) bool {
 	if k.IgnoreCase {
 		pattern, name = strings.ToLower(pattern), strings.ToLower(name)
 	}
-	return name != "" && facts.Match(pattern, name, '/')
+	g, ok := c.patterns[pattern]
+	if !ok {
+		g, _ = facts.Glob(pattern, '/')
+	}
+	return name != "" && g != nil && g.Match(name)
+}
+
+// compile checks a pattern and keeps it compiled, also in lower case for kinds that ignore case.
+func (c *Config) compile(pattern string) error {
+	for _, p := range []string{pattern, strings.ToLower(pattern)} {
+		g, err := facts.Glob(p, '/')
+		if err != nil {
+			return err
+		}
+		c.patterns[p] = g
+	}
+	return nil
 }
 
 // Read as a name, with each ** standing for several parts, a selector is matched by the selectors that cover it.
-func selectorResource(kind, selector string) Resource {
-	return Resource{Resource: facts.Resource{Kind: kind, Name: strings.ReplaceAll(selector, "**", "**/**")}}
+func selectorResource(kind, selector string) map[string]ResourceGroup {
+	return map[string]ResourceGroup{kind: {Names: []string{strings.ReplaceAll(selector, "**", "**/**")}}}
 }
 
 func (c *Config) validateResources(at, connection string, resources map[string]map[string]Access) error {
@@ -77,7 +101,7 @@ func (c *Config) validateResources(at, connection string, resources map[string]m
 		for selector, g := range selectors {
 			where := tomlPath(at, "resources", kind, selector)
 			parts := strings.Split(selector, "/")
-			if _, err := facts.Glob(selector, '/'); err != nil || slices.Contains(parts, "") || len(parts) < len(shape) || len(parts) > len(shape) && !path ||
+			if err := c.compile(selector); err != nil || slices.Contains(parts, "") || len(parts) < len(shape) || len(parts) > len(shape) && !path ||
 				strings.Contains(selector, "**") && (!path || strings.Contains(strings.Join(parts[:len(shape)-1], "/"), "**")) {
 				return fmt.Errorf("%s: name the %s as %s, where * matches within a part and ** across the parts of a path", where, kind, strings.Join(shape, "/"))
 			}
@@ -110,28 +134,61 @@ func (t tiers) grants() []block {
 
 // A grant on a resource's own kind decides before one on a kind holding it, then one whose selector has more literal
 // characters, then fewer stars, so a selector decides before any that covers it, then the holder's own block before its groups'.
-func (c *Config) grantsOn(t tiers, connection string, resources []Resource) tiers {
+// A resource no grant covers leaves the access the blocks resolve, and resources the same grants cover raise it alike.
+func (c *Config) grantsOn(t tiers, connection string, resources map[string]ResourceGroup) tiers {
+	type grant struct {
+		rank             [4]int
+		holder, selector string
+		block            block
+	}
 	kinds := c.kinds(connection)
-	for _, x := range resources {
-		var sorted [][]block
-		for _, h := range append([]facts.Resource{x.Resource}, kinds.Ancestors(x.Resource)...) {
-			found := map[[3]int][]block{}
+	var covering []tiers
+	for kind, g := range resources {
+		var grants []grant
+		for level, holder := 0, kind; holder != ""; level, holder = level+1, kinds[holder].Parent {
 			for tier, blocks := range t.blocks {
 				for _, b := range blocks {
-					for selector, g := range b.access.ByResource[h.Kind] {
-						if matches(kinds[h.Kind], selector, h.Name) {
-							rank := [3]int{-facts.Specificity(selector), strings.Count(selector, "*"), tier}
-							found[rank] = append(found[rank], block{tomlPath(b.path, "resources", h.Kind, selector), g})
-						}
+					for selector, a := range b.access.ByResource[holder] {
+						rank := [4]int{level, -facts.Specificity(selector), strings.Count(selector, "*"), tier}
+						grants = append(grants, grant{rank, holder, selector, block{tomlPath(b.path, "resources", holder, selector), a}})
 					}
 				}
 			}
-			for _, rank := range slices.SortedFunc(maps.Keys(found), func(a, b [3]int) int { return slices.Compare(a[:], b[:]) }) {
-				sorted = append(sorted, found[rank])
+		}
+		if len(grants) == 0 || g.Unnamed {
+			return t
+		}
+		slices.SortFunc(grants, func(a, b grant) int { return slices.Compare(a.rank[:], b.rank[:]) })
+		seen := map[string]bool{}
+		var hits []int
+		var key []byte
+		for _, names := range [][]string{g.Names, g.Private} {
+			for _, name := range names {
+				hits, key = hits[:0], key[:0]
+				for i, gr := range grants {
+					if c.matches(kinds[gr.holder], gr.selector, kinds.Holder(kind, gr.holder, name)) {
+						hits, key = append(hits, i), binary.AppendUvarint(key, uint64(i))
+					}
+				}
+				if len(hits) == 0 {
+					return t
+				}
+				if seen[string(key)] {
+					continue
+				}
+				seen[string(key)] = true
+				var sorted [][]block
+				for j, i := range hits {
+					if j == 0 || grants[i].rank != grants[hits[j-1]].rank {
+						sorted = append(sorted, nil)
+					}
+					sorted[len(sorted)-1] = append(sorted[len(sorted)-1], grants[i].block)
+				}
+				covering = append(covering, tiers{blocks: sorted})
 			}
 		}
-		t.covering = append(t.covering, tiers{blocks: sorted})
 	}
+	t.covering = covering
 	return t
 }
 

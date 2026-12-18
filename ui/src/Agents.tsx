@@ -1225,9 +1225,8 @@ function ResourceKind(props: {
       m
         .requests()
         .filter((r) => r.facts.connection === props.connection)
-        .flatMap((r) => r.facts.resources ?? [])
-        .filter((r) => r.kind === props.kind && r.name)
-        .map((r) => r.name),
+        .map((r) => r.facts.resources?.[props.kind])
+        .flatMap((g) => [...(g?.names ?? []), ...(g?.private ?? [])]),
     ),
   ]);
   const resources = () =>

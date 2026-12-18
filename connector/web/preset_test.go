@@ -3,6 +3,7 @@ package web_test
 import (
 	"fmt"
 	"io/fs"
+	"maps"
 	"net/http/httptest"
 	"net/url"
 	"slices"
@@ -21,20 +22,20 @@ func TestRequestsNameRecipientsAndDestinations(t *testing.T) {
 	for _, c := range []struct {
 		preset, method, url string
 		body                any
-		want                []facts.Resource
+		want                facts.Resources
 	}{
-		{"github", "PUT", "https://api.github.com/repos/acme/api/collaborators/Bob", nil, []facts.Resource{{Kind: "repository", Name: "acme/api"}, {Kind: "user", Name: "bob"}}},
-		{"github", "POST", "https://api.github.com/repos/acme/api/forks", nil, []facts.Resource{{Kind: "organization"}, {Kind: "repository", Name: "acme/api"}}},
-		{"github", "POST", "https://api.github.com/repos/acme/api/forks", map[string]any{"organization": "other"}, []facts.Resource{{Kind: "organization", Name: "other"}, {Kind: "repository", Name: "acme/api"}}},
-		{"github", "POST", "https://api.github.com/repos/acme/api/transfer", map[string]any{"new_owner": "other"}, []facts.Resource{{Kind: "organization", Name: "other"}, {Kind: "repository", Name: "acme/api"}}},
-		{"github", "POST", "https://api.github.com/orgs/acme/repos", map[string]any{"name": "new"}, []facts.Resource{{Kind: "repository", Name: "acme/new"}}},
-		{"github", "GET", "https://api.github.com/repos/acme/api/branches/main", nil, []facts.Resource{{Kind: "branch", Name: "acme/api/main"}}},
-		{"github", "POST", "https://github.com/acme/api/git-receive-pack", pkt("shallow "+strings.Repeat("2", 40)+"\n") + pkt(update+"heads/agent/x\x00report-status") + pkt(update+"tags/v1\n") + "0000PACK", []facts.Resource{{Kind: "branch", Name: "acme/api/agent/x"}}},
-		{"github", "POST", "https://github.com/acme/api/git-receive-pack", pkt(update + "heads/agent/x"), []facts.Resource{{Kind: "branch"}, {Kind: "repository", Name: "acme/api"}}},
-		{"slack", "POST", "https://slack.com/api/conversations.invite", map[string]any{"channel": "C1", "users": "U1, U2"}, []facts.Resource{{Kind: "channel", Name: "C1"}, {Kind: "user", Name: "u1"}, {Kind: "user", Name: "u2"}}},
-		{"google_drive", "PATCH", "https://www.googleapis.com/drive/v3/files/F1?addParents=P1&removeParents=P0", nil, []facts.Resource{{Kind: "file", Name: "F1"}, {Kind: "file", Name: "P1"}}},
-		{"google_drive", "PATCH", "https://www.googleapis.com/drive/v3/files/F1", map[string]any{"name": "renamed"}, []facts.Resource{{Kind: "file", Name: "F1"}}},
-		{"google_drive", "POST", "https://www.googleapis.com/drive/v3/files/F1/permissions", map[string]any{"type": "user", "role": "reader", "emailAddress": "bob@example.com"}, []facts.Resource{{Kind: "file", Name: "F1"}, {Kind: "user", Name: "bob@example.com"}}},
+		{"github", "PUT", "https://api.github.com/repos/acme/api/collaborators/Bob", nil, facts.Resources{"repository": {"acme/api"}, "user": {"bob"}}},
+		{"github", "POST", "https://api.github.com/repos/acme/api/forks", nil, facts.Resources{"organization": {""}, "repository": {"acme/api"}}},
+		{"github", "POST", "https://api.github.com/repos/acme/api/forks", map[string]any{"organization": "other"}, facts.Resources{"organization": {"other"}, "repository": {"acme/api"}}},
+		{"github", "POST", "https://api.github.com/repos/acme/api/transfer", map[string]any{"new_owner": "other"}, facts.Resources{"organization": {"other"}, "repository": {"acme/api"}}},
+		{"github", "POST", "https://api.github.com/orgs/acme/repos", map[string]any{"name": "new"}, facts.Resources{"repository": {"acme/new"}}},
+		{"github", "GET", "https://api.github.com/repos/acme/api/branches/main", nil, facts.Resources{"branch": {"acme/api/main"}}},
+		{"github", "POST", "https://github.com/acme/api/git-receive-pack", pkt("shallow "+strings.Repeat("2", 40)+"\n") + pkt(update+"heads/agent/x\x00report-status") + pkt(update+"tags/v1\n") + "0000PACK", facts.Resources{"branch": {"acme/api/agent/x"}}},
+		{"github", "POST", "https://github.com/acme/api/git-receive-pack", pkt(update + "heads/agent/x"), facts.Resources{"branch": {""}, "repository": {"acme/api"}}},
+		{"slack", "POST", "https://slack.com/api/conversations.invite", map[string]any{"channel": "C1", "users": "U1, U2"}, facts.Resources{"channel": {"C1"}, "user": {"u1", "u2"}}},
+		{"google_drive", "PATCH", "https://www.googleapis.com/drive/v3/files/F1?addParents=P1&removeParents=P0", nil, facts.Resources{"file": {"F1", "P1"}}},
+		{"google_drive", "PATCH", "https://www.googleapis.com/drive/v3/files/F1", map[string]any{"name": "renamed"}, facts.Resources{"file": {"F1"}}},
+		{"google_drive", "POST", "https://www.googleapis.com/drive/v3/files/F1/permissions", map[string]any{"type": "user", "role": "reader", "emailAddress": "bob@example.com"}, facts.Resources{"file": {"F1"}, "user": {"bob@example.com"}}},
 	} {
 		definition, err := fs.ReadFile(catalog.Shipped, c.preset+".json")
 		if err != nil {
@@ -60,7 +61,7 @@ func TestRequestsNameRecipientsAndDestinations(t *testing.T) {
 			}
 		}
 		o, err := (&web.Request{HTTP: h}).Describe(setup)
-		if err != nil || o.Operation == nil || !slices.Equal(o.Resources, c.want) {
+		if err != nil || o.Operation == nil || !maps.EqualFunc(o.Resources, c.want, slices.Equal) {
 			t.Errorf("%s %s acts on %v (%v), want %v", c.method, c.url, o.Resources, err, c.want)
 		}
 	}

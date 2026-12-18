@@ -49,10 +49,5 @@ func Glob(pattern string, separators ...rune) (glob.Glob, error) {
 	return glob.Compile(pattern, separators...)
 }
 
-func Match(pattern, name string, separators ...rune) bool {
-	g, err := Glob(pattern, separators...)
-	return err == nil && g.Match(name)
-}
-
 // Specificity counts a pattern's literal characters, which a pattern covering another never has more of.
 func Specificity(pattern string) int { return len(pattern) - strings.Count(pattern, "*") }

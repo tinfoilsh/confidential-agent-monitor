@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -20,13 +21,13 @@ func TestToolsNameResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for tool, want := range map[string][]facts.Resource{
-		"get":    {{Kind: "repository", Name: "acme/api"}},
+	for tool, want := range map[string]facts.Resources{
+		"get":    {"repository": {"acme/api"}},
 		"search": nil,
-		"list":   {{Kind: "organization", Name: "acme"}},
+		"list":   {"organization": {"acme"}},
 	} {
 		o, err := (&mcp.Request{Tool: tool, Arguments: json.RawMessage(`{"owner":"acme","repo":"api"}`)}).Describe(setup)
-		if err != nil || !slices.Equal(o.Resources, want) {
+		if err != nil || !maps.EqualFunc(o.Resources, want, slices.Equal) {
 			t.Errorf("%s acts on %v (%v), want %v", tool, o.Resources, err, want)
 		}
 	}

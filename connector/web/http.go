@@ -22,6 +22,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/netx"
@@ -71,6 +72,7 @@ type Setup struct {
 	base          string
 	slots         Slots
 	resources     facts.Kinds
+	patterns      []glob.Glob
 }
 
 type Handler struct {

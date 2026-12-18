@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/connector"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/transport/sshtransport"
@@ -60,11 +61,18 @@ func ReservedRoute(host string) bool {
 	return strings.HasSuffix(host, identitySuffix) || strings.HasSuffix(host, routeSuffix)
 }
 
-func routeAllowed(hosts []string, host string) bool {
-	host = strings.TrimSuffix(strings.ToLower(host), ".")
-	return slices.ContainsFunc(hosts, func(pattern string) bool {
-		return facts.Match(strings.ToLower(pattern), host) && ReservedRoute(pattern)
-	})
+// routes reports whether the host patterns let a route reach a host.
+func routes(hosts []string) func(host string) bool {
+	var patterns []glob.Glob
+	for _, pattern := range hosts {
+		if g, err := facts.Glob(strings.ToLower(pattern)); err == nil && ReservedRoute(pattern) {
+			patterns = append(patterns, g)
+		}
+	}
+	return func(host string) bool {
+		host = strings.TrimSuffix(strings.ToLower(host), ".")
+		return slices.ContainsFunc(patterns, func(g glob.Glob) bool { return g.Match(host) })
+	}
 }
 
 type publisher struct {
@@ -158,6 +166,7 @@ func (f *Forwarder) DialContext(_ context.Context, _, address string) (net.Conn,
 type dialFunc = func(ctx context.Context, network, address string) (net.Conn, error)
 
 func (f *Forwarder) RouteDial(hosts []string, keysOf func(name string) []string, next dialFunc) dialFunc {
+	allowed := routes(hosts)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
 		if err != nil || !ReservedRoute(host) {
@@ -165,7 +174,7 @@ func (f *Forwarder) RouteDial(hosts []string, keysOf func(name string) []string,
 		}
 		name, named := strings.CutSuffix(strings.TrimSuffix(strings.ToLower(host), "."), identitySuffix)
 		keys := keysOf(name)
-		if !routeAllowed(hosts, host) || !named || len(keys) != 1 {
+		if !allowed(host) || !named || len(keys) != 1 {
 			return nil, errNoPublisher
 		}
 		server := net.JoinHostPort(routeName(keys[0]), socksPort)
@@ -191,8 +200,9 @@ func RouteClaim(hosts []string, claim func(connector.Target) int) func(connector
 	if claim == nil {
 		return nil
 	}
+	allowed := routes(hosts)
 	return func(target connector.Target) int {
-		if ReservedRoute(target.Host) && !routeAllowed(hosts, target.Host) {
+		if ReservedRoute(target.Host) && !allowed(target.Host) {
 			return unclaimed
 		}
 		return claim(target)

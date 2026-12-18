@@ -242,7 +242,7 @@ func (c *Config) Resolve(identity string, groups []string, connection string) Re
 	return r
 }
 
-func (c *Config) resolve(identity string, groups []string, connection string, resources []Resource) (Resolved, tiers) {
+func (c *Config) resolve(identity string, groups []string, connection string, resources map[string]ResourceGroup) (Resolved, tiers) {
 	t := c.grantsOn(c.tiersFor(identity, groups, connection, nil), connection, resources)
 	r := Resolved{Reaches: c.Reaches(identity, groups, connection), Level: t.level(), Effects: map[string]Setting{}, Actions: c.actionSettings(t, connection)}
 	for e := range Vocabulary {

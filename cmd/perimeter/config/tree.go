@@ -62,10 +62,10 @@ func (c *Config) actionTree(connection string) []ActionNode {
 	kinds := map[string][]string{}
 	for _, o := range c.operations[connection] {
 		add(o.Operation.Action, o.Operation.Effects)
-		for _, r := range o.Resources {
+		for kind := range o.Resources {
 			for _, a := range catalog.Lineage(o.Operation.Action) {
-				if !slices.Contains(kinds[a], r.Kind) {
-					kinds[a] = append(kinds[a], r.Kind)
+				if !slices.Contains(kinds[a], kind) {
+					kinds[a] = append(kinds[a], kind)
 				}
 			}
 		}

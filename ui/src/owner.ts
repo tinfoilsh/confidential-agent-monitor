@@ -244,7 +244,9 @@ export type RequestRecord = {
     connection: string;
     service?: string;
     operation: { id: string; action: string; effects?: string[] } | null;
-    resources?: { kind: string; name: string }[];
+    resources?: {
+      [kind: string]: { names?: string[]; private?: string[] };
+    };
     parameters?: { [key: string]: Json };
     details?: RequestDetails;
   };

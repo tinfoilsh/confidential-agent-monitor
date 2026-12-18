@@ -12,6 +12,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gobwas/glob"
 	"github.com/tinfoilsh/confidential-agent-monitor/cmd/perimeter/format"
 	"github.com/tinfoilsh/confidential-agent-monitor/connector/catalog"
 	"github.com/tinfoilsh/confidential-agent-monitor/core/facts"
@@ -143,6 +144,8 @@ type Config struct {
 	operations map[string]map[string]facts.Observation
 	specs      map[string]ConnectionSpec
 	trees      map[string][]ActionNode
+	// Private patterns and resource selectors, compiled once.
+	patterns map[string]glob.Glob
 }
 
 type PresetLoader func(*Config) (map[string]*catalog.Preset, error)
@@ -223,6 +226,7 @@ func (c *Config) validate(operations OperationLister) error {
 	}
 	c.operations = map[string]map[string]facts.Observation{}
 	c.specs = map[string]ConnectionSpec{}
+	c.patterns = map[string]glob.Glob{}
 	for name, conn := range c.Connections {
 		if name == AgentConnection || name == PerimeterConnection {
 			return fmt.Errorf("connection name %s is reserved", name)
@@ -247,7 +251,7 @@ func (c *Config) validate(operations OperationLister) error {
 			}
 		}
 		for _, pattern := range conn.PolicyOptions.Private {
-			if _, err := facts.Glob(pattern, '/'); err != nil {
+			if err := c.compile(pattern); err != nil {
 				return fmt.Errorf("connection %s: %w", name, err)
 			}
 		}
@@ -534,7 +538,7 @@ func (c *Config) OwnerView() (OwnerConfig, error) {
 					o.ByResource[kind] = map[string]ownerResolved{}
 				}
 				for selector := range selectors {
-					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, []Resource{selectorResource(kind, selector)}))
+					o.ByResource[kind][selector] = pack(c.resolve(identity, groups, connection, selectorResource(kind, selector)))
 				}
 			}
 		}

@@ -35,7 +35,7 @@ type Observation struct {
 	Operation  *Operation     `json:"operation"`
 	Parameters map[string]any `json:"parameters"`
 	Scope      map[string]any `json:"scope"`
-	Resources  []Resource     `json:"resources,omitempty"`
+	Resources  Resources      `json:"resources,omitempty"`
 	Title      string         `json:"title"`
 	Details    any            `json:"details"`
 	// Parameters that are values within Details, by JSON pointer, so that an encoding holds each once.
