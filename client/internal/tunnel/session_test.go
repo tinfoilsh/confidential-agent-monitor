@@ -33,6 +33,7 @@ func serveForward(t *testing.T, dir string, accept func(string) func(net.Conn)) 
 			if port, err := os.ReadFile(filepath.Join(dir, "port")); err == nil {
 				listener, err := net.Listen("tcp", "127.0.0.1:"+string(port))
 				if err != nil {
+					t.Error(err)
 					return
 				}
 				fakeSOCKS(t, listener, accept)
