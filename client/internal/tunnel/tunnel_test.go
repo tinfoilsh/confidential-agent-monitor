@@ -80,6 +80,7 @@ while IFS= read -r line; do
 done
 [ "$length" -gt 0 ] && $head -c "$length" >> "$D/request"
 [ -f "$D/response" ] && $cat "$D/response"
+[ -f "$D/linger" ] && exec $sleep 600
 [ -f "$D/stderr" ] && $cat "$D/stderr" >&2
 [ -f "$D/status" ] && exit "$($cat "$D/status")"
 exit 0
@@ -316,6 +317,16 @@ func TestCallEnds(t *testing.T) {
 	}
 	if elapsed := time.Since(started); elapsed > 10*time.Second {
 		t.Errorf("Call waited %v for an ssh that it should have killed", elapsed)
+	}
+}
+
+func TestAnAnswerStandsWhenSSHOutlivesTheTimeLimit(t *testing.T) {
+	dir := fakeSSH(t)
+	write(t, filepath.Join(dir, "response"), "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+	write(t, filepath.Join(dir, "linger"), "")
+	client := &Client{SSHHost: "perimeter", Timeout: 300 * time.Millisecond}
+	if content, err := client.Call(context.Background(), "POST", "/policy/proposals", []byte("{}")); err != nil || string(content) != "{}" {
+		t.Errorf("Call = %q, %v", content, err)
 	}
 }
 

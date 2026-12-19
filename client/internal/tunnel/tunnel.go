@@ -146,6 +146,10 @@ func (c *Client) exchange(ctx context.Context, command []string, request *http.R
 	process.Wait()
 	timer.Stop()
 
+	if timedOut.Load() && failure == nil {
+		// The answer was read whole; only ssh outlived the time limit.
+		return status, content, nil
+	}
 	if timedOut.Load() {
 		return 0, nil, errors.New("request timed out; an action may have run. Inspect the browser before retrying")
 	}
