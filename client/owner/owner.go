@@ -233,6 +233,9 @@ func IdentityName(hostname, key string) string {
 		label = fallbackLabel
 	}
 	fields := strings.Fields(key)
+	if parsed, _, _, _, err := ssh.ParseAuthorizedKey([]byte(key)); err == nil {
+		fields = strings.Fields(string(ssh.MarshalAuthorizedKey(parsed)))
+	}
 	sum := sha256.Sum256([]byte(strings.Join(fields[:min(len(fields), 2)], " ")))
 	return label + "-" + hex.EncodeToString(sum[:])[:identityKeyDigits]
 }

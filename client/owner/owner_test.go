@@ -61,6 +61,12 @@ func TestIdentityName(t *testing.T) {
 	}
 }
 
+func TestIdentityNameIsOfTheKeyAndNotItsOptions(t *testing.T) {
+	if plain, restricted := IdentityName("host", testKey), IdentityName("host", `from="10.0.0.1" `+testKey+" comment"); plain != restricted {
+		t.Errorf("the same key gave %s and %s", plain, restricted)
+	}
+}
+
 func TestOwnerURLMustBeSafe(t *testing.T) {
 	for address, ok := range map[string]bool{
 		"https://perimeter.example":      true,
