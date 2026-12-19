@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -195,8 +196,20 @@ func removeContainer(ctx context.Context, h host, settings Settings, directory s
 		return fmt.Errorf("could not remove container %s", name)
 	}
 	volumes, _ := containerVolumes(name)
-	_, err := h.execute(ctx, removeTimeout, nil, append([]string{engine, "volume", "rm", "-f"}, volumes...)...)
-	return err
+	if _, err := h.execute(ctx, removeTimeout, nil, append([]string{engine, "volume", "rm", "-f"}, volumes...)...); err != nil {
+		return err
+	}
+	// Like the container, a volume is gone when the engine no longer lists it, whatever removing it exited with.
+	listed, err := h.run(ctx, queryTimeout, nil, engine, "volume", "ls", "-q")
+	if err != nil {
+		return err
+	}
+	for _, left := range strings.Fields(string(listed)) {
+		if slices.Contains(volumes, left) {
+			return fmt.Errorf("could not remove volume %s", left)
+		}
+	}
+	return nil
 }
 
 // archiveTree writes the tree under root as a tar file of paths relative to it.

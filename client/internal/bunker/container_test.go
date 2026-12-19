@@ -46,7 +46,8 @@ case "$1 $2" in
 "exec -i") cat > seed.tar ;;
 "exec -d") ;;
 "exec `+fakeContainer+`") [ -e running ] && [ -e healthy ] ;;
-"volume rm") ;;
+"volume rm") [ ! -e kept ] ;;
+"volume ls") [ ! -e kept ] || cat kept ;;
 *) exit 64 ;;
 esac
 `)
@@ -202,10 +203,17 @@ func TestRemoveDeletesTheContainerAndItsVolumes(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"rm -f " + fakeContainer, "inspect " + fakeContainer,
-		"volume rm -f " + fakeContainer + "-workspace " + fakeContainer + "-home " + fakeContainer + "-monitor"}
+		"volume rm -f " + fakeContainer + "-workspace " + fakeContainer + "-home " + fakeContainer + "-monitor", "volume ls -q"}
 	if got := calls(t, settings); !slices.Equal(got, want) {
 		t.Fatalf("the engine was asked %q, want %q", got, want)
 	}
+
+	write(t, filepath.Join(known, "kept"), "another-home\n"+fakeContainer+"-home\n")
+	wantError(t, Remove(settings, directory), "could not remove volume "+fakeContainer+"-home")
+	if err := os.Remove(filepath.Join(known, "kept")); err != nil {
+		t.Fatal(err)
+	}
+	calls(t, settings)
 
 	write(t, filepath.Join(known, "created"), "")
 	write(t, filepath.Join(known, "stuck"), "")
