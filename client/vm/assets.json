@@ -11,18 +11,22 @@
   },
   "x86_64": {
     "kernel": {
-      "file": "kernel-6a260cc235e892a7.bin",
-      "sha256": "6a260cc235e892a71fd2537f02239baddee726f3abbdc477fb2f1130ab00a42f"
+      "file": "kernel-f3b21f92ba9fda6d.bin",
+      "sha256": "f3b21f92ba9fda6d85fad07c15aee438f08766945c8a53927f1bf0c0d630de3e"
     },
     "image": {
-      "file": "image-78cab980c2eb6984.tar.gz",
-      "sha256": "78cab980c2eb69847b9a960bcbd56bfb571be62f185ffabfaa2c01c61e9e314f"
+      "file": "image-13636732e27b93ec.tar.gz",
+      "sha256": "13636732e27b93ec8a180507f545ad78689e7433d4d6785b5ddcabbe1d98fa5a"
     }
   },
   "aarch64": {
     "kernel": {
-      "url": "https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.15/aarch64/vmlinux-6.1.155",
-      "sha256": "e3544b10603acbf3db492cb52e000d22ba202cb4b63b9add027565683e11c591"
+      "file": "kernel-86d631ea13c22f0a.bin",
+      "sha256": "86d631ea13c22f0a9e844554b5dbb1a026b1968bfdab3297dfacddf02e2f52f5"
+    },
+    "image": {
+      "file": "image-4ba5323c203433f9.tar.gz",
+      "sha256": "4ba5323c203433f9bef73fc0cfe919b1768b915bf30acba0f2c7c2e2a91421bb"
     }
   }
 }
