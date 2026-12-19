@@ -46,8 +46,28 @@ type Options struct {
 	MCP          bool
 }
 
+// typed returns what read, which waits for the terminal, gives, or the cause that ended ctx first.
+func typed[T any](ctx context.Context, read func() (T, error)) (T, error) {
+	type outcome struct {
+		value T
+		err   error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		value, err := read()
+		done <- outcome{value, err}
+	}()
+	select {
+	case got := <-done:
+		return got.value, got.err
+	case <-ctx.Done():
+		var none T
+		return none, context.Cause(ctx)
+	}
+}
+
 // ask returns value, or what the user answers to prompt in a terminal, or the default.
-func ask(in *os.File, out io.Writer, value, prompt, fallback string) (string, error) {
+func ask(ctx context.Context, in *os.File, out io.Writer, value, prompt, fallback string) (string, error) {
 	if value != "" {
 		return value, nil
 	}
@@ -58,7 +78,7 @@ func ask(in *os.File, out io.Writer, value, prompt, fallback string) (string, er
 		return "", fmt.Errorf("%s is required; use perimeter setup --help for noninteractive options", prompt)
 	}
 	fmt.Fprintf(out, "%s [%s]: ", prompt, fallback)
-	line, err := bufio.NewReader(in).ReadString('\n')
+	line, err := typed(ctx, func() (string, error) { return bufio.NewReader(in).ReadString('\n') })
 	if err != nil && line == "" {
 		return "", err
 	}
@@ -108,10 +128,10 @@ func Setup(ctx context.Context, options Options, in *os.File, out io.Writer) err
 	if options.Tinfoil != "" {
 		launch.Tinfoil = options.Tinfoil
 	} else {
-		if launch.OwnerURL, err = ask(in, out, options.OwnerURL, "Perimeter owner URL", defaultOwnerURL); err != nil {
+		if launch.OwnerURL, err = ask(ctx, in, out, options.OwnerURL, "Perimeter owner URL", defaultOwnerURL); err != nil {
 			return err
 		}
-		if launch.Endpoint, err = ask(in, out, options.Endpoint, "Perimeter SSH endpoint as reached by this host", defaultEndpoint); err != nil {
+		if launch.Endpoint, err = ask(ctx, in, out, options.Endpoint, "Perimeter SSH endpoint as reached by this host", defaultEndpoint); err != nil {
 			return err
 		}
 		if _, _, err := EndpointAddress(ctx, launch.Endpoint); err != nil {
@@ -126,12 +146,17 @@ func Setup(ctx context.Context, options Options, in *os.File, out io.Writer) err
 			key = string(saved)
 		case term.IsTerminal(int(in.Fd())):
 			fmt.Fprint(os.Stderr, "Perimeter owner key or passphrase (saved only on this host): ")
-			typed, err := term.ReadPassword(int(in.Fd()))
+			echoing, _ := term.GetState(int(in.Fd()))
+			secret, err := typed(ctx, func() ([]byte, error) { return term.ReadPassword(int(in.Fd())) })
+			if ctx.Err() != nil && echoing != nil {
+				// The read that goes on has turned the echo off.
+				term.Restore(int(in.Fd()), echoing)
+			}
 			fmt.Fprintln(os.Stderr)
 			if err != nil {
 				return err
 			}
-			key = string(typed)
+			key = string(secret)
 		default:
 			return errors.New("pass --owner-key-file pointing to an owner-only file")
 		}

@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/client/internal/state"
 	"github.com/tinfoilsh/confidential-agent-monitor/client/owner"
@@ -315,6 +317,24 @@ func TestPairWritesAnIPv6EndpointWithoutItsBrackets(t *testing.T) {
 	opened.Endpoint = "::1"
 	if err := Pair(ctx, opened, directory); err == nil || err.Error() != "the Perimeter's SSH endpoint has no port" {
 		t.Errorf("an endpoint without a port: %v", err)
+	}
+}
+
+func TestAPromptEndsWithItsContext(t *testing.T) {
+	never := make(chan struct{})
+	defer close(never)
+	wait := func() (string, error) {
+		<-never
+		return "", nil
+	}
+	interrupted := errors.New("interrupted")
+	ctx, end := context.WithCancelCause(context.Background())
+	time.AfterFunc(10*time.Millisecond, func() { end(interrupted) })
+	if _, err := typed(ctx, wait); err != interrupted {
+		t.Errorf("a prompt whose context ended = %v", err)
+	}
+	if answer, err := typed(context.Background(), func() (string, error) { return "answer", nil }); answer != "answer" || err != nil {
+		t.Errorf("an answered prompt = %q, %v", answer, err)
 	}
 }
 
