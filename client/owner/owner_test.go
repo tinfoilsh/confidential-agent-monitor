@@ -69,6 +69,7 @@ func TestOwnerURLMustBeSafe(t *testing.T) {
 		"http://perimeter.example":       false,
 		"https://user:pass@example.com":  false,
 		"https://example.com/?key=value": false,
+		"http://127.0.0.1:8081?":         false,
 		"ftp://127.0.0.1":                false,
 		"":                               false,
 	} {

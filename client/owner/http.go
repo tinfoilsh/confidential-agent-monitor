@@ -51,7 +51,7 @@ func WithSession(address, session string) (Caller, error) {
 
 func newHTTPCaller(address, header, value string) (Caller, error) {
 	base, err := url.Parse(address)
-	if err != nil || base.User != nil || base.RawQuery != "" || base.Fragment != "" || base.Hostname() == "" {
+	if err != nil || base.User != nil || base.RawQuery != "" || base.ForceQuery || base.Fragment != "" || base.Hostname() == "" {
 		return nil, errors.New("owner URL must be an HTTP(S) URL without credentials, query or fragment")
 	}
 	loopback := base.Hostname() == "localhost"
