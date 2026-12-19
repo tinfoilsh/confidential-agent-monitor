@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -79,15 +80,25 @@ type Client struct {
 	Connections []string `json:"connections"`
 }
 
+// Home is the user's home directory, which the account tells when the environment does not.
+func Home() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return home
+	}
+	if account, err := user.Current(); err == nil {
+		return account.HomeDir
+	}
+	return ""
+}
+
 // DefaultConfig is where the client keeps its profiles.
 func DefaultConfig() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, configFile)
+	return filepath.Join(Home(), configFile)
 }
 
 // Expand replaces a leading ~ with the home directory and makes the path absolute.
 func Expand(path string) string {
-	if home, err := os.UserHomeDir(); err == nil && (path == "~" || strings.HasPrefix(path, "~/")) {
+	if home := Home(); home != "" && (path == "~" || strings.HasPrefix(path, "~/")) {
 		path = filepath.Join(home, path[1:])
 	}
 	if absolute, err := filepath.Abs(path); err == nil {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -335,6 +336,20 @@ func TestAPromptEndsWithItsContext(t *testing.T) {
 	}
 	if answer, err := typed(context.Background(), func() (string, error) { return "answer", nil }); answer != "answer" || err != nil {
 		t.Errorf("an answered prompt = %q, %v", answer, err)
+	}
+}
+
+func TestTheAccountTellsTheHomeThatTheEnvironmentOmits(t *testing.T) {
+	account, err := user.Current()
+	if err != nil || account.HomeDir == "" {
+		t.Skip("this account has no home directory on record")
+	}
+	t.Setenv("HOME", "")
+	if got, want := DefaultConfig(), filepath.Join(account.HomeDir, configFile); got != want {
+		t.Errorf("DefaultConfig = %s, want %s", got, want)
+	}
+	if got, want := Expand("~/key"), filepath.Join(account.HomeDir, "key"); got != want {
+		t.Errorf("Expand = %s, want %s", got, want)
 	}
 }
 

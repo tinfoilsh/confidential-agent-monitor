@@ -130,9 +130,8 @@ func (in *invocation) client() (*tunnel.Client, []string, error) {
 		config = os.Getenv(sshConfigVariable)
 	}
 	if config == "" && host == defaultSSHHost {
-		home, _ := os.UserHomeDir()
 		paired := filepath.Join(filepath.Dir(profile.Expand(in.clientConfig)), pairedSSHConfig)
-		for _, candidate := range []string{paired, filepath.Join(home, daemonSSHConfig)} {
+		for _, candidate := range []string{paired, filepath.Join(profile.Home(), daemonSSHConfig)} {
 			if exists(candidate) {
 				config = candidate
 				break

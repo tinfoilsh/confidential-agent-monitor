@@ -67,8 +67,7 @@ func (in *invocation) launch(b bunkerOptions, agent string, arguments []string) 
 	}
 	root := launch.Root
 	workspace := profile.Resolve(b.workspace)
-	home, _ := os.UserHomeDir()
-	if workspace == profile.Resolve(home) || filepath.Dir(workspace) == workspace {
+	if workspace == profile.Resolve(profile.Home()) || filepath.Dir(workspace) == workspace {
 		return errors.New("choose a project directory, not your home or filesystem root")
 	}
 	if info, err := os.Stat(workspace); in.command == launchCommand && (err != nil || !info.IsDir()) {
