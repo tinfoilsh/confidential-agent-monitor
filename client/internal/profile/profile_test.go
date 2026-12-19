@@ -224,8 +224,14 @@ func TestEnrollAndRevoke(t *testing.T) {
 	ctx := context.Background()
 	directory := t.TempDir()
 	path := filepath.Join(directory, "state.json")
-	key, _ := state.Keypair(filepath.Join(directory, "id"))
-	other, _ := state.Keypair(filepath.Join(directory, "other"))
+	key, err := state.Keypair(filepath.Join(directory, "id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := state.Keypair(filepath.Join(directory, "other"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	bunker := Bunker{Name: "vm-1", Workspace: "/work"}
 
 	if err := Enroll(ctx, api, &bunker, path, key, map[string]Access{"gpt": {"allow"}}); err != nil {
