@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -212,13 +213,32 @@ func TestScreenScrollsToTheSelection(t *testing.T) {
 }
 
 func TestReadKeys(t *testing.T) {
-	keys := make(chan byte, 16)
-	readKeys(strings.NewReader("j\x1b[A\x1b[B\x1bOAa\x1b[Cq\x03"), keys)
+	typed, terminal, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer typed.Close()
+	keys, stop := make(chan byte, 16), make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		readKeys(typed, keys, stop)
+	}()
+	terminal.WriteString("j\x1b[A\x1b[B\x1bOAa\x1b[Cq\x03")
 	var got []byte
-	for key := range keys {
-		got = append(got, key)
+	for range 7 {
+		got = append(got, <-keys)
 	}
 	if want := []byte{'j', keyUp, keyDown, keyUp, 'a', 'q', keyInterrupt}; !bytes.Equal(got, want) {
 		t.Errorf("keys = %v; want %v", got, want)
 	}
+	// A stopped reader ends, and what is typed afterwards stays for the next reader.
+	close(stop)
+	<-done
+	terminal.WriteString("x")
+	next := make([]byte, 1)
+	if n, err := typed.Read(next); n != 1 || err != nil || next[0] != 'x' {
+		t.Errorf("after the reader stopped, read %q, %v", next[:n], err)
+	}
+	terminal.Close()
 }

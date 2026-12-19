@@ -15,6 +15,7 @@ import (
 
 	"github.com/tinfoilsh/confidential-agent-monitor/client/internal/jsontext"
 	"github.com/tinfoilsh/confidential-agent-monitor/client/owner"
+	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )
 
@@ -324,6 +325,8 @@ const (
 	escape     = 0x1b
 	ctrlC      = 0x03
 	keysAtOnce = 64
+	// How long the reader waits for a key before it looks whether to stop.
+	keyWait = 100 * time.Millisecond
 )
 
 // How far into an arrow key's sequence the input is.
@@ -333,33 +336,57 @@ const (
 	bracketed
 )
 
-// readKeys sends each key the browser knows. It ends when in does.
-func readKeys(in io.Reader, keys chan<- byte) {
+// readKeys sends each key the browser knows, until in ends or stop closes.
+func readKeys(in *os.File, keys chan<- byte, stop <-chan struct{}) {
+	defer close(keys)
+	fd := int(in.Fd())
 	buffer := make([]byte, keysAtOnce)
 	sequence := plain
 	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		// The wait for a key has an end, so that a reader that was stopped takes no key typed later.
+		var ready unix.FdSet
+		ready.Set(fd)
+		wait := unix.NsecToTimeval(int64(keyWait))
+		if n, err := unix.Select(fd+1, &ready, nil, nil, &wait); err == unix.EINTR || err == nil && n == 0 {
+			continue
+		} else if err != nil {
+			return
+		}
 		n, err := in.Read(buffer)
 		for _, c := range buffer[:n] {
+			key := byte(0)
 			switch {
 			case sequence == escaped && (c == '[' || c == 'O'):
 				sequence = bracketed
 				continue
 			case sequence == bracketed && c == 'A':
-				keys <- keyUp
+				key = keyUp
 			case sequence == bracketed && c == 'B':
-				keys <- keyDown
+				key = keyDown
 			case c == escape:
 				sequence = escaped
 				continue
 			case c == ctrlC:
-				keys <- keyInterrupt
+				key = keyInterrupt
 			case sequence == plain:
-				keys <- c
+				key = c
 			}
 			sequence = plain
+			if key == 0 {
+				continue
+			}
+			select {
+			case keys <- key:
+			case <-stop:
+				return
+			}
 		}
 		if err != nil {
-			close(keys)
 			return
 		}
 	}
@@ -373,12 +400,17 @@ func Browse(ctx context.Context, source Source, in, out *os.File) error {
 		return err
 	}
 	out.WriteString(enterScreen)
+	keys, stop, stopped := make(chan byte), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		readKeys(in, keys, stop)
+	}()
 	defer func() {
+		close(stop)
+		<-stopped
 		out.WriteString(leaveScreen)
 		term.Restore(int(in.Fd()), saved)
 	}()
-	keys := make(chan byte)
-	go readKeys(in, keys)
 
 	var (
 		b             browser
