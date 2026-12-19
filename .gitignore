@@ -10,6 +10,8 @@
 /ui/.env*.local
 /docs/
 cmd/perimeter/perimeter
+/client/perimeter
+/client/internal/bunker/guestclient/
 
 *.test.*
 __pycache__/

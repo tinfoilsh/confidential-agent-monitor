@@ -32,8 +32,8 @@ done
 python3 - "$work" "$out" <<'PY'
 import hashlib, json, shutil, sys
 from pathlib import Path
-sys.path.insert(0, 'client')
-from monitor_vm import CACHE
+# The client's cache, as client/internal/bunker names it.
+CACHE = Path.home() / '.local/share/perimeter'
 work, out = map(Path, sys.argv[1:])
 manifest_path = Path('client/vm/assets.json')
 manifest = json.loads(manifest_path.read_text())
