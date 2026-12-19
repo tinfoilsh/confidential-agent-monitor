@@ -757,6 +757,19 @@ func TestPrepareDiskKeepsAnExistingDisk(t *testing.T) {
 	}
 }
 
+func TestAnImageThatMke2fsCannotReadSaysWhatItTakes(t *testing.T) {
+	bin, directory := t.TempDir(), t.TempDir()
+	script(t, bin, "mke2fs", "echo 'mke2fs: Not a directory while populating file system' >&2\nexit 1\n")
+	h := newHost([]string{"PATH=" + bin})
+	image, disk := filepath.Join(directory, "image.tar.gz"), filepath.Join(directory, "disk")
+	if err := os.WriteFile(image, tarball(t, [2]string{"./etc/hostname", "bunker\n"}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const failure = "mke2fs exited with status 1: mke2fs: Not a directory while populating file system"
+	wantError(t, h.ext4(context.Background(), image, disk), failure+"\nMaking a disk from the image takes mke2fs of e2fsprogs 1.47.1 or later, and libarchive")
+	wantError(t, h.ext4(context.Background(), t.TempDir(), disk), failure)
+}
+
 func TestGuestDisksAreBuiltWithMke2fs(t *testing.T) {
 	h := newHost([]string{tools(t, "mke2fs")})
 	directory, tree := t.TempDir(), t.TempDir()

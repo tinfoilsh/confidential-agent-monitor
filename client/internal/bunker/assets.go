@@ -454,6 +454,10 @@ func (h host) ext4(ctx context.Context, source, disk string) error {
 	}
 	_, err = h.run(ctx, buildTimeout, nil, mke2fsProgram, "-q", "-t", diskFilesystem, "-F", "-b", strconv.Itoa(blockBytes),
 		"-N", strconv.Itoa(len(sizes)+spareInodes), "-O", ext4Features, "-d", source, disk)
+	if info, statErr := os.Stat(source); err != nil && ctx.Err() == nil && statErr == nil && !info.IsDir() {
+		// Only a recent mke2fs reads an archive, and it loads libarchive to do so.
+		err = fmt.Errorf("%w\nMaking a disk from the image takes mke2fs of e2fsprogs 1.47.1 or later, and libarchive", err)
+	}
 	return err
 }
 
