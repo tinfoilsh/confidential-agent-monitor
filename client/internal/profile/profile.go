@@ -152,6 +152,10 @@ func (c config) launches() (map[string]json.RawMessage, error) {
 			return nil, fmt.Errorf("%s: %w", launchProfilesField, err)
 		}
 	}
+	// A null in the file leaves no map to add a profile to.
+	if launches == nil {
+		launches = map[string]json.RawMessage{}
+	}
 	return launches, nil
 }
 

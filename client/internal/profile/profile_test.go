@@ -344,6 +344,15 @@ func TestProfiles(t *testing.T) {
 	if _, err := LoadClient(config, "none"); err == nil || !strings.HasPrefix(err.Error(), `cannot load profile "none" from `) {
 		t.Errorf("a null profile: %v", err)
 	}
+	empty := filepath.Join(t.TempDir(), "client.json")
+	state.Write(empty, []byte(`{"launch_profiles": null}`))
+	c, err := readConfig(empty)
+	if err == nil {
+		err = saveLaunch(empty, c, "default", Launch{Version: launchVersion})
+	}
+	if _, loadErr := LoadLaunch(empty, "default"); err != nil || loadErr != nil {
+		t.Errorf("a profile saved over null: %v, %v", err, loadErr)
+	}
 	// Others must not be able to read the configuration, which names where the owner key is.
 	os.Chmod(config, 0o644)
 	if _, err := LoadLaunch(config, "old"); err == nil || !strings.Contains(err.Error(), "owner-only") {
