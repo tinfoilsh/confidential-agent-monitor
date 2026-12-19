@@ -55,7 +55,7 @@ func TestPrintListsOldestFirst(t *testing.T) {
 	when := list[0].Time.Local().Format("Jan 02 15:04:05")
 	want := when + "  allowed  work  github  Read an issue\n" +
 		when + "  denied  work  -  repos.delete\n" +
-		when + "  pending  work  github  Push to main\a\n"
+		when + "  pending  work  github  Push to main\n\a"
 	if out.String() != want {
 		t.Errorf("printed\n%q\nwant\n%q", out.String(), want)
 	}

@@ -73,9 +73,11 @@ func Print(ctx context.Context, source Source, w io.Writer, follow, asJSON, ring
 				}
 			}
 			if record.State == owner.StatePending && ring {
-				line += bell
+				line += "\n" + bell
+			} else {
+				line += "\n"
 			}
-			if _, err := fmt.Fprintln(w, line); err != nil {
+			if _, err := io.WriteString(w, line); err != nil {
 				return err
 			}
 		}
