@@ -174,11 +174,10 @@ func Pair(ctx context.Context, o *Owner, directory string) error {
 			return err
 		}
 	}
-	at := strings.LastIndex(o.Endpoint, ":")
-	if at < 0 {
+	host, port, err := net.SplitHostPort(o.Endpoint)
+	if err != nil {
 		return errors.New("the Perimeter's SSH endpoint has no port")
 	}
-	host, port := o.Endpoint[:at], o.Endpoint[at+1:]
 	known := fmt.Sprintf("perimeter,*.perimeter,[%s]:%s %s\n", host, port, strings.TrimSpace(o.View.HostKey))
 	if err := state.Write(filepath.Join(directory, knownHostsFile), []byte(known)); err != nil {
 		return err

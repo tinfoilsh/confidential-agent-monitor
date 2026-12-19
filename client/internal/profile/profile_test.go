@@ -290,6 +290,28 @@ func TestAgentConnection(t *testing.T) {
 	}
 }
 
+func TestPairWritesAnIPv6EndpointWithoutItsBrackets(t *testing.T) {
+	_, address := serve(t)
+	ctx := context.Background()
+	opened, err := Local(ctx, address, "correct horse battery staple", "[::1]:2223")
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	if err := Pair(ctx, opened, directory); err != nil {
+		t.Fatal(err)
+	}
+	config, _ := os.ReadFile(filepath.Join(directory, "ssh_config"))
+	known, _ := os.ReadFile(filepath.Join(directory, "known_hosts"))
+	if !strings.HasPrefix(string(config), "Host perimeter\n  HostName ::1\n  Port 2223\n") || string(known) != "perimeter,*.perimeter,[::1]:2223 "+hostKey+"\n" {
+		t.Errorf("ssh_config = %q, known_hosts = %q", config, known)
+	}
+	opened.Endpoint = "::1"
+	if err := Pair(ctx, opened, directory); err == nil || err.Error() != "the Perimeter's SSH endpoint has no port" {
+		t.Errorf("an endpoint without a port: %v", err)
+	}
+}
+
 func TestEndpointAddress(t *testing.T) {
 	ctx := context.Background()
 	if host, port, err := EndpointAddress(ctx, "127.0.0.1:2223"); err != nil || host != "127.0.0.1" || port != 2223 {
