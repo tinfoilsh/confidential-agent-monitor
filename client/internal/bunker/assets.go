@@ -277,7 +277,13 @@ func (h host) fetch(ctx context.Context, asset vm.Asset) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(local), privateDirectory); err != nil {
 		return "", err
 	}
-	partial := local + partialSuffix
+	// Each download has a file of its own, so that two launches do not write over each other.
+	file, err := os.CreateTemp(filepath.Dir(local), asset.SHA256+".*"+partialSuffix)
+	if err != nil {
+		return "", err
+	}
+	file.Close()
+	partial := file.Name()
 	defer os.Remove(partial)
 	address := vm.Assets().Location(asset)
 	fmt.Fprintln(os.Stderr, "Downloading "+path.Base(address)+"...")
