@@ -246,14 +246,16 @@ func (c *mcpClient) event(body io.Reader, method string) (map[string]json.RawMes
 			return nil, err
 		}
 		if len(bytes.TrimRight(line, "\r\n")) == 0 {
-			if len(data) == 0 {
+			message := bytes.Join(data, []byte("\n"))
+			data, size = nil, 0
+			// An event without data is none, such as the one a server sends first to give the stream an id.
+			if len(message) == 0 {
 				continue
 			}
 			var reply map[string]json.RawMessage
-			if json.Unmarshal(bytes.Join(data, []byte("\n")), &reply) != nil || c.answers(reply) {
+			if json.Unmarshal(message, &reply) != nil || c.answers(reply) {
 				return reply, nil
 			}
-			data, size = nil, 0
 		} else if value, found := bytes.CutPrefix(line, []byte(eventData)); found {
 			data = append(data, bytes.TrimSpace(value))
 			if size += len(value); size > maxMCPReply {

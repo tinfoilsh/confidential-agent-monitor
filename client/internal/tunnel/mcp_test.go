@@ -121,7 +121,7 @@ func (m *fakeMCP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// The reply follows a comment, a notification of the server's and an event without data, and spans two lines.
 	w.Header().Set("Content-Type", "text/event-stream; charset=utf-8")
-	fmt.Fprintf(w, ": hello\r\n\r\nevent: message\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\nid: 7\n\n")
+	fmt.Fprintf(w, ": hello\r\n\r\nid: 1\r\ndata: \r\n\r\nevent: message\r\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\r\n\r\nid: 7\n\n")
 	fmt.Fprintf(w, "event: message\ndata:%s\ndata:   %s  \n\n", reply[:1], reply[1:])
 }
 
