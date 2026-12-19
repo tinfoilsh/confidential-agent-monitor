@@ -80,6 +80,8 @@ var packages = map[string]rule{
 		"core", "core/admission", "core/certificates", "core/connector", "core/facts", "core/transport/sshtransport",
 		"connector/postgres", "connector/tcp",
 	}},
+	"client/agent":  {library, nil},
+	"client/owner":  {library, nil},
 	"dev/checkcore": {tooling, nil},
 	"dev/presets":   {tooling, nil},
 	"dev/manual_tests": {tooling, []string{
@@ -92,7 +94,7 @@ var packages = map[string]rule{
 }
 
 var modules = []string{
-	".", "cmd/other", "cmd/perimeter", "cmd/slackreview", "core/tomledit",
+	".", "client", "cmd/other", "cmd/perimeter", "cmd/slackreview", "core/tomledit",
 	"connector/browser", "connector/credential", "connector/email", "connector/mcp",
 	"connector/mqtt", "connector/nats", "connector/postgres", "connector/redis",
 	"connector/ssh", "connector/slots", "connector/tinfoil", "connector/web",
