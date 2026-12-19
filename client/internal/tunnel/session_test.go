@@ -216,7 +216,7 @@ func TestDialRoutes(t *testing.T) {
 	routes := []agent.Connection{
 		connection("github", []string{"*.github.com", "github.com"}, "https://api.github.com"),
 		connection("uploads", []string{"uploads.github.com"}),
-		connection("registry", nil, "https://registry.example.com:8443", "http://plain.example.com"),
+		connection("registry", nil, "https://registry.example.com:8443", "https://plain.example.com"),
 		connection("one", []string{"*.shared.example.com"}),
 		connection("two", []string{"*.shared.example.com"}),
 		connection("wide", []string{"*.example.org"}),
