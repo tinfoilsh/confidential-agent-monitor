@@ -98,9 +98,9 @@ func (h host) require(executables ...string) error {
 	return nil
 }
 
-// tar names GNU tar, which macOS has as gtar when it is installed.
+// tar names GNU tar, which macOS has only as gtar: its own tar cannot leave out what a project ignores.
 func (h host) tar() string {
-	if _, err := h.find(gnuTarProgram); err == nil {
+	if _, err := h.find(gnuTarProgram); err == nil || runtime.GOOS == darwin {
 		return gnuTarProgram
 	}
 	return tarProgram
