@@ -1,10 +1,12 @@
 package state
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -34,9 +36,11 @@ func TestWriteAndRead(t *testing.T) {
 	}
 	os.Chmod(path, 0o600)
 	link := filepath.Join(t.TempDir(), "link")
-	os.Symlink(path, link)
-	if _, err := Read(link); err == nil {
-		t.Error("a symbolic link was followed")
+	if err := os.Symlink(path, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(link); !errors.Is(err, syscall.ELOOP) {
+		t.Errorf("a symbolic link was read: %v", err)
 	}
 }
 
