@@ -89,14 +89,7 @@ func Keypair(path string) (string, error) {
 			return "", err
 		}
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if !OwnerOnly(info) {
-		return "", fmt.Errorf("%s must be an owner-only regular file", path)
-	}
-	data, err := os.ReadFile(path)
+	data, err := Read(path)
 	if err != nil {
 		return "", err
 	}
