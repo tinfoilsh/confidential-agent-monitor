@@ -4,21 +4,21 @@
 #   dev/build-client DIR [VERSION]    a release: one archive per platform in DIR, and their checksums
 # A macOS client carries the Linux client of its architecture, which it puts into the bunkers it starts.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-guest=client/internal/bunker/guestclient
+root=$(cd "$(dirname "$0")/.." && pwd)
+guest=$root/client/internal/bunker/guestclient
 work=$(mktemp -d)
 trap 'rm -rf "$work" "$guest"' EXIT
 
 build() { # GOOS GOARCH OUTPUT VERSION
   local tags=
   if [[ $1 == darwin ]]; then
-    CGO_ENABLED=0 GOWORK=off GOOS=linux GOARCH=$2 go -C client build -trimpath -buildvcs=false \
+    CGO_ENABLED=0 GOWORK=off GOOS=linux GOARCH=$2 go -C "$root/client" build -trimpath -buildvcs=false \
       -ldflags "-s -w -buildid= -X main.version=$4" -o "$work/guest" ./cmd/perimeter
     mkdir -p "$guest"
     gzip -9n < "$work/guest" > "$guest/perimeter-linux-$2.gz"
     tags=embedguest
   fi
-  CGO_ENABLED=0 GOWORK=off GOOS=$1 GOARCH=$2 go -C client build -trimpath -buildvcs=false -tags "$tags" \
+  CGO_ENABLED=0 GOWORK=off GOOS=$1 GOARCH=$2 go -C "$root/client" build -trimpath -buildvcs=false -tags "$tags" \
     -ldflags "-s -w -buildid= -X main.version=$4" -o "$3" ./cmd/perimeter
 }
 
@@ -38,7 +38,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
   os=${target%/*} arch=${target#*/}
   mkdir "$work/$os-$arch"
   build "$os" "$arch" "$work/$os-$arch/perimeter" "$version"
-  cp client/skills/perimeter/SKILL.md "$work/$os-$arch/SKILL.md"
+  cp "$root/client/skills/perimeter/SKILL.md" "$work/$os-$arch/SKILL.md"
   tar -C "$work/$os-$arch" -czf "$out/perimeter_${version}_${os}_${arch}.tar.gz" perimeter SKILL.md
 done
 sum=sha256sum
