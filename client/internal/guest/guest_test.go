@@ -93,8 +93,12 @@ func TestCopyReplacesTheFileWithItsMode(t *testing.T) {
 	check := func(content string, mode os.FileMode) {
 		t.Helper()
 		data, err := os.ReadFile(destination)
-		if info, statErr := os.Lstat(destination); err != nil || statErr != nil || string(data) != content || info.Mode() != mode {
-			t.Fatalf("destination = %q, %v, %v, %v, want %q with %v", data, info.Mode(), err, statErr, content, mode)
+		info, statErr := os.Lstat(destination)
+		if err != nil || statErr != nil {
+			t.Fatalf("destination: %v, %v", err, statErr)
+		}
+		if string(data) != content || info.Mode() != mode {
+			t.Fatalf("destination = %q, %v, want %q with %v", data, info.Mode(), content, mode)
 		}
 	}
 	write(t, source, "first", 0o644)
