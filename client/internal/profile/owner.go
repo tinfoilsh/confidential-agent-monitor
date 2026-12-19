@@ -27,6 +27,7 @@ const (
 	// An SSH public key without its comment is its type and its data.
 	keyFields      = 2
 	decimal        = 10
+	maxPort        = 65535
 	generationBits = 64
 	// Where the policy keeps identities, and the fields of a connection that tell an HTTP connection's preset.
 	identitiesPath = "identities"
@@ -202,7 +203,7 @@ func EndpointAddress(ctx context.Context, value string) (host string, port int, 
 	if err == nil {
 		port, err = strconv.Atoi(parsed.Port())
 	}
-	if err != nil || parsed.Hostname() == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+	if err != nil || port < 1 || port > maxPort || parsed.Hostname() == "" || parsed.User != nil || parsed.Path != "" || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return "", 0, errors.New("SSH endpoint must be HOST:PORT or [IPv6]:PORT")
 	}
 	addresses, err := net.DefaultResolver.LookupHost(ctx, parsed.Hostname())

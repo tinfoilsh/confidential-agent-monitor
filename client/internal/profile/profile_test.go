@@ -320,7 +320,7 @@ func TestEndpointAddress(t *testing.T) {
 	if host, port, err := EndpointAddress(ctx, "[::1]:22"); err != nil || host != "::1" || port != 22 {
 		t.Errorf("= %s, %d, %v", host, port, err)
 	}
-	for _, bad := range []string{"", "127.0.0.1", "user@127.0.0.1:22", "127.0.0.1:22/path", "127.0.0.1:port", ":22"} {
+	for _, bad := range []string{"", "127.0.0.1", "user@127.0.0.1:22", "127.0.0.1:22/path", "127.0.0.1:port", ":22", "127.0.0.1:0", "127.0.0.1:65536"} {
 		if _, _, err := EndpointAddress(ctx, bad); err == nil {
 			t.Errorf("EndpointAddress(%q) succeeded", bad)
 		}
