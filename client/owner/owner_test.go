@@ -213,8 +213,13 @@ func (g *generations) Advance(generation uint64) error {
 	return nil
 }
 
+// held is a handler that gets each owner channel before the Perimeter has answered that it opens.
+type held chan ssh.NewChannel
+
+func (held) ServeHTTP(http.ResponseWriter, *http.Request) {}
+
 // perimeter serves owner channels as the Perimeter does: it refuses a client that has seen a newer state, and has
-// the client save its generation before each answer. Without a handler it leaves every channel unanswered.
+// the client save its generation before each answer.
 func perimeter(t *testing.T, generation uint64, handler http.Handler) (address string, hostKey ssh.PublicKey, owner ssh.Signer) {
 	t.Helper()
 	_, hostPrivate, _ := ed25519.GenerateKey(rand.Reader)
@@ -247,7 +252,8 @@ func perimeter(t *testing.T, generation uint64, handler http.Handler) (address s
 				defer server.Close()
 				go ssh.DiscardRequests(requests)
 				for incoming := range channels {
-					if handler == nil {
+					if unanswered, holds := handler.(held); holds {
+						unanswered <- incoming
 						continue
 					}
 					var options channelOptions
@@ -369,7 +375,8 @@ func TestACanceledCallEnds(t *testing.T) {
 }
 
 func TestACallCanceledWhileItsChannelOpensEnds(t *testing.T) {
-	address, hostKey, signer := perimeter(t, 1, nil)
+	unanswered := make(held, 1)
+	address, hostKey, signer := perimeter(t, 1, unanswered)
 	client, err := dial(t, address, hostKey, signer)
 	if err != nil {
 		t.Fatal(err)
@@ -383,9 +390,29 @@ func TestACallCanceledWhileItsChannelOpensEnds(t *testing.T) {
 	if time.Since(start) > 10*time.Second {
 		t.Error("the call outlived its context")
 	}
-	cancel()
-	if _, err := (API{OverSSH(client, &generations{})}).View(ctx); !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("a call with an ended context = %v", err)
+
+	// The channel opens after all, and is closed since no call is left to use it.
+	late, requests, err := (<-unanswered).Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	go ssh.DiscardRequests(requests)
+	closed := make(chan error, 1)
+	go func() {
+		_, err := late.Read(make([]byte, 1))
+		closed <- err
+	}()
+	select {
+	case err := <-closed:
+		if err != io.EOF {
+			t.Errorf("the channel that opened late ended with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the channel that opened late stayed open")
+	}
+
+	if _, err := (API{OverSSH(client, &generations{})}).View(ctx); !errors.Is(err, context.DeadlineExceeded) || len(unanswered) != 0 {
+		t.Errorf("a call with an ended context = %v, with %d channels asked for", err, len(unanswered))
 	}
 }
 
