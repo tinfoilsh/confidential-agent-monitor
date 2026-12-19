@@ -15,9 +15,13 @@ import (
 	"github.com/tinfoilsh/confidential-agent-monitor/client/vm"
 )
 
-// gnuTar returns the PATH setting that holds GNU tar and the other named programs, and skips the test without them.
+// gnuTar returns the PATH setting that holds GNU tar and the other named programs. It skips the test without them,
+// and where this build has no client to put into a bunker.
 func gnuTar(t *testing.T, others ...string) string {
 	t.Helper()
+	if _, err := guestClient(os.Args[0]); err != nil {
+		t.Skip(err)
+	}
 	name := "tar"
 	if _, err := exec.LookPath("gtar"); err == nil {
 		name = "gtar"
@@ -80,6 +84,10 @@ func TestSeedCarriesKeysConfigurationAndProject(t *testing.T) {
 	if _, err := state.Keypair(filepath.Join(directory, "id")); err != nil {
 		t.Fatal(err)
 	}
+	client, err := guestClient(self)
+	if err != nil {
+		t.Fatal(err)
+	}
 	workspace, kept, left := project(t)
 	if output, err := exec.Command("git", "-C", workspace, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, output)
@@ -124,7 +132,7 @@ func TestSeedCarriesKeysConfigurationAndProject(t *testing.T) {
 		filepath.Join(seed, "host_key"):         read(t, filepath.Join(directory, "host_key")),
 		filepath.Join(seed, "id"):               read(t, filepath.Join(directory, "id")),
 		filepath.Join(seed, "known_hosts"):      "monitor-server ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPerimeter\n",
-		filepath.Join(seed, "perimeter"):        "\x7fELF the client",
+		filepath.Join(seed, "perimeter"):        string(client),
 		filepath.Join(seed, "guest.py"):         string(vm.GuestShim),
 		filepath.Join(seed, "ssh_config"): `Host perimeter-route
   User sandbox-v2:vm-0123abcd
