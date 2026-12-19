@@ -84,6 +84,9 @@ var packages = map[string]rule{
 	"client/owner":             {library, nil},
 	"client/internal/jsontext": {library, nil},
 	"client/activity":          {library, []string{"client/internal/jsontext", "client/owner"}},
+	"client/vm":                {product, nil},
+	"client/internal/state":    {product, nil},
+	"client/internal/profile":  {product, []string{"client/internal/state", "client/owner", "client/vm"}},
 	"dev/checkcore":            {tooling, nil},
 	"dev/presets":              {tooling, nil},
 	"dev/manual_tests": {tooling, []string{
