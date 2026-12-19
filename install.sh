@@ -1,21 +1,26 @@
 #!/bin/sh
-# Install or update the standalone client from this checkout.
+# Install or update the Perimeter client: built from this checkout when the script is in one, and
+# otherwise the latest release, checked against the digest that the GitHub release API publishes.
+# Usage: curl -fsSL https://github.com/tinfoilsh/confidential-agent-monitor/raw/main/install.sh | sh
 set -eu
+
+REPO=tinfoilsh/confidential-agent-monitor
 
 usage() {
     cat <<'EOF'
 Usage: ./install.sh [--bin-dir DIR] [--daemon]
 
-Install or update the Perimeter CLI and its agent skill from this checkout.
+Install or update the Perimeter CLI and its agent skill. In a checkout it builds
+the client from that checkout, which requires Go; run it again after pulling
+changes. Anywhere else it downloads the latest release and checks its digest.
 The default destination is ~/.local/bin/perimeter. From a terminal, it offers
 to install the skill to ~/.claude/skills and ~/.agents/skills for the agents
 already set up there, such as Claude Code and Codex.
-Requires Python 3.11 or newer and OpenSSH on Linux or macOS.
-Run this command again after pulling changes to update the installed client.
+The client requires OpenSSH on Linux or macOS.
 
 --daemon also builds this checkout's Perimeter and runs it as a user service
-with its state in ~/.local/share/perimeter/server. It requires Go and Bun.
-Run it from another checkout to switch the daemon to that code.
+with its state in ~/.local/share/perimeter/server. It requires a checkout, Go
+and Bun. Run it from another checkout to switch the daemon to that code.
 EOF
 }
 
@@ -37,29 +42,43 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 
-if ! command -v python3 >/dev/null 2>&1 ||
-   ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
-    printf '%s\n' 'install: Python 3.11 or newer is required on PATH as python3' >&2
-    exit 1
-fi
 if ! command -v ssh >/dev/null 2>&1; then
     printf '%s\n' 'install: OpenSSH is required on PATH as ssh' >&2
     exit 1
 fi
-if [ -n "$daemon" ]; then
-    for tool in go bun; do
-        if ! command -v "$tool" >/dev/null 2>&1; then
-            printf 'install: --daemon requires %s on PATH\n' "$tool" >&2
-            exit 1
-        fi
-    done
-    case $(uname -s) in
-        Linux|Darwin) ;;
-        *) printf '%s\n' 'install: --daemon supports Linux and macOS' >&2; exit 1 ;;
-    esac
-fi
+case $(uname -s) in
+    Linux) os=linux ;;
+    Darwin) os=darwin ;;
+    *) printf '%s\n' 'install: the client supports Linux and macOS' >&2; exit 1 ;;
+esac
+case $(uname -m) in
+    x86_64) arch=amd64 ;;
+    arm64|aarch64) arch=arm64 ;;
+    *) printf 'install: unsupported architecture: %s\n' "$(uname -m)" >&2; exit 1 ;;
+esac
 
-source_dir=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
+# Piped into sh, the script has no file of its own and so no checkout.
+source_dir=
+if [ -f "$0" ]; then
+    candidate=$(CDPATH= cd -P -- "$(dirname -- "$0")" && pwd)
+    if [ -f "$candidate/client/go.mod" ]; then
+        source_dir=$candidate
+    fi
+fi
+if [ -n "$daemon" ] && [ -z "$source_dir" ]; then
+    printf '%s\n' 'install: --daemon builds the Perimeter from a checkout; clone the repository and run its install.sh' >&2
+    exit 1
+fi
+tools=
+if [ -n "$source_dir" ]; then tools=go; fi
+if [ -n "$daemon" ]; then tools='go bun'; fi
+for tool in $tools; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'install: building from a checkout requires %s on PATH\n' "$tool" >&2
+        exit 1
+    fi
+done
+
 mkdir -p -- "$bin_dir"
 bin_dir=$(CDPATH= cd -P -- "$bin_dir" && pwd)
 destination=$bin_dir/perimeter
@@ -69,20 +88,57 @@ if [ -d "$destination" ]; then
 fi
 
 # Stage alongside the destination so replacement is atomic, including updates
-# while a client is running. A failed copy or check leaves the old client intact.
+# while a client is running. A failed build or check leaves the old client intact.
 temporary=$(mktemp "$bin_dir/.perimeter.XXXXXXXX")
-trap 'rm -f -- "$temporary"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf -- "$temporary" "$work"' EXIT
 trap 'exit 1' HUP INT TERM
-python3 - "$source_dir/client" "$temporary" <<'PY'
-from pathlib import Path
-import importlib.util
-import sys
-directory = Path(sys.argv[1])
-spec = importlib.util.spec_from_file_location("monitor_vm", directory / "monitor_vm.py")
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-Path(sys.argv[2]).write_bytes(module.bundle(directory / "perimeter"))
-PY
+if [ -n "$source_dir" ]; then
+    "$source_dir/dev/build-client" --host "$temporary"
+    skill=$source_dir/client/skills/perimeter/SKILL.md
+else
+    if command -v curl >/dev/null 2>&1; then
+        fetch() { curl -fsSL "$1"; }
+    elif command -v wget >/dev/null 2>&1; then
+        fetch() { wget -qO- "$1"; }
+    else
+        printf '%s\n' 'install: downloading a release requires curl or wget' >&2
+        exit 1
+    fi
+    if ! release=$(fetch "https://api.github.com/repos/$REPO/releases/latest"); then
+        printf '%s\n' 'install: could not fetch the latest release' >&2
+        exit 1
+    fi
+    version=$(printf '%s\n' "$release" | grep '"tag_name":' | sed -E 's/.*"v?([^"]+)".*/\1/')
+    if [ -z "$version" ]; then
+        printf '%s\n' 'install: could not determine the latest release' >&2
+        exit 1
+    fi
+    asset=perimeter_${version}_${os}_${arch}.tar.gz
+    digest=$(printf '%s\n' "$release" | sed -n '/"assets": \[/,/^  \],/p' | grep -A 80 "\"name\": \"$asset\"" \
+        | grep -m1 '"digest": "sha256:' | sed -E 's/.*sha256:([0-9a-f]{64}).*/\1/')
+    if [ -z "$digest" ]; then
+        printf 'install: release v%s publishes no SHA-256 digest for %s; nothing was installed\n' "$version" "$asset" >&2
+        exit 1
+    fi
+    printf 'Downloading Perimeter CLI v%s\n' "$version"
+    fetch "https://github.com/$REPO/releases/download/v$version/$asset" > "$work/$asset"
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$work/$asset")
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "$work/$asset")
+    else
+        printf '%s\n' 'install: sha256sum or shasum is required to check the download' >&2
+        exit 1
+    fi
+    if [ "${actual%% *}" != "$digest" ]; then
+        printf '%s\n' 'install: SHA-256 digest mismatch; nothing was installed' >&2
+        exit 1
+    fi
+    tar -xzf "$work/$asset" -C "$work" perimeter SKILL.md
+    cat "$work/perimeter" > "$temporary"
+    skill=$work/SKILL.md
+fi
 chmod 755 "$temporary"
 "$temporary" --help >/dev/null
 mv -f -- "$temporary" "$destination"
@@ -107,7 +163,7 @@ if [ -n "$skills" ] && [ -t 0 ]; then
         *)
             for dir in $skills; do
                 mkdir -p -- "$HOME/$dir/perimeter"
-                cp -- "$source_dir/client/skills/perimeter/SKILL.md" "$HOME/$dir/perimeter/SKILL.md"
+                cp -- "$skill" "$HOME/$dir/perimeter/SKILL.md"
                 printf 'Installed the Perimeter skill to ~/%s\n' "$dir"
             done
             ;;
@@ -126,16 +182,16 @@ mkdir -p -m 700 -- "$state" "$state/store"
 set -- "$state/perimeter-server" -api "$api" -listen "$listen" \
     -bucket "file://$state/store?no_tmp_dir=true" -owner-key-file "$state/owner.key"
 
-case $(uname -s) in
-    Linux) systemctl --user stop perimeter.service 2>/dev/null || true ;;
-    Darwin) launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true ;;
+case $os in
+    linux) systemctl --user stop perimeter.service 2>/dev/null || true ;;
+    darwin) launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true ;;
 esac
 # A checkout may rewrite the store; keep the previous one to roll back to.
 rm -rf -- "$state/store.prev"
 cp -R -- "$state/store" "$state/store.prev"
 mv -f -- "$state/perimeter-server.new" "$state/perimeter-server"
-case $(uname -s) in
-    Linux)
+case $os in
+    linux)
         unit=$HOME/.config/systemd/user/perimeter.service
         mkdir -p -- "${unit%/*}"
         cat > "$unit" <<EOF
@@ -153,7 +209,7 @@ EOF
         systemctl --user daemon-reload
         systemctl --user enable --now perimeter.service
         ;;
-    Darwin)
+    darwin)
         plist=$HOME/Library/LaunchAgents/$label.plist
         mkdir -p -- "${plist%/*}"
         {
@@ -170,37 +226,9 @@ EOF
         ;;
 esac
 
-python3 - "$source_dir/client" "$state" "$api" "$listen" "$destination" <<'PY'
-from pathlib import Path
-import importlib.util
-import json
-import subprocess
-import sys
-import time
-READY_SECONDS = 30
-POLL_SECONDS = 0.1
-client, state, api, listen, perimeter = sys.argv[1:]
-spec = importlib.util.spec_from_file_location("monitor_vm", Path(client) / "monitor_vm.py")
-vm = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(vm)
-state, owner_url = Path(state), "http://" + api
-owner = vm.OwnerClient(owner_url, (state / "owner.key").read_text())
-deadline = time.monotonic() + READY_SECONDS
-while True:
-    try:
-        view = owner.request()
-        break
-    except OSError:
-        if time.monotonic() > deadline:
-            sys.exit(f"install: the Perimeter did not start at {owner_url}; check its service log")
-        time.sleep(POLL_SECONDS)
-vm.pair_computer(owner, view, listen, state)
-config = Path.home() / ".config/perimeter/client.json"
-profiles = json.loads(config.read_text()).get("launch_profiles", {}) if config.exists() else {}
-if "default" not in profiles:
-    subprocess.run([perimeter, "setup", "--owner-url", owner_url, "--endpoint", listen,
-                    "--owner-key-file", str(state / "owner.key")], stdin=subprocess.DEVNULL, check=True)
-PY
+# Waits for the Perimeter to answer, pairs this computer with it, and sets the default profile up unless one exists.
+"$destination" _pair-daemon --owner-url "http://$api" --endpoint "$listen" \
+    --owner-key-file "$state/owner.key" --directory "$state" < /dev/null
 
 printf 'Perimeter from %s runs at http://%s/app/\n' "$source_dir" "$api"
 printf 'Sign in with the owner key in %s/owner.key\n' "$state"

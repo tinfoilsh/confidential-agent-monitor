@@ -17,7 +17,7 @@ You can also run a Perimeter locally, for smaller agent isolation usecases.
 You can get set up with a local perimeter through the CLI:
 
 ``` sh
-./install.sh --daemon # Build, install, and enable the perimeter as a daemon
+./install.sh --daemon # Build, install, and enable the perimeter as a daemon (needs Go and Bun)
 
 export PATH="$HOME/.local/bin:$PATH" # Add this to your .bashrc, .zshrc, etc.
 ```
@@ -69,7 +69,14 @@ Tinfoil-hosted Perimeters are convenient for a number of reasons:
 - Zero-data **exposure**, instead of zero-data retention (fully confidential, with an attested image)
 - Runs a specialized workload that only runs an attested Perimeter, making for a *much smaller attack surface* than a workstation computer
 
-For a Tinfoil-hosted Perimeter, run `perimeter setup --tinfoil NAME` instead, which performs full attestation against your key and registers your CLI to use the remote endpoint.
+To use a Tinfoil-hosted Perimeter from your own computer, install the `perimeter` CLI and connect it:
+
+```sh
+curl -fsSL https://github.com/tinfoilsh/confidential-agent-monitor/raw/main/install.sh | sh
+perimeter setup --tinfoil my-perimeter
+```
+
+The installer downloads the latest release for Linux or macOS and checks its digest. `perimeter setup --tinfoil NAME` performs full attestation against your key and registers your CLI to use the remote endpoint.
 You will need the [Tinfoil CLI](https://github.com/tinfoilsh/tinfoil-cli/releases) to perform the attestation.
 
 A Tinfoil-hosted perimeter has a WebUI that can be opened via `tinfoil perimeter open my-perimeter`

@@ -90,8 +90,12 @@ var packages = map[string]rule{
 	"client/internal/tunnel":   {product, []string{"client/agent", "client/vm"}},
 	"client/internal/bunker":   {product, []string{"client/internal/state", "client/vm"}},
 	"client/internal/guest":    {product, nil},
-	"dev/checkcore":            {tooling, nil},
-	"dev/presets":              {tooling, nil},
+	"client/cmd/perimeter": {application, []string{
+		"client/activity", "client/agent", "client/internal/bunker", "client/internal/guest", "client/internal/jsontext",
+		"client/internal/profile", "client/internal/state", "client/internal/tunnel", "client/owner", "client/vm",
+	}},
+	"dev/checkcore": {tooling, nil},
+	"dev/presets":   {tooling, nil},
 	"dev/manual_tests": {tooling, []string{
 		"connector/catalog", "connector/credential", "connector/slots", "connector/web",
 		"core/certificates", "core/connector", "core/facts", "core/transport/netx",
