@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -413,5 +414,14 @@ func TestForwardPanel(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Errorf("ForwardPanel = %v", err)
+	}
+
+	elsewhere, err := net.Listen("unix", filepath.Join(t.TempDir(), "panel"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer elsewhere.Close()
+	if err := ForwardPanel(context.Background(), client, &generations{}, elsewhere, token); err == nil || !strings.Contains(err.Error(), "127.0.0.1") {
+		t.Errorf("a panel that the Perimeter would refuse = %v", err)
 	}
 }

@@ -20,6 +20,8 @@ import (
 const (
 	// Host names the owner API on an owner channel.
 	Host = "owner.perimeter"
+	// panelAddress is where a local panel listens.
+	panelAddress = "127.0.0.1"
 
 	sshChannel           = "tinfoil-owner-http-v1"
 	sshGenerationRequest = "tinfoil-owner-generation-v1"
@@ -190,6 +192,9 @@ func (c sshCaller) open(ctx context.Context, token string) (ssh.Channel, error) 
 // ForwardPanel serves the Perimeter's console on listener until ctx ends or client closes. token is the session the
 // console's requests must carry.
 func ForwardPanel(ctx context.Context, client *ssh.Client, generations Generations, listener net.Listener, token string) error {
+	if address, ok := listener.Addr().(*net.TCPAddr); !ok || !address.IP.Equal(net.ParseIP(panelAddress)) {
+		return errors.New("the panel must listen on " + panelAddress + ", the only address the Perimeter serves it for")
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() { client.Wait(); stop() }()
