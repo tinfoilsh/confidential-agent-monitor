@@ -85,12 +85,12 @@ func readHead(reader *bufio.Reader) (head requestHead, err error) {
 	head.method, head.target = words[0], words[1]
 	for count := 1; ; count++ {
 		line, err := readLine(reader, maxLine)
-		if err == errLongLine || count > maxHeaders {
+		text := strings.TrimRight(string(line), "\r\n")
+		if err == errLongLine || count > maxHeaders && text != "" {
 			return head, &refusal{http.StatusRequestHeaderFieldsTooLarge, "Request Header Fields Too Large", "the request has too many or too long headers"}
 		} else if err != nil {
 			return head, err
 		}
-		text := strings.TrimRight(string(line), "\r\n")
 		name, value, found := strings.Cut(text, ":")
 		switch {
 		case text == "":

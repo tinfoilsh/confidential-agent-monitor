@@ -136,7 +136,7 @@ func TestProxyRefusals(t *testing.T) {
 		{name: "request line too long", request: "GET http://example.com/" + strings.Repeat("a", maxLine) + " HTTP/1.1\r\n\r\n", status: "HTTP/1.1 414 Request-URI Too Long\r\n", detail: "the request line is too long\n"},
 		{name: "header too long", request: "GET http://example.com/ HTTP/1.1\r\nX: " + strings.Repeat("a", maxLine) + "\r\n\r\n",
 			status: "HTTP/1.1 431 Request Header Fields Too Large\r\n", detail: "the request has too many or too long headers\n"},
-		{name: "too many headers", request: "GET http://example.com/ HTTP/1.1\r\n" + strings.Repeat("X: 1\r\n", maxHeaders) + "\r\n",
+		{name: "too many headers", request: "GET http://example.com/ HTTP/1.1\r\n" + strings.Repeat("X: 1\r\n", maxHeaders+1) + "\r\n",
 			status: "HTTP/1.1 431 Request Header Fields Too Large\r\n", detail: "the request has too many or too long headers\n"},
 		{name: "nothing", request: ""},
 		{name: "head cut short", request: "GET http://example.com/ HTTP/1.1\r\nX: 1\r\n"},
@@ -158,9 +158,9 @@ func TestProxyRefusals(t *testing.T) {
 func TestProxyKeepsTheMostHeaders(t *testing.T) {
 	received := make(chan string, 1)
 	session := testSession(t, "", upstream(received, ""))
-	viaProxy(t, session, "GET http://example.com/ HTTP/1.1\r\n"+strings.Repeat("X: 1\r\n", maxHeaders-1)+"\r\n")
-	if got := strings.Count(<-received, "X: 1\r\n"); got != maxHeaders-1 {
-		t.Errorf("upstream got %d headers, want %d", got, maxHeaders-1)
+	viaProxy(t, session, "GET http://example.com/ HTTP/1.1\r\n"+strings.Repeat("X: 1\r\n", maxHeaders)+"\r\n")
+	if got := strings.Count(<-received, "X: 1\r\n"); got != maxHeaders {
+		t.Errorf("upstream got %d headers, want %d", got, maxHeaders)
 	}
 }
 
