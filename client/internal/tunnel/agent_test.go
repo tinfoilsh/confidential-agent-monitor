@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -119,8 +121,8 @@ func TestAgent(t *testing.T) {
 
 	session = mcpSession(t, anthropicConnection, toolsConnection)
 	session.api.Caller = fakeAPI(listingOf(t, testCA(t), anthropicConnection, `{"kind": "mcp", "name": "empty", "state": "ready"}`))
-	if _, _, err := session.Agent(context.Background(), recipe, "anthropic", "claude-api", true, nil, "/opt/monitor/perimeter", &log); err == nil {
-		t.Error("Agent with an MCP connection out of reach succeeded")
+	if _, _, err := session.Agent(context.Background(), recipe, "anthropic", "claude-api", true, nil, "/opt/monitor/perimeter", &log); !errors.As(err, new(*url.Error)) {
+		t.Errorf("Agent with an MCP connection out of reach = %v", err)
 	}
 }
 

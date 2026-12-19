@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -366,15 +367,20 @@ func TestServeMCPWithoutConnections(t *testing.T) {
 	}{
 		{"none", []string{githubConnection, postgresConnection}, "no reachable MCP connections; an HTTP API connection alone does not provide MCP tools"},
 		{"none ready", []string{laterConnection}, "no MCP connections are ready"},
-		{"refused by the Perimeter", []string{`{"kind": "mcp", "name": "other", "state": "ready"}`}, ""},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			session := mcpSession(t, test.connections...)
 			servers, tools, err := session.ServeMCP(context.Background(), "127.0.0.1", 0, io.Discard)
-			if err == nil || test.wantErr != "" && err.Error() != test.wantErr || servers != nil || tools != 0 {
+			if err == nil || err.Error() != test.wantErr || servers != nil || tools != 0 {
 				t.Errorf("ServeMCP = %v, %d, %v, want error %q", servers, tools, err, test.wantErr)
 			}
 		})
+	}
+
+	// The Perimeter closes the connection to a server it refuses, which ends the request to it.
+	session := mcpSession(t, `{"kind": "mcp", "name": "other", "state": "ready"}`)
+	if servers, tools, err := session.ServeMCP(context.Background(), "127.0.0.1", 0, io.Discard); !errors.As(err, new(*url.Error)) || servers != nil || tools != 0 {
+		t.Errorf("ServeMCP of a refused connection = %v, %d, %v", servers, tools, err)
 	}
 }
