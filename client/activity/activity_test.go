@@ -61,6 +61,21 @@ func TestPrintListsOldestFirst(t *testing.T) {
 	}
 }
 
+func TestControlCharactersStayOffTheScreen(t *testing.T) {
+	hostile := record("A", "pending", "")
+	hostile.Facts.Title = "Push\x1b[2J\x1b[1;1Hto main\nallowed"
+	if got := cells(hostile)[titleColumn]; got != "Push\ufffd[2J\ufffd[1;1Hto main\ufffdallowed" {
+		t.Errorf("title = %q", got)
+	}
+	var out bytes.Buffer
+	if err := Print(context.Background(), &source{lists: [][]owner.Record{{hostile}}}, &out, false, false, false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "\n") != 1 || strings.ContainsRune(out.String(), escape) {
+		t.Errorf("printed %q", out.String())
+	}
+}
+
 func TestFollowPrintsOnlyWhatChanged(t *testing.T) {
 	previous := pollEvery
 	pollEvery = time.Millisecond

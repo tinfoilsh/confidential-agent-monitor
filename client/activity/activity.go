@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tinfoilsh/confidential-agent-monitor/client/internal/jsontext"
 	"github.com/tinfoilsh/confidential-agent-monitor/client/owner"
@@ -102,7 +103,19 @@ func cells(record owner.Record) []string {
 	if title == "" && record.Facts.Operation != nil {
 		title = record.Facts.Operation.ID
 	}
-	return []string{record.Time.Local().Format(timeLayout), record.State, record.Facts.Principal.Name, connection, title}
+	shown := []string{record.Time.Local().Format(timeLayout), record.State, record.Facts.Principal.Name, connection, title}
+	for i, cell := range shown {
+		shown[i] = strings.Map(visible, cell)
+	}
+	return shown
+}
+
+// visible replaces a control character, with which a request's sender could otherwise write over the screen.
+func visible(r rune) rune {
+	if unicode.IsControl(r) {
+		return unicode.ReplacementChar
+	}
+	return r
 }
 
 type answer struct {
