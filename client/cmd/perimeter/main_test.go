@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +13,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/tinfoilsh/confidential-agent-monitor/client/internal/bunker"
+	"github.com/tinfoilsh/confidential-agent-monitor/client/internal/profile"
 )
 
 // capture runs the client with args and returns what it wrote and its exit status.
@@ -70,6 +75,25 @@ func TestCommandLinesThatCannotBeRead(t *testing.T) {
 		if code != usageStatus || stdout != "" || !strings.HasPrefix(stderr, "perimeter: error: ") {
 			t.Errorf("%v exited %d with %q and %q", misuse, code, stdout, stderr)
 		}
+	}
+}
+
+func TestSetupSavesTheDefaultBackend(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"generation": 1, "host_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPLqxS1XBkkBvJMfdcZ9Qr46OuFJ6sG6ZJqK0yX9D0sX", "config": {}}`)
+	}))
+	defer server.Close()
+	key := filepath.Join(home, "owner.key")
+	if err := os.WriteFile(key, []byte("correct horse battery staple\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, stderr, code := capture(t, "setup", "--owner-url", server.URL, "--endpoint", "127.0.0.1:2223", "--owner-key-file", key); code != 0 {
+		t.Fatalf("setup exited %d with %q", code, stderr)
+	}
+	if launch, err := profile.LoadLaunch(profile.DefaultConfig(), profile.DefaultName); err != nil || launch.Backend != bunker.DefaultBackend() {
+		t.Errorf("launch = %+v, %v", launch, err)
 	}
 }
 

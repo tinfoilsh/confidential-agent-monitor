@@ -238,7 +238,7 @@ func newCatalog(in *invocation) *cobra.Command {
 }
 
 func newSetup(in *invocation) *cobra.Command {
-	options := profile.Options{}
+	options := profile.Options{Backend: bunker.DefaultBackend()}
 	c := &cobra.Command{Use: "setup", Short: "configure one-command Linux bunker launch", Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			options.Config, options.Profile = in.clientConfig, in.profile
@@ -249,7 +249,7 @@ func newSetup(in *invocation) *cobra.Command {
 	flags.StringVar(&options.OwnerURL, "owner-url", "", "unlocked Perimeter owner API URL")
 	flags.StringVar(&options.OwnerKeyFile, "owner-key-file", "", "owner-only file containing a key or passphrase; otherwise prompt privately")
 	flags.StringVar(&options.Endpoint, "endpoint", "", "Perimeter SSH HOST:PORT as reached by this host")
-	flags.Var(&choice{value: &options.Backend, fallback: bunker.DefaultBackend(), allowed: bunker.Backends}, "backend", "isolation for bunkers: "+strings.Join(bunker.Backends, ", "))
+	flags.Var(&choice{value: &options.Backend, allowed: bunker.Backends}, "backend", "isolation for bunkers: "+strings.Join(bunker.Backends, ", "))
 	flags.IntVar(&options.CPUs, "cpus", profile.DefaultCPUs, "VM CPU count")
 	flags.IntVar(&options.Memory, "memory", profile.DefaultMemory, "VM memory in MiB")
 	flags.IntVar(&options.Disk, "disk-size", profile.DefaultDisk, "VM disk size in GiB")
@@ -258,14 +258,13 @@ func newSetup(in *invocation) *cobra.Command {
 	return c
 }
 
-// choice is a flag that takes one of a few values.
+// choice is a flag that takes one of a few values. What value holds at first is the default.
 type choice struct {
-	value    *string
-	fallback string
-	allowed  []string
+	value   *string
+	allowed []string
 }
 
-func (c *choice) String() string { return c.fallback }
+func (c *choice) String() string { return *c.value }
 func (c *choice) Type() string   { return "string" }
 func (c *choice) Set(value string) error {
 	for _, allowed := range c.allowed {
