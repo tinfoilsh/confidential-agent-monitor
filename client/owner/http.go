@@ -94,11 +94,11 @@ func (c *httpCaller) Call(ctx context.Context, method, path string, input, out a
 	if err != nil {
 		return err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return &StatusError{resp.StatusCode, reply}
-	}
 	if len(reply) > maxHTTPReplySize {
 		return errors.New("owner API response is too large")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return &StatusError{resp.StatusCode, reply}
 	}
 	if out == nil {
 		return nil
