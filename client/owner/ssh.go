@@ -114,7 +114,7 @@ func (c sshCaller) Call(ctx context.Context, method, path string, input, out any
 		defer clear(data)
 	}
 	token := NewToken()
-	ch, err := OpenChannel(c.client, c.generations, Host, token)
+	ch, err := c.open(ctx, token)
 	if err != nil {
 		return err
 	}
@@ -158,6 +158,33 @@ func (c sshCaller) Call(ctx context.Context, method, path string, input, out any
 		return nil
 	}
 	return json.Unmarshal(reply, out)
+}
+
+// open is OpenChannel for the owner API that gives up when ctx ends. A channel that opens after that is closed.
+func (c sshCaller) open(ctx context.Context, token string) (ssh.Channel, error) {
+	if ctx.Err() != nil {
+		return nil, context.Cause(ctx)
+	}
+	type opened struct {
+		channel ssh.Channel
+		err     error
+	}
+	result := make(chan opened, 1)
+	go func() {
+		channel, err := OpenChannel(c.client, c.generations, Host, token)
+		result <- opened{channel, err}
+	}()
+	select {
+	case o := <-result:
+		return o.channel, o.err
+	case <-ctx.Done():
+		go func() {
+			if o := <-result; o.err == nil {
+				o.channel.Close()
+			}
+		}()
+		return nil, context.Cause(ctx)
+	}
 }
 
 // ForwardPanel serves the Perimeter's console on listener until ctx ends or client closes. token is the session the

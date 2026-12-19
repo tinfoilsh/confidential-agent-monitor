@@ -207,7 +207,7 @@ func (g *generations) Advance(generation uint64) error {
 }
 
 // perimeter serves owner channels as the Perimeter does: it refuses a client that has seen a newer state, and has
-// the client save its generation before each answer.
+// the client save its generation before each answer. Without a handler it leaves every channel unanswered.
 func perimeter(t *testing.T, generation uint64, handler http.Handler) (address string, hostKey ssh.PublicKey, owner ssh.Signer) {
 	t.Helper()
 	_, hostPrivate, _ := ed25519.GenerateKey(rand.Reader)
@@ -240,6 +240,9 @@ func perimeter(t *testing.T, generation uint64, handler http.Handler) (address s
 				defer server.Close()
 				go ssh.DiscardRequests(requests)
 				for incoming := range channels {
+					if handler == nil {
+						continue
+					}
 					var options channelOptions
 					if incoming.ChannelType() != sshChannel || ssh.Unmarshal(incoming.ExtraData(), &options) != nil {
 						incoming.Reject(ssh.Prohibited, "owner connections only serve the owner UI and API")
@@ -355,6 +358,27 @@ func TestACanceledCallEnds(t *testing.T) {
 	}
 	if time.Since(start) > 10*time.Second {
 		t.Error("the call outlived its context")
+	}
+}
+
+func TestACallCanceledWhileItsChannelOpensEnds(t *testing.T) {
+	address, hostKey, signer := perimeter(t, 1, nil)
+	client, err := dial(t, address, hostKey, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := (API{OverSSH(client, &generations{})}).View(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v", err)
+	}
+	if time.Since(start) > 10*time.Second {
+		t.Error("the call outlived its context")
+	}
+	cancel()
+	if _, err := (API{OverSSH(client, &generations{})}).View(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a call with an ended context = %v", err)
 	}
 }
 
