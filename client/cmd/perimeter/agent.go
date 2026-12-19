@@ -218,7 +218,8 @@ func (in *invocation) policyPropose(options proposalOptions) error {
 		return err
 	}
 	body := map[string]any{"reason": options.reason}
-	for form, file := range map[string]string{"changes": options.changes, "rules": options.rules} {
+	for _, part := range [][2]string{{"changes", options.changes}, {"rules", options.rules}} {
+		form, file := part[0], part[1]
 		if file == "" {
 			continue
 		}
