@@ -282,6 +282,7 @@ export function UnlockKeys(props: {
   manager: PasskeyKeyManager;
   loading?: JSX.Element;
   frame?: (card: JSX.Element) => JSX.Element;
+  manualApproval?: boolean;
 }) {
   const frame = (card: JSX.Element) => (props.frame ? props.frame(card) : card);
   const action = useAction(props.session, props.manager);
@@ -377,7 +378,11 @@ export function UnlockKeys(props: {
             when={hasPasskey() && !noPasskey()}
             fallback={
               <>
-                <ApproveDevice session={props.session} manager={props.manager}>
+                <ApproveDevice
+                  session={props.session}
+                  manager={props.manager}
+                  manualApproval={props.manualApproval}
+                >
                   <Show when={hasPasskey()}>
                     <button
                       class="link"
@@ -536,6 +541,7 @@ export function OfferRecovery(props: {
 function ApproveDevice(props: {
   session: Session;
   manager: PasskeyKeyManager;
+  manualApproval?: boolean;
   children?: JSX.Element;
 }) {
   const action = useAction(props.session, props.manager);
@@ -563,6 +569,9 @@ function ApproveDevice(props: {
         setRequest();
       }
     });
+  onSettled(() => {
+    if (!props.manualApproval) void start();
+  });
   return (
     <AuthCard icon={<Icon name="devices" />} title="Another device">
       <Show
@@ -697,6 +706,7 @@ export function KeyGate(props: {
   manager: PasskeyKeyManager;
   purpose?: string;
   loading?: JSX.Element;
+  manualApproval?: boolean;
   children: JSX.Element;
 }) {
   const [file, setFile] = createSignal<keys.RecoveryFile>();
@@ -774,6 +784,7 @@ export function KeyGate(props: {
                   session={props.session}
                   manager={props.manager}
                   loading={props.loading}
+                  manualApproval={props.manualApproval}
                   frame={(card) => (
                     <AuthScreen
                       title="Unlock your keys"
