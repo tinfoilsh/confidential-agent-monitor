@@ -140,6 +140,32 @@ export async function joinMonitor(scope: Scope, id: string, owner: string) {
   );
 }
 
+// The Perimeter holds the request only if the joining key signs this attested session and the owner signed the invite.
+export async function requestJoin(scope: Scope, id: string, invite: string) {
+  const { row, resource } = await resolve(scope, id);
+  const { scope: registry } = (await scope.api(
+    "/api/config-registry/v2/account",
+  )) as { scope: string };
+  const link = await attach(row, ownerKey(row)!, registry, scope.signal);
+  const channel = await openChannel(
+    link.url,
+    [
+      {
+        serverKey: await link.sessionKey(),
+        prologue: PROTOCOL,
+        seed: unb64u(resource.owner_seed),
+        hello: { key: resource.owner_public_key, open: "join", invite },
+      },
+    ],
+    scope.signal,
+  );
+  try {
+    await channel.receive();
+  } finally {
+    channel.close();
+  }
+}
+
 export type OpenedMonitor = Awaited<ReturnType<typeof openMonitor>>;
 
 const pin = ({ connections }: Container) =>

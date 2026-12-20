@@ -11,11 +11,16 @@ import App from "../App";
 import { CopyField, Loading, askConfirm, href } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
-import { UUID, ownerSSHKey, unb64u } from "./contract";
+import { UUID, joinCode, ownerSSHKey, signInvite, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { useAction } from "./KeyPanel";
-import { joinMonitor, openMonitor, type OpenedMonitor } from "./monitors";
+import {
+  joinMonitor,
+  openMonitor,
+  requestJoin,
+  type OpenedMonitor,
+} from "./monitors";
 import { PRODUCT } from "./product";
 import { ResourceGate, useResource } from "./ResourcePage";
 import {
@@ -73,9 +78,12 @@ export default function Monitor(props: { session: Session }) {
   const back = () => (fromHome() ? "/" : keys.TARGETS.dashboard);
   const bunker = /^#agents\/([^/]+)/.exec(location.hash)?.[1];
   // An invite names the owner whose Perimeter a member joins; it grants nothing by itself.
+  const [, inviter, grant] =
+    /^#join\/([^/]+)(?:\/([^/]+))?$/.exec(location.hash) ?? [];
   const [invite, setInvite] = createSignal(
-    /^#join\/(.+)$/.exec(location.hash)?.slice(1).map(decodeURIComponent)[0],
+    inviter ? decodeURIComponent(inviter) : undefined,
   );
+  const [withKey, setWithKey] = createSignal(false);
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const [cancelled, setCancelled] = createSignal(false);
@@ -133,6 +141,7 @@ export default function Monitor(props: { session: Session }) {
     // Keys opened for one user and account never outlive a switch.
     reset: () => {
       setCancelled(false);
+      setWithKey(false);
       setNotice("");
       setLinking(false);
       setDetail(undefined);
@@ -189,7 +198,9 @@ export default function Monitor(props: { session: Session }) {
     if (inventory().error) return "Could not load your Perimeter";
     if (page.error())
       return addedKey()
-        ? `You don't have access to ${name}`
+        ? !withKey()
+          ? `Waiting for approval to join ${name}`
+          : `You don't have access to ${name}`
         : `Could not open ${name}`;
     if (cancelled()) return `Open ${name}`;
     if (page.booting()) return `Waiting for ${name} to start…`;
@@ -204,6 +215,7 @@ export default function Monitor(props: { session: Session }) {
   const join = () =>
     joining.run(async (scope) => {
       await joinMonitor(scope, id, invite()!);
+      if (grant) await requestJoin(scope, id, grant);
       history.replaceState(null, "", location.pathname + location.search);
       setInvite();
     });
@@ -330,11 +342,26 @@ export default function Monitor(props: { session: Session }) {
             >
               <Show when={page.error() && addedKey()}>
                 {(key) => (
-                  <CopyField
-                    label="If the owner hasn't added you, send them your key, then try again."
-                    value={key()}
-                    copyLabel="Copy key"
-                  />
+                  <>
+                    <CopyField
+                      label={
+                        withKey()
+                          ? "Send the owner your public key. They add you with it, then check again."
+                          : "Send the owner this code. Check again once they approve the request that shows it. If they don't see one, ask for a new invite link."
+                      }
+                      value={
+                        withKey()
+                          ? key()
+                          : joinCode(id, ownerKey(row())!, key())
+                      }
+                      copyLabel={withKey() ? "Copy key" : "Copy code"}
+                    />
+                    <button class="link" onClick={() => setWithKey(!withKey())}>
+                      {withKey()
+                        ? "Join with a code instead"
+                        : "Join with a public key instead"}
+                    </button>
+                  </>
                 )}
               </Show>
               <button class="primary" onClick={() => void page.open()}>
@@ -382,9 +409,19 @@ export default function Monitor(props: { session: Session }) {
               }}
               invite={
                 opened.resource.owner_public_key === ownerKey(opened.row)
-                  ? location.origin +
-                    location.pathname +
-                    href("join", opened.resource.owner_public_key)
+                  ? (grant) =>
+                      location.origin +
+                      location.pathname +
+                      href(
+                        "join",
+                        opened.resource.owner_public_key,
+                        signInvite(grant, unb64u(opened.resource.owner_seed)),
+                      )
+                  : undefined
+              }
+              joinCode={
+                opened.resource.owner_public_key === ownerKey(opened.row)
+                  ? (key) => joinCode(id, ownerKey(opened.row)!, key)
                   : undefined
               }
               admins={opened.resource.owner_public_key === ownerKey(opened.row)}

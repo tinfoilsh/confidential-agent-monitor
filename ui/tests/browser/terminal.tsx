@@ -184,6 +184,7 @@ const client: owner.OwnerApi = {
   signIn: unexpected,
   finishSignIn: unexpected,
   retry: unexpected,
+  declineJoin: unexpected,
   catalogUpdates: async () => ({}),
   read: async () => structuredClone({ view, requests }),
   request: async (id: string) => {

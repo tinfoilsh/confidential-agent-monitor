@@ -42,11 +42,15 @@ const MAX_KEY_SYNC_PAYLOAD = 8192;
 const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 const BUNKER_GRANT = "tinfoil-bunker-grant-v1";
+const PERIMETER_INVITE = "tinfoil-perimeter-invite-v1";
+const PERIMETER_JOIN = "tinfoil-perimeter-join-v1";
 const P384_POINT_BYTES = 97;
 const X25519_POINT_BYTES = 32;
 const KEY_SYNC_REQUEST_BYTES = 32;
 const DEK_BYTES = 32;
 export const CONFIRMATION_CODE_LENGTH = 6;
+const JOIN_CODE_LENGTH = 8;
+const JOIN_CODE_GROUP = 4;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The account of a user outside any organization.
@@ -162,6 +166,10 @@ const endorsementMessage = (name: string, owner: string) =>
   utf8ToBytes([BUNKER_ENDORSEMENT, name, owner].join("\0"));
 export const endorse = (name: string, owner: string, seed: Uint8Array) =>
   b64u(ownerSign(endorsementMessage(name, owner), seed));
+export const signInvite = (grant: object, seed: Uint8Array) => {
+  const json = JSON.stringify(grant);
+  return `${b64u(utf8ToBytes(json))}.${b64u(ownerSign(utf8ToBytes([PERIMETER_INVITE, json].join("\0")), seed))}`;
+};
 // Both the owner's signature and the HPKE info, so the grant also binds the sealed keys.
 const grantMessage = (instance_id: string, key: string) =>
   utf8ToBytes([BUNKER_GRANT, instance_id, key].join("\0"));
@@ -589,6 +597,19 @@ export function confirmationCode(canonical: Uint8Array): string {
   for (let i = 0; i < 6; i++, value /= 24n)
     code = CONFIRM_ALPHABET[Number(value % 24n)] + code;
   return `${code.slice(0, 3)}-${code.slice(3)}`;
+}
+
+export function joinCode(perimeter: string, owner: string, key: string) {
+  const digest = sha256(
+    utf8ToBytes([PERIMETER_JOIN, perimeter, owner, key].join("\0")),
+  );
+  let value = BigInt("0x" + bytesToHex(digest));
+  let code = "";
+  for (let i = 0; i < JOIN_CODE_LENGTH; i++, value /= 24n)
+    code +=
+      (i && i % JOIN_CODE_GROUP === 0 ? "-" : "") +
+      CONFIRM_ALPHABET[Number(value % 24n)];
+  return code;
 }
 
 export function confirmationCodeMatches(
