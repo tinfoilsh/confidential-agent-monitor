@@ -220,11 +220,6 @@ dialog.start-dialog {
   max-width: 240px;
   align-self: center;
 }
-.start-link {
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  user-select: all;
-}
 .monitor-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

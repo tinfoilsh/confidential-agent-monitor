@@ -15,6 +15,7 @@ import {
   AuthCard,
   AuthCardSkeleton,
   AuthScreen,
+  Copy,
   download,
   Icon,
 } from "../components";
@@ -376,6 +377,10 @@ export function UnlockKeys(props: {
             when={hasPasskey() && !noPasskey()}
             fallback={
               <>
+                <ApproveDevice
+                  session={props.session}
+                  manager={props.manager}
+                />
                 <AuthCard icon={<Icon name="document" />} title="Recovery key">
                   <p>
                     Choose the recovery key file you saved when you set up your
@@ -429,10 +434,6 @@ export function UnlockKeys(props: {
                     I lost my recovery key
                   </button>
                 </AuthCard>
-                <ApproveDevice
-                  session={props.session}
-                  manager={props.manager}
-                />
               </>
             }
           >
@@ -473,7 +474,7 @@ export function UnlockKeys(props: {
                 disabled={action.busy()}
                 onClick={() => setNoPasskey(true)}
               >
-                Use your recovery key file
+                Link from another device
               </button>
             </AuthCard>
           </Show>
@@ -583,7 +584,7 @@ function ApproveDevice(props: {
         {(pending) => (
           <>
             <p>
-              On that device, scan this code or open the link below, then type{" "}
+              On that device, scan this code or open the link, then type{" "}
               <strong>{pending().code}</strong>.
             </p>
             <img
@@ -593,7 +594,7 @@ function ApproveDevice(props: {
                 renderSVG(pending().link, { border: QR_QUIET_ZONE_MODULES }),
               )}`}
             />
-            <p class="start-link">{pending().link}</p>
+            <Copy text={pending().link} label="Copy link" />
           </>
         )}
       </Show>
