@@ -169,7 +169,7 @@ func (st *settings) decide(ctx context.Context, p facts.Principal, connection st
 	rules := st.LiveRules(p.Name, connection)
 	maps.DeleteFunc(rules, func(id string, r config.Rule) bool {
 		spent := r.Uses != 0 && !slices.Contains(req.paid, id) && (req.used == nil || req.used(id) >= r.Uses)
-		return spent || !r.Covers(f.Operation, f.RuleScope(), f.Parameters)
+		return spent || !r.Covers(f.Operation, f.RuleScope(), f.Parameters) || !st.Within(connection, r.Resources, f.Resources)
 	})
 	approved := slices.Clone(req.approved)
 	for _, r := range rules {

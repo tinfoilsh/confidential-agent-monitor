@@ -214,7 +214,11 @@ func ruleBlocks(identity string, rules map[string]Rule) []block {
 	var grants []block
 	for id, r := range rules {
 		if r.Allow {
-			grants = append(grants, block{tomlPath("identities", identity, "rules", id), Access{Actions: map[string]Mode{r.Action: ModeAllow}}})
+			a := Access{Actions: map[string]Mode{r.Action: ModeAllow}}
+			if r.Action == "" {
+				a = Access{Level: LevelAllow}
+			}
+			grants = append(grants, block{tomlPath("identities", identity, "rules", id), a})
 		}
 	}
 	return grants
@@ -341,14 +345,72 @@ func (c *Config) LiveRules(identity, connection string) map[string]Rule {
 	return live
 }
 
-// A rule covers its action and every action beneath it, narrowed by the operation, scope and parameters it names.
+// A rule covers its action and every action beneath it, or every action if it names none, narrowed by the operation,
+// scope and parameters it names.
 func (r Rule) Covers(op *facts.Operation, scope, parameters map[string]any) bool {
-	covers := op != nil && slices.Contains(catalog.Lineage(op.Action), r.Action) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || facts.Equal(r.Scope, scope))
+	covers := op != nil && (r.Action == "" || slices.Contains(catalog.Lineage(op.Action), r.Action)) && (r.Operation == "" || r.Operation == op.ID) && (r.Scope == nil || facts.Equal(r.Scope, scope))
 	for name, value := range r.Parameters {
 		given, pinned := parameters[name]
 		covers = covers && pinned && facts.Equal(value, given)
 	}
 	return covers
+}
+
+// Within reports whether a request names resources, each one held or held by one held; with none held, every request is.
+func (c *Config) Within(connection string, held facts.Resources, resources map[string]ResourceGroup) bool {
+	if len(held) == 0 {
+		return true
+	}
+	kinds := c.kinds(connection)
+	holds := func(kind, name string) bool {
+		for holder, names := range held {
+			if (holder == kind || kinds.Holds(holder, kind)) && slices.Contains(names, kinds.Holder(kind, holder, name)) {
+				return true
+			}
+		}
+		return false
+	}
+	named := false
+	for kind, g := range resources {
+		for _, name := range slices.Concat(g.Names, g.Private) {
+			if named = true; !holds(kind, name) {
+				return false
+			}
+		}
+		if g.Unnamed {
+			return false
+		}
+	}
+	return named
+}
+
+// RuleCovers lists what a rule saved from a request may cover, broadest first: its connection, each action of its
+// operation's lineage, then that operation's action on each resource holding all that the request names.
+func (c *Config) RuleCovers(f Facts) []Cover {
+	if f.Operation == nil || f.Operation.ID == "" {
+		return nil
+	}
+	covers := []Cover{{Connection: f.Connection}}
+	for _, action := range slices.Backward(catalog.Lineage(f.Operation.Action)) {
+		covers = append(covers, Cover{Connection: f.Connection, Action: action})
+	}
+	kinds, held := c.kinds(f.Connection), []Cover{}
+	for kind, g := range f.Resources {
+		names := slices.Concat(g.Names, g.Private)
+		if len(names) == 0 {
+			continue
+		}
+		// A resource holding all the names holds this one, so it is among this one's holders.
+		for at := kind; at != ""; at = kinds[at].Parent {
+			r := facts.Resources{at: {kinds.Holder(kind, at, names[0])}}
+			if r[at][0] != "" && c.Within(f.Connection, r, f.Resources) {
+				held = append(held, Cover{Connection: f.Connection, Action: f.Operation.Action, Resources: r})
+			}
+		}
+		break
+	}
+	slices.Reverse(held)
+	return append(covers, held...)
 }
 
 // Exceeds names an access the after policy gives an identity or group beyond both what it had and what p holds without rules.
