@@ -377,6 +377,10 @@ export function UnlockKeys(props: {
             when={hasPasskey() && !noPasskey()}
             fallback={
               <>
+                <ApproveDevice
+                  session={props.session}
+                  manager={props.manager}
+                />
                 <AuthCard icon={<Icon name="document" />} title="Recovery key">
                   <p>
                     Choose the recovery key file you saved when you set up your
@@ -430,10 +434,6 @@ export function UnlockKeys(props: {
                     I lost my recovery key
                   </button>
                 </AuthCard>
-                <ApproveDevice
-                  session={props.session}
-                  manager={props.manager}
-                />
               </>
             }
           >
@@ -474,7 +474,7 @@ export function UnlockKeys(props: {
                 disabled={action.busy()}
                 onClick={() => setNoPasskey(true)}
               >
-                Use your recovery key file
+                Link from another device
               </button>
             </AuthCard>
           </Show>
