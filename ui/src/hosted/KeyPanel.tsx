@@ -559,6 +559,7 @@ function ApproveDevice(props: {
             signal,
           }),
         );
+        void props.session.refresh();
       } finally {
         setRequest();
       }
