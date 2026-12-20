@@ -377,10 +377,17 @@ export function UnlockKeys(props: {
             when={hasPasskey() && !noPasskey()}
             fallback={
               <>
-                <ApproveDevice
-                  session={props.session}
-                  manager={props.manager}
-                />
+                <ApproveDevice session={props.session} manager={props.manager}>
+                  <Show when={hasPasskey()}>
+                    <button
+                      class="link"
+                      disabled={action.busy()}
+                      onClick={() => setNoPasskey(false)}
+                    >
+                      Use a passkey instead
+                    </button>
+                  </Show>
+                </ApproveDevice>
                 <AuthCard icon={<Icon name="document" />} title="Recovery key">
                   <p>
                     Choose the recovery key file you saved when you set up your
@@ -410,22 +417,12 @@ export function UnlockKeys(props: {
                     }}
                   />
                   <button
-                    class="primary"
                     disabled={action.busy()}
                     aria-busy={action.busy() ? "true" : "false"}
                     onClick={() => picker.click()}
                   >
                     {action.busy() ? "Unlocking…" : "Choose recovery key file"}
                   </button>
-                  <Show when={hasPasskey()}>
-                    <button
-                      class="link"
-                      disabled={action.busy()}
-                      onClick={() => setNoPasskey(false)}
-                    >
-                      Use a passkey instead
-                    </button>
-                  </Show>
                   <button
                     class="link"
                     disabled={action.busy()}
@@ -539,6 +536,7 @@ export function OfferRecovery(props: {
 function ApproveDevice(props: {
   session: Session;
   manager: PasskeyKeyManager;
+  children?: JSX.Element;
 }) {
   const action = useAction(props.session, props.manager);
   const [request, setRequest] = createSignal<keys.DeviceRequest>();
@@ -575,9 +573,14 @@ function ApproveDevice(props: {
             <Show when={action.error()}>
               <p role="alert">{action.error()}</p>
             </Show>
-            <button disabled={action.busy()} onClick={() => void start()}>
+            <button
+              class="primary"
+              disabled={action.busy()}
+              onClick={() => void start()}
+            >
               Approve from another device
             </button>
+            {props.children}
           </>
         }
       >
@@ -594,7 +597,7 @@ function ApproveDevice(props: {
                 renderSVG(pending().link, { border: QR_QUIET_ZONE_MODULES }),
               )}`}
             />
-            <Copy text={pending().link} label="Copy link" />
+            <Copy link text={pending().link} label="Copy link" />
           </>
         )}
       </Show>
