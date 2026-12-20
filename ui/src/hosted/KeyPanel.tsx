@@ -597,7 +597,7 @@ function ApproveDevice(props: {
                 renderSVG(pending().link, { border: QR_QUIET_ZONE_MODULES }),
               )}`}
             />
-            <Copy text={pending().link} label="Copy link" />
+            <Copy link text={pending().link} label="Copy link" />
           </>
         )}
       </Show>

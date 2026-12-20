@@ -650,6 +650,7 @@ export function Copy(props: {
   label?: string;
   target?: () => HTMLElement;
   icon?: boolean;
+  link?: boolean;
 }) {
   const m = useContext(MonitorContext);
   const [copied, setCopied] = createSignal(false);
@@ -659,7 +660,7 @@ export function Copy(props: {
   return (
     <button
       type="button"
-      class={{ "icon-button": props.icon }}
+      class={{ "icon-button": props.icon, link: props.link }}
       aria-label={label()}
       title={props.icon ? label() : undefined}
       onClick={async () => {
