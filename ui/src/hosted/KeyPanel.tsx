@@ -580,7 +580,6 @@ function ApproveDevice(props: {
             >
               Approve from another device
             </button>
-            {props.children}
           </>
         }
       >
@@ -601,6 +600,7 @@ function ApproveDevice(props: {
           </>
         )}
       </Show>
+      {props.children}
     </AuthCard>
   );
 }
