@@ -10,6 +10,7 @@ import {
   KDF_HKDF_SHA256,
   KDF_HKDF_SHA384,
   KEM_DHKEM_P384_HKDF_SHA384,
+  type KeyPair,
 } from "hpke";
 
 // Wire formats shared with the CLI and Dashboard.
@@ -42,6 +43,9 @@ const CONFIRM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ";
 const BUNKER_ENDORSEMENT = "tinfoil-bunker-endorsement-v1";
 const BUNKER_GRANT = "tinfoil-bunker-grant-v1";
 const P384_POINT_BYTES = 97;
+const X25519_POINT_BYTES = 32;
+const KEY_SYNC_REQUEST_BYTES = 32;
+const DEK_BYTES = 32;
 export const CONFIRMATION_CODE_LENGTH = 6;
 export const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -658,6 +662,72 @@ export async function sealKeySyncEnvelope(
 
 export const keySyncCallbackURL = (t: KeySyncTargets, payload: string) =>
   `${t.callback}?payload=${payload}`;
+
+export async function newKeySyncRequest(
+  user: string,
+  account: string,
+  expires: number,
+) {
+  const suite = keySyncSuite();
+  const key = await suite.GenerateKeyPair();
+  const request: KeySyncRequest = {
+    hpke_pubkey: await suite.SerializePublicKey(key.publicKey),
+    request: b64u(
+      crypto.getRandomValues(new Uint8Array(KEY_SYNC_REQUEST_BYTES)),
+    ),
+    user,
+    account,
+    expires,
+    relay: true,
+  };
+  return { request, key };
+}
+
+export const keySyncLaunchURL = (r: KeySyncRequest, t: KeySyncTargets) =>
+  `${t.terminal}/cli#${new URLSearchParams({
+    v: "1",
+    hpke_pubkey: b64u(r.hpke_pubkey),
+    request: r.request,
+    user: r.user,
+    account: r.account,
+    expires: String(r.expires),
+    ...(r.relay && { relay: "1" }),
+  })}`;
+
+export async function openKeySyncEnvelope(
+  r: KeySyncRequest,
+  t: KeySyncTargets,
+  key: KeyPair,
+  payload: unknown,
+): Promise<{ dek_id: string; dek: Uint8Array }> {
+  if (typeof payload !== "string" || payload.length > MAX_KEY_SYNC_PAYLOAD)
+    fail("Invalid key-sync result.");
+  const sealed = unb64u(payload);
+  const suite = keySyncSuite();
+  const plain = await suite.Open(
+    key,
+    sealed.subarray(0, X25519_POINT_BYTES),
+    sealed.subarray(X25519_POINT_BYTES),
+    { info: keySyncEnvelopeInfo(canonicalKeySyncRequest(r, t)) },
+  );
+  const body = exact(JSON.parse(new TextDecoder().decode(plain)), [
+    "v",
+    "request",
+    "user_id",
+    "expires",
+    "dek_id",
+    "dek",
+  ]);
+  if (
+    body.v !== 1 ||
+    body.request !== r.request ||
+    body.user_id !== r.user ||
+    body.expires !== r.expires ||
+    !isID16(body.dek_id)
+  )
+    fail("Invalid key-sync result.");
+  return { dek_id: body.dek_id as string, dek: unb64u(body.dek, DEK_BYTES) };
+}
 
 export function parseKeySyncCompletion(hash: string) {
   const f = fragment(hash, ["v", "request", "user", "account"]);

@@ -10,10 +10,15 @@ import {
 import {
   PRF_PROFILES,
   b64u,
+  canonicalKeySyncRequest,
+  confirmationCode,
   isID16,
+  keySyncLaunchURL,
   manualKEKStorageKey,
   manualRecoveryFile,
+  newKeySyncRequest,
   newOwnerSeed,
+  openKeySyncEnvelope,
   openMK,
   ownerPublicKey,
   parseManualRecoveryFile,
@@ -114,7 +119,7 @@ export type Api = (
 
 export type RecoveryInput = {
   recovery_id: string;
-  type: "passkey" | "manual";
+  type: "passkey" | "manual" | "device";
   credential_id: string | null;
   encrypted_dek: string;
   created_at: string;
@@ -667,7 +672,7 @@ export async function settlePending(
 
 // --- recovery -----------------------------------------------------------------
 
-export type RecoveryMethod = "passkey" | "manual";
+export type RecoveryMethod = "passkey" | "manual" | "device";
 export type RecoveryFile = { filename: string; text: string };
 
 async function recoveryInput(
@@ -678,13 +683,13 @@ async function recoveryInput(
   signal?: AbortSignal,
 ): Promise<{ input: RecoveryInput; kek?: Uint8Array }> {
   const recovery_id = id16();
-  if (method === "manual") {
+  if (method !== "passkey") {
     const kek = randomBytes(32);
     return {
       kek,
       input: {
         recovery_id,
-        type: "manual",
+        type: method,
         credential_id: null,
         encrypted_dek: await wrapManualKEK(kek, dek, context, recovery_id),
         created_at: new Date().toISOString(),
@@ -870,7 +875,7 @@ export async function addRecovery({
       u = await reopen(s, unlocked);
       // A new recovery key replaces the old one, so there is only ever one.
       const kept = s.recovery.filter(
-        (r) => method === "passkey" || r.type !== "manual",
+        (r) => method !== "manual" || r.type !== "manual",
       );
       for (const r of s.recovery)
         if (!kept.includes(r)) replaced.push(r.recovery_id);
@@ -1057,7 +1062,8 @@ export async function unlockSaved(
     (await stored(context.api_origin, user_id)).stored,
   )) {
     const chunk = state.recovery.find((r) => r.recovery_id === recovery_id);
-    if (dek_id !== context.dek_id || chunk?.type !== "manual") continue;
+    if (dek_id !== context.dek_id || !chunk || chunk.type === "passkey")
+      continue;
     const kek = unb64u(record.kek, 32);
     try {
       const dek = await unwrapManualKEK(
@@ -1081,7 +1087,9 @@ export async function savedRecoveryFile(
   )) {
     if (
       r.dek_id === state.dek_id &&
-      state.recovery.some((c) => c.recovery_id === r.recovery_id) &&
+      state.recovery.some(
+        (c) => c.recovery_id === r.recovery_id && c.type === "manual",
+      ) &&
       !r.record.pending
     )
       return recoveryFile(unb64u(r.record.kek, 32), r.dek_id, r.recovery_id);
@@ -1096,7 +1104,7 @@ export async function unlockFile(
   const context = contextOf(state, user_id);
   const file = parseManualRecoveryFile(text);
   const chunk = state.recovery.find((r) => r.recovery_id === file.recovery_id);
-  if (file.dek_id !== context.dek_id || chunk?.type !== "manual")
+  if (file.dek_id !== context.dek_id || !chunk || chunk.type === "passkey")
     throw new Error(
       "This recovery key belongs to keys that are no longer in use.",
     );
@@ -1107,6 +1115,79 @@ export async function unlockFile(
     file.recovery_id,
   );
   return open(state, dek, context);
+}
+
+const DEVICE_REQUEST_SECONDS = 300;
+const DEVICE_POLL_MS = 2000;
+const NOT_FOUND = 404;
+
+export type DeviceRequest = Awaited<ReturnType<typeof requestDevice>>;
+
+export async function requestDevice(user_id: string, account: string) {
+  const profile = keySyncProfile();
+  const pending = await newKeySyncRequest(
+    user_id,
+    account,
+    Math.floor(Date.now() / 1000) + DEVICE_REQUEST_SECONDS,
+  );
+  return {
+    ...pending,
+    link: keySyncLaunchURL(pending.request, profile),
+    code: confirmationCode(canonicalKeySyncRequest(pending.request, profile)),
+  };
+}
+
+export async function receiveDevice({
+  api,
+  manager,
+  state,
+  user_id,
+  pending,
+  fence,
+  signal,
+}: {
+  api: Api;
+  manager: PasskeyKeyManager;
+  state: KeyState;
+  user_id: string;
+  pending: DeviceRequest;
+  fence: KekFence;
+  signal?: AbortSignal;
+}): Promise<Unlocked> {
+  const relay = `${KEY_STATE}/sync/${pending.request.request}`;
+  let reply: { payload?: unknown } | undefined;
+  while (!reply) {
+    try {
+      reply = (await api(relay, { signal })) as { payload?: unknown };
+    } catch (cause) {
+      if (!(cause instanceof ApiError && cause.status === NOT_FOUND))
+        throw cause;
+      if (Date.now() / 1000 >= pending.request.expires)
+        throw new Error("This code expired. Start again to get a new one.");
+      await new Promise((resolve) => setTimeout(resolve, DEVICE_POLL_MS));
+      signal?.throwIfAborted();
+    }
+  }
+  const context = contextOf(state, user_id);
+  const { dek_id, dek } = await openKeySyncEnvelope(
+    pending.request,
+    keySyncProfile(),
+    pending.key,
+    reply.payload,
+  );
+  if (dek_id !== context.dek_id)
+    throw new Error(
+      "Your keys were replaced elsewhere. Start again to get a new code.",
+    );
+  const { unlocked } = await addRecovery({
+    api,
+    manager,
+    unlocked: await open(state, dek, context),
+    method: "device",
+    signal,
+    fence,
+  });
+  return unlocked;
 }
 
 function passkeyRecords(state: KeyState) {

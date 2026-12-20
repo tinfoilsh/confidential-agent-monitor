@@ -10,6 +10,7 @@ import {
   onSettled,
 } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import { renderSVG } from "uqr";
 import {
   AuthCard,
   AuthCardSkeleton,
@@ -22,6 +23,12 @@ import * as keys from "./keys";
 import type { Scope, Session } from "./session";
 
 const MAX_RECOVERY_FILE_BYTES = 16_000;
+const QR_QUIET_ZONE_MODULES = 4;
+const RECOVERY_KINDS = {
+  passkey: { icon: "fingerprint", label: "Passkey" },
+  manual: { icon: "key", label: "Recovery key" },
+  device: { icon: "devices", label: "Browser" },
+} as const;
 const message = (cause: unknown) => keys.passkeyMessage(cause);
 
 // One action at a time, bound to the user and account it started in;
@@ -422,6 +429,10 @@ export function UnlockKeys(props: {
                     I lost my recovery key
                   </button>
                 </AuthCard>
+                <ApproveDevice
+                  session={props.session}
+                  manager={props.manager}
+                />
               </>
             }
           >
@@ -524,6 +535,71 @@ export function OfferRecovery(props: {
   );
 }
 
+function ApproveDevice(props: {
+  session: Session;
+  manager: PasskeyKeyManager;
+}) {
+  const action = useAction(props.session, props.manager);
+  const [request, setRequest] = createSignal<keys.DeviceRequest>();
+  const start = () =>
+    action.run(async (scope, signal) => {
+      const state = scope.keyState();
+      if (!state) throw new Error("Your account is still loading.");
+      const pending = await keys.requestDevice(scope.user, scope.account);
+      setRequest(pending);
+      try {
+        await scope.setUnlocked(
+          await keys.receiveDevice({
+            api: scope.api,
+            manager: props.manager,
+            state,
+            user_id: scope.user,
+            pending,
+            fence: await scope.fence,
+            signal,
+          }),
+        );
+      } finally {
+        setRequest();
+      }
+    });
+  return (
+    <AuthCard icon={<Icon name="devices" />} title="Another device">
+      <Show
+        when={request()}
+        fallback={
+          <>
+            <p>Approve this browser from a device where your keys are open.</p>
+            <Show when={action.error()}>
+              <p role="alert">{action.error()}</p>
+            </Show>
+            <button disabled={action.busy()} onClick={() => void start()}>
+              Approve from another device
+            </button>
+          </>
+        }
+      >
+        {(pending) => (
+          <>
+            <p>
+              On that device, scan this code or open the link below, then type{" "}
+              <strong>{pending().code}</strong>.
+            </p>
+            <img
+              class="start-qr"
+              alt="Approval link"
+              src={`data:image/svg+xml,${encodeURIComponent(
+                renderSVG(pending().link, { border: QR_QUIET_ZONE_MODULES }),
+              )}`}
+            />
+            <p class="start-link">{pending().link}</p>
+          </>
+        )}
+      </Show>
+    </AuthCard>
+  );
+}
+
 export function RecoveryMethods(props: {
   session: Session;
   manager: PasskeyKeyManager;
@@ -554,9 +630,9 @@ export function RecoveryMethods(props: {
       <For each={state()?.recovery ?? []}>
         {(r) => (
           <div class="start-key-choice">
-            <Icon name={r.type === "passkey" ? "fingerprint" : "key"} />
+            <Icon name={RECOVERY_KINDS[r.type].icon} />
             <div>
-              <h2>{r.type === "passkey" ? "Passkey" : "Recovery key"}</h2>
+              <h2>{RECOVERY_KINDS[r.type].label}</h2>
               <p>Added {new Date(r.created_at).toLocaleDateString()}</p>
             </div>
             <Show when={(state()?.recovery.length ?? 0) > 1}>
