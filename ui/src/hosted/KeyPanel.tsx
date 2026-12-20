@@ -15,6 +15,7 @@ import {
   AuthCard,
   AuthCardSkeleton,
   AuthScreen,
+  Copy,
   download,
   Icon,
 } from "../components";
@@ -583,7 +584,7 @@ function ApproveDevice(props: {
         {(pending) => (
           <>
             <p>
-              On that device, scan this code or open the link below, then type{" "}
+              On that device, scan this code or open the link, then type{" "}
               <strong>{pending().code}</strong>.
             </p>
             <img
@@ -593,7 +594,7 @@ function ApproveDevice(props: {
                 renderSVG(pending().link, { border: QR_QUIET_ZONE_MODULES }),
               )}`}
             />
-            <p class="start-link">{pending().link}</p>
+            <Copy text={pending().link} label="Copy link" />
           </>
         )}
       </Show>

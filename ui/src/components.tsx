@@ -689,7 +689,7 @@ export function Copy(props: {
         }
       }}
     >
-      <Show when={props.icon} fallback={copied() ? "Copied" : "Copy"}>
+      <Show when={props.icon} fallback={label()}>
         <Icon name={copied() ? "check" : "copy"} />
       </Show>
     </button>
