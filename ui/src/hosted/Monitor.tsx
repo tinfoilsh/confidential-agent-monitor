@@ -83,7 +83,7 @@ export default function Monitor(props: { session: Session }) {
   const [invite, setInvite] = createSignal(
     inviter ? decodeURIComponent(inviter) : undefined,
   );
-  const [requested, setRequested] = createSignal(false);
+  const [withKey, setWithKey] = createSignal(false);
   const [outdated, setOutdated] = createSignal(false);
   const [notice, setNotice] = createSignal("");
   const [cancelled, setCancelled] = createSignal(false);
@@ -141,6 +141,7 @@ export default function Monitor(props: { session: Session }) {
     // Keys opened for one user and account never outlive a switch.
     reset: () => {
       setCancelled(false);
+      setWithKey(false);
       setNotice("");
       setLinking(false);
       setDetail(undefined);
@@ -197,7 +198,7 @@ export default function Monitor(props: { session: Session }) {
     if (inventory().error) return "Could not load your Perimeter";
     if (page.error())
       return addedKey()
-        ? requested()
+        ? !withKey()
           ? `Waiting for approval to join ${name}`
           : `You don't have access to ${name}`
         : `Could not open ${name}`;
@@ -215,7 +216,6 @@ export default function Monitor(props: { session: Session }) {
     joining.run(async (scope) => {
       await joinMonitor(scope, id, invite()!);
       if (grant) await requestJoin(scope, id, grant);
-      setRequested(!!grant);
       history.replaceState(null, "", location.pathname + location.search);
       setInvite();
     });
@@ -342,19 +342,26 @@ export default function Monitor(props: { session: Session }) {
             >
               <Show when={page.error() && addedKey()}>
                 {(key) => (
-                  <CopyField
-                    label={
-                      requested()
-                        ? "Send the owner this code. Check again once they approve the request that shows it."
-                        : "If the owner hasn't added you, send them your key, then try again."
-                    }
-                    value={
-                      requested()
-                        ? joinCode(id, ownerKey(row())!, key())
-                        : key()
-                    }
-                    copyLabel={requested() ? "Copy code" : "Copy key"}
-                  />
+                  <>
+                    <CopyField
+                      label={
+                        withKey()
+                          ? "Send the owner your public key. They add you with it, then check again."
+                          : "Send the owner this code. Check again once they approve the request that shows it. If they don't see one, ask for a new invite link."
+                      }
+                      value={
+                        withKey()
+                          ? key()
+                          : joinCode(id, ownerKey(row())!, key())
+                      }
+                      copyLabel={withKey() ? "Copy key" : "Copy code"}
+                    />
+                    <button class="link" onClick={() => setWithKey(!withKey())}>
+                      {withKey()
+                        ? "Join with a code instead"
+                        : "Join with a public key instead"}
+                    </button>
+                  </>
                 )}
               </Show>
               <button class="primary" onClick={() => void page.open()}>
