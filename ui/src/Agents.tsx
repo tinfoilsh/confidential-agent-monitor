@@ -563,13 +563,17 @@ export function AddAgent() {
     });
   const memberBunkers = () =>
     owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
+  createEffect(
+    () => [kind(), target(), draft(), bunkers(), admin()],
+    () => void setLink(""),
+  );
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     try {
       const pub = parsed(),
         name = target(),
         unlock = !!(admins() && admin());
-      if (!pub && invites()) {
+      if (!key().trim() && invites()) {
         if (m.view()!.config.identities?.[name])
           throw new Error("This name is already in use.");
         return setLink(
