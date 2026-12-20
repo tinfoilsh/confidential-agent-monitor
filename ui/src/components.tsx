@@ -768,7 +768,7 @@ export function RuleText(props: {
               const text = owner.scopeText(
                 m.view()!,
                 grant.connection,
-                props.rule.scope ?? grant.parameters,
+                owner.grantScope(props.rule, grant),
               );
               return typeof text === "string" ? (
                 <code title={text}>{text}</code>

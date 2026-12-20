@@ -434,7 +434,7 @@ export function ProposalChanges(props: { record: owner.RequestRecord }) {
                     owner.scopeText(
                       m.view()!,
                       cover.connection,
-                      grant.parameters,
+                      owner.grantScope(rule, grant),
                     ),
                   ].flat();
                   return (

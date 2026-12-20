@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createRoot,
+  createSignal,
   getOwner,
   onCleanup,
   refresh,
@@ -45,14 +46,82 @@ export function ApprovalActions(props: {
 }) {
   const m = useMonitor();
   const can = () => owner.decisions(props.record, m.now());
+  // A saved rule covers this request's scope alone, the path's last segment, or what an earlier segment's cover names.
+  const covers = () => props.shown?.covers ?? [];
+  // An older Perimeter sends no covers and saves an expiring rule for any request of the operation.
+  const exact = () =>
+    owner.grantText(
+      props.record.facts.operation?.id,
+      props.shown?.covers && props.shown.scope,
+      props.shown?.facts.parameters,
+    );
+  const path = createMemo(() =>
+    covers().length
+      ? [
+          ...covers().map((c, i) => {
+            const [kind, [name] = []] =
+              Object.entries(c.resources ?? {})[0] ?? [];
+            const [above] =
+              Object.values(covers()[i - 1]?.resources ?? {})[0] ?? [];
+            return {
+              kind: kind ? "resource" : c.action ? "action" : "connection",
+              label: kind
+                ? name.slice(above ? above.length + 1 : 0)
+                : c.action
+                  ? (owner.titlesOf(m.view()!, c.connection)[c.action] ??
+                    c.action.split(".").at(-1))
+                  : c.connection,
+              text: owner.coverText(m.view()!, c),
+            };
+          }),
+          { kind: "request", label: "This request", text: exact() },
+        ]
+      : [],
+  );
+  const [depth, setDepth] = createSignal<number>();
+  const selected = () => depth() ?? path().length - 1;
+  const cover = () => covers()[selected()];
   const answer = async (decision: owner.Choice, minutes?: number) => {
-    if (!(await m.decide(props.record, decision, props.shown, minutes)))
+    if (
+      !(await m.decide(
+        props.record,
+        decision,
+        props.shown,
+        minutes,
+        decision === "save" ? cover() : undefined,
+      ))
+    )
       props.onFailed?.();
   };
   const [first, ...longer] = ALLOW_FOR;
   let allowFor!: HTMLButtonElement;
   return (
     <Show when={Object.values(can()).some(Boolean)}>
+      <Show when={can().save}>
+        <div
+          class="scope-path"
+          role="radiogroup"
+          aria-label="What Allow for and Allow always cover"
+        >
+          <For each={path()}>
+            {(segment, i) => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={i() === selected() ? "true" : "false"}
+                class={[
+                  `scope-${segment.kind}`,
+                  { "scope-in": i() <= selected() },
+                ]}
+                title={segment.text}
+                onClick={() => setDepth(i())}
+              >
+                {segment.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
       <div class="decision-buttons">
         <Show when={can().once}>
           <button
@@ -76,7 +145,7 @@ export function ApprovalActions(props: {
             <button
               ref={allowFor}
               class="allow"
-              title={`${owner.grantText(props.record.facts.operation?.id)}, until it expires`}
+              title={`${path()[selected()]?.text ?? exact()}, until it expires`}
               disabled={!props.shown}
               onClick={() => void answer("save", first)}
             >
@@ -104,7 +173,9 @@ export function ApprovalActions(props: {
         <Show when={can().save && props.always}>
           <button
             class="primary"
-            title={props.saveTitle}
+            title={
+              cover() ? owner.coverText(m.view()!, cover()!) : props.saveTitle
+            }
             disabled={!props.shown}
             onClick={() => void answer("save")}
           >
