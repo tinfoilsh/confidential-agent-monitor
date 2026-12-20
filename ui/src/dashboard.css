@@ -711,12 +711,12 @@ button.allow:hover:not(:disabled),
   white-space: nowrap;
 }
 .scope-path > :first-child {
-  border-start-start-radius: 12px;
-  border-end-start-radius: 12px;
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
 }
 .scope-path > :last-child {
-  border-start-end-radius: 12px;
-  border-end-end-radius: 12px;
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
 }
 .scope-path > button:hover:not(:disabled) {
   background: var(--subtle);
