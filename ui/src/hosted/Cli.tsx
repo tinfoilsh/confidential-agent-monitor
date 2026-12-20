@@ -321,6 +321,7 @@ export default function Cli(props: { session: Session }) {
           session={props.session}
           manager={manager}
           purpose="let the CLI open your bunkers"
+          manualApproval
         >
           {page()}
         </KeyGate>
