@@ -11,7 +11,7 @@ import App from "../App";
 import { CopyField, Loading, askConfirm, href } from "../components";
 import type { TinfoilApiKey } from "../monitor";
 import { OwnerError, UPGRADE_REQUIRED, type View } from "../owner";
-import { UUID, ownerSSHKey, signInvite, unb64u } from "./contract";
+import { UUID, joinCode, ownerSSHKey, signInvite, unb64u } from "./contract";
 import { Header, openedFromHome } from "./Header";
 import * as keys from "./keys";
 import { useAction } from "./KeyPanel";
@@ -345,11 +345,15 @@ export default function Monitor(props: { session: Session }) {
                   <CopyField
                     label={
                       requested()
-                        ? "You asked to join with this key. Check again once the owner approves it."
+                        ? "Send the owner this code. Check again once they approve the request that shows it."
                         : "If the owner hasn't added you, send them your key, then try again."
                     }
-                    value={key()}
-                    copyLabel="Copy key"
+                    value={
+                      requested()
+                        ? joinCode(id, ownerKey(row())!, key())
+                        : key()
+                    }
+                    copyLabel={requested() ? "Copy code" : "Copy key"}
                   />
                 )}
               </Show>
@@ -406,6 +410,11 @@ export default function Monitor(props: { session: Session }) {
                         opened.resource.owner_public_key,
                         signInvite(grant, unb64u(opened.resource.owner_seed)),
                       )
+                  : undefined
+              }
+              joinCode={
+                opened.resource.owner_public_key === ownerKey(opened.row)
+                  ? (key) => joinCode(id, ownerKey(opened.row)!, key)
                   : undefined
               }
               admins={opened.resource.owner_public_key === ownerKey(opened.row)}

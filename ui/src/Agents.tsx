@@ -75,7 +75,10 @@ export function Agents(props: { expanded?: string; group?: string }) {
     );
   });
   const names = createMemo(() => [...summaries().keys()]);
-  const joins = () => m.view()!.joins ?? [];
+  const joins = () => (m.options.joinCode && m.view()!.joins) || [];
+  const code = (key: string) => m.options.joinCode!(key);
+  const clashes = (key: string) =>
+    joins().some((other) => other.key !== key && code(other.key) === code(key));
   const loading = () =>
     m.sandboxesLoading() &&
     !owner.sandboxNames(m.view()!).length &&
@@ -165,12 +168,14 @@ export function Agents(props: { expanded?: string; group?: string }) {
                 {request.grant.name}
               </strong>
               <span class="collection-description">
-                Asked to join with your invite link
+                {clashes(request.key)
+                  ? "Another request shows the same code. Decline both."
+                  : `Approve only if they sent you ${code(request.key)}`}
               </span>
               <button
                 type="button"
                 class="primary"
-                disabled={m.busy()}
+                disabled={m.busy() || clashes(request.key)}
                 onClick={() =>
                   void addIdentity(
                     m,

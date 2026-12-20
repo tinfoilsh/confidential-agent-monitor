@@ -45,6 +45,8 @@ export type MonitorOptions = {
   accept?: (name: string, restore: boolean) => Promise<void>;
   // Hosted builds sign a link that lets someone ask to join this Perimeter with the access it grants.
   invite?: (grant: owner.InviteGrant) => string;
+  // Hosted builds derive the code a member sees for their request to join from the key it asks with.
+  joinCode?: (key: string) => string;
   // Hosted builds let the Perimeter's owner make a member an admin.
   admins?: boolean;
   // Hosted builds manage the SSH keys that may log in to a bunker besides its owner's.
