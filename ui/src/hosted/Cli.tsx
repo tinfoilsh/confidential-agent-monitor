@@ -77,6 +77,9 @@ export default function Cli(props: { session: Session }) {
   const [sent, setSent] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const launch = stored();
+  const shownWhere = launch?.relay
+    ? "on the device you're adding"
+    : "in your terminal";
   const live = () => !!launch && launch.expires > now();
   const sameUser = () => !!launch && launch.user === props.session.user()?.id;
   const ready = () =>
@@ -99,9 +102,7 @@ export default function Cli(props: { session: Session }) {
         confirmationCode(canonicalKeySyncRequest(launch, profile)),
       )
     )
-      return setError(
-        "That code does not match the one on the device you're adding.",
-      );
+      return setError(`That code does not match the one ${shownWhere}.`);
     setBusy(true);
     setError("");
     try {
@@ -254,7 +255,7 @@ export default function Cli(props: { session: Session }) {
             <Send />
           </Match>
           <Match when={profile && live()}>
-            <p>Type the code shown on the device you're adding.</p>
+            <p>Type the code shown {shownWhere}.</p>
             <form
               class="start-code stack gap-12"
               onSubmit={(event) => {
