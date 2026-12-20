@@ -36,6 +36,7 @@
     "solid-js": "2.0.5",
     "solid-sonner": "1.0.0",
     "tinfoil": "2.0.0-rc.1",
+    "uqr": "0.1.3",
     "yaml": "2.9.1"
   },
   "devDependencies": {
