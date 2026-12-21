@@ -493,7 +493,7 @@ async function addIdentity(
 // local Perimeter also adds bunkers here by name; a deployed one gets them
 // from the dashboard.
 export function AddAgent(props: {
-  onInvite: (invite: { name: string; link: string }) => void;
+  onInvite: (invite: { name: string; link: string; expires: number }) => void;
 }) {
   const m = useMonitor(),
     [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
@@ -534,14 +534,16 @@ export function AddAgent(props: {
       if (invites()) {
         if (m.view()!.config.identities?.[name])
           throw new Error("This name is already in use.");
+        const expires = Math.floor(Date.now() / 1000) + INVITE_LIFETIME_SECONDS;
         return props.onInvite({
           name,
+          expires,
           link: m.options.invite!({
             name,
             actions: draft().actions,
             bunkers: bunkers(),
             admin: unlock,
-            expires: Math.floor(Date.now() / 1000) + INVITE_LIFETIME_SECONDS,
+            expires,
           }),
         });
       }
@@ -713,6 +715,7 @@ export function AddAgent(props: {
 export function InviteSent(props: {
   name: string;
   link: string;
+  expires: number;
   back: () => void;
 }) {
   const m = useMonitor();
@@ -720,12 +723,6 @@ export function InviteSent(props: {
     (m.view()!.joins ?? []).filter(({ grant }) => grant.name === props.name);
   return (
     <div class="form-fields">
-      <Empty
-        icon={owner.IDENTITY_TYPES.member.icon}
-        title={`Send ${props.name} this link`}
-      >
-        It works for an hour.
-      </Empty>
       <CopyField
         label="Invite link"
         value={props.link}
@@ -734,7 +731,12 @@ export function InviteSent(props: {
       <Show
         when={requests().length}
         fallback={
-          <Loading label={`Waiting for ${props.name} to open the link…`} />
+          <Show
+            when={m.now() < props.expires * 1000}
+            fallback={<p>The link expired. Go back to make a new one.</p>}
+          >
+            <Loading label={`Waiting for ${props.name} to open it…`} />
+          </Show>
         }
       >
         <div class="agent-access">
@@ -743,7 +745,7 @@ export function InviteSent(props: {
           </For>
         </div>
       </Show>
-      <button type="button" onClick={props.back}>
+      <button type="button" class="link" onClick={props.back}>
         Back
       </button>
     </div>

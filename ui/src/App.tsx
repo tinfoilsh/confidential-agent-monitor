@@ -511,7 +511,11 @@ function Page(props: { path: string }) {
 }
 function PairDialog(props: { open: boolean; close: () => void }) {
   const m = useMonitor(),
-    [invite, setInvite] = createSignal<{ name: string; link: string }>();
+    [invite, setInvite] = createSignal<{
+      name: string;
+      link: string;
+      expires: number;
+    }>();
   // Once the invited member is approved, the dialog opens on a fresh form.
   const pending = () => {
     const sent = invite();
@@ -521,8 +525,12 @@ function PairDialog(props: { open: boolean; close: () => void }) {
     <Modal
       id="creation-dialog"
       class="dialog-panel"
-      title="Add an identity"
-      description="Choose what to add to this Perimeter."
+      title={pending() ? `Invite ${pending()!.name}` : "Add an identity"}
+      description={
+        pending()
+          ? `The link works until ${new Date(pending()!.expires * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`
+          : "Choose what to add to this Perimeter."
+      }
       notice={m.message(`#${PAIR_ROUTE}`)}
       open={props.open}
       onClose={props.close}
