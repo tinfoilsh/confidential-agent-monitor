@@ -1184,8 +1184,7 @@ html [data-sonner-toaster] {
   flex: 1;
   font-family: var(--font-display);
 }
-.waiting-row .collection-description,
-.waiting-row > input {
+.waiting-row .collection-description {
   flex: 1;
 }
 .waiting-row > .loading-spinner {
@@ -1871,6 +1870,9 @@ details[open] > summary > .collection-chevron {
 .empty-icon > .icon {
   width: 32px;
   height: 32px;
+}
+.dialog-body .empty-state {
+  padding: 8px 0;
 }
 .empty-state h2 {
   margin: 0;
