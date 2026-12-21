@@ -78,9 +78,6 @@ export function Agents(props: { expanded?: string; group?: string }) {
   });
   const names = createMemo(() => [...summaries().keys()]);
   const joins = () => (m.options.joinCode && m.view()!.joins) || [];
-  const code = (key: string) => m.options.joinCode!(key);
-  const clashes = (key: string) =>
-    joins().some((other) => other.key !== key && code(other.key) === code(key));
   const loading = () =>
     m.sandboxesLoading() &&
     !owner.sandboxNames(m.view()!).length &&
@@ -162,47 +159,8 @@ export function Agents(props: { expanded?: string; group?: string }) {
             );
           }}
         </For>
-        <For each={joins()}>
-          {(request) => (
-            <div class="resource-row waiting-row">
-              <Icon name={owner.IDENTITY_TYPES.member.icon} />
-              <strong class="collection-name" title={request.key}>
-                {request.grant.name}
-              </strong>
-              <span class="collection-description">
-                {clashes(request.key)
-                  ? "Another request shows the same code. Decline both."
-                  : `Approve only if they sent you ${code(request.key)}`}
-              </span>
-              <button
-                type="button"
-                class="primary"
-                disabled={m.busy() || clashes(request.key)}
-                onClick={() =>
-                  void addIdentity(
-                    m,
-                    request.grant.name,
-                    request.key,
-                    "member",
-                    { actions: request.grant.actions },
-                    request.grant.bunkers,
-                    request.grant.admin,
-                  ).catch(m.report)
-                }
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                disabled={m.busy()}
-                onClick={() =>
-                  void m.perform((client) => client.declineJoin(request.key))
-                }
-              >
-                Decline
-              </button>
-            </div>
-          )}
+        <For each={joins()} keyed={(request) => request.key}>
+          {(request) => <JoinRequest request={request()} />}
         </For>
         <For each={names()}>
           {(name) => (
@@ -534,7 +492,9 @@ async function addIdentity(
 // the CLI names devices (`device-<hash>`) so it sorts with the others. A
 // local Perimeter also adds bunkers here by name; a deployed one gets them
 // from the dashboard.
-export function AddAgent() {
+export function AddAgent(props: {
+  onInvite: (invite: { name: string; link: string }) => void;
+}) {
   const m = useMonitor(),
     [kind, setKind] = createSignal<owner.IdentityType>("bunker"),
     [key, setKey] = createSignal(""),
@@ -542,9 +502,9 @@ export function AddAgent() {
     [draft, setDraft] = createSignal(owner.devicePreset(m.view()!, "basic")),
     [bunkers, setBunkers] = createSignal<string[]>([]),
     [admin, setAdmin] = createSignal(false),
-    [link, setLink] = createSignal("");
+    [withKey, setWithKey] = createSignal(false);
   const admins = () => kind() === "member" && m.options.admins;
-  const invites = () => kind() === "member" && m.options.invite;
+  const invites = () => kind() === "member" && m.options.invite && !withKey();
   const parsed = () => {
     const [type, blob] = key().trim().split(/\s+/);
     if (/^(ssh-|ecdsa-|sk-)/.test(type ?? "") && blob) return `${type} ${blob}`;
@@ -565,28 +525,25 @@ export function AddAgent() {
     });
   const memberBunkers = () =>
     owner.sandboxNames(m.view()!).filter((name) => m.membersFor(name));
-  createEffect(
-    () => [kind(), target(), draft(), bunkers(), admin()],
-    () => void setLink(""),
-  );
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     try {
       const pub = parsed(),
         name = target(),
         unlock = !!(admins() && admin());
-      if (!key().trim() && invites()) {
+      if (invites()) {
         if (m.view()!.config.identities?.[name])
           throw new Error("This name is already in use.");
-        return setLink(
-          m.options.invite!({
+        return props.onInvite({
+          name,
+          link: m.options.invite!({
             name,
             actions: draft().actions,
             bunkers: bunkers(),
             admin: unlock,
             expires: Math.floor(Date.now() / 1000) + INVITE_LIFETIME_SECONDS,
           }),
-        );
+        });
       }
       if (!pub) throw new Error("Paste an SSH public key.");
       await addIdentity(m, name, pub, kind(), draft(), bunkers(), unlock);
@@ -642,20 +599,29 @@ export function AddAgent() {
             />
           </label>
         </Show>
-        <label>
-          SSH public key
-          <textarea
-            required={!invites()}
-            rows={3}
-            value={key()}
-            onInput={(e) => setKey(e.currentTarget.value)}
-            placeholder={
-              invites()
-                ? "Leave empty to create an invite link"
-                : "ssh-ed25519 …"
-            }
-          />
-        </label>
+        <Show when={!invites()}>
+          <label>
+            SSH public key
+            <textarea
+              required
+              rows={3}
+              value={key()}
+              onInput={(e) => setKey(e.currentTarget.value)}
+              placeholder="ssh-ed25519 …"
+            />
+          </label>
+        </Show>
+        <Show when={kind() === "member" && m.options.invite}>
+          <button
+            type="button"
+            class="link"
+            onClick={() => setWithKey(!withKey())}
+          >
+            {withKey()
+              ? "Create an invite link instead"
+              : "Add with their SSH public key instead"}
+          </button>
+        </Show>
         <Show when={kind() !== "bunker"}>
           <div class="field">
             <span>Perimeter access</span>
@@ -735,21 +701,121 @@ export function AddAgent() {
             </div>
           </Show>
         </Show>
-        <Show when={invites() && link()}>
-          {(value) => (
-            <CopyField
-              label="Send them this link. It works for an hour, and you approve them under Identities once they ask to join."
-              value={value()}
-              copyLabel="Copy invite link"
-            />
-          )}
-        </Show>
         <button class="primary" disabled={m.busy()}>
-          {invites() && !key().trim()
+          {invites()
             ? "Create invite link"
             : `Add ${owner.IDENTITY_TYPES[kind()].label.toLowerCase()}`}
         </button>
       </Show>
+    </form>
+  );
+}
+export function InviteSent(props: {
+  name: string;
+  link: string;
+  back: () => void;
+}) {
+  const m = useMonitor();
+  const requests = () =>
+    (m.view()!.joins ?? []).filter(({ grant }) => grant.name === props.name);
+  return (
+    <div class="form-fields">
+      <CopyField
+        label={`Send ${props.name} this link. It works for an hour.`}
+        value={props.link}
+        copyLabel="Copy invite link"
+      />
+      <Show
+        when={requests().length}
+        fallback={
+          <Loading label={`Waiting for ${props.name} to open the link…`} />
+        }
+      >
+        <p>Type the code {props.name} sends you to approve them.</p>
+        <div class="agent-access">
+          <For each={requests()} keyed={(request) => request.key}>
+            {(request) => <JoinRequest request={request()} />}
+          </For>
+        </div>
+      </Show>
+      <button type="button" onClick={props.back}>
+        Back
+      </button>
+    </div>
+  );
+}
+// Typing the code, rather than glancing at it, keeps a request made with someone else's key from passing.
+function JoinRequest(props: {
+  request: { key: string; grant: owner.InviteGrant };
+}) {
+  const m = useMonitor(),
+    [typed, setTyped] = createSignal("");
+  const code = (key: string) => m.options.joinCode!(key);
+  const plain = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
+  const clashes = () =>
+    m
+      .view()!
+      .joins?.some(
+        (other) =>
+          other.key !== props.request.key &&
+          code(other.key) === code(props.request.key),
+      );
+  return (
+    <form
+      class="resource-row waiting-row"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void addIdentity(
+          m,
+          props.request.grant.name,
+          props.request.key,
+          "member",
+          { actions: props.request.grant.actions },
+          props.request.grant.bunkers,
+          props.request.grant.admin,
+        ).catch(m.report);
+      }}
+    >
+      <Icon name={owner.IDENTITY_TYPES.member.icon} />
+      <strong class="collection-name" title={props.request.key}>
+        {props.request.grant.name}
+      </strong>
+      <Show
+        when={!clashes()}
+        fallback={
+          <span class="collection-description">
+            Another request shows the same code. Decline both.
+          </span>
+        }
+      >
+        <input
+          class="mono"
+          aria-label={`Code ${props.request.grant.name} sent you`}
+          placeholder="Code they sent you"
+          autocomplete="off"
+          value={typed()}
+          onInput={(e) => setTyped(e.currentTarget.value)}
+        />
+      </Show>
+      <button
+        class="primary"
+        disabled={
+          m.busy() ||
+          clashes() ||
+          plain(typed()) !== plain(code(props.request.key))
+        }
+      >
+        Approve
+      </button>
+      <button
+        type="button"
+        disabled={m.busy()}
+        onClick={() =>
+          void m.perform((client) => client.declineJoin(props.request.key))
+        }
+      >
+        Decline
+      </button>
     </form>
   );
 }

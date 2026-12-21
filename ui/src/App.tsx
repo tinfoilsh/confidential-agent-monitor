@@ -15,7 +15,7 @@ import * as owner from "./owner.js";
 import { MonitorProvider, useMonitor, type MonitorOptions } from "./monitor";
 import { Activity } from "./Activity";
 import { ApprovalToasts } from "./Approvals";
-import { Agents, AddAgent } from "./Agents";
+import { Agents, AddAgent, InviteSent } from "./Agents";
 import { Connections, DeviceSignInDialog, PermissionTabs } from "./Connections";
 import { Onboarding } from "./Onboarding";
 import {
@@ -510,7 +510,13 @@ function Page(props: { path: string }) {
   );
 }
 function PairDialog(props: { open: boolean; close: () => void }) {
-  const m = useMonitor();
+  const m = useMonitor(),
+    [invite, setInvite] = createSignal<{ name: string; link: string }>();
+  // Once the invited member is approved, the dialog opens on a fresh form.
+  const pending = () => {
+    const sent = invite();
+    if (sent && !m.view()!.config.identities?.[sent.name]) return sent;
+  };
   return (
     <Modal
       id="creation-dialog"
@@ -522,7 +528,9 @@ function PairDialog(props: { open: boolean; close: () => void }) {
       onClose={props.close}
     >
       <div class="dialog-body">
-        <AddAgent />
+        <Show when={pending()} fallback={<AddAgent onInvite={setInvite} />}>
+          {(sent) => <InviteSent {...sent()} back={() => setInvite()} />}
+        </Show>
       </div>
     </Modal>
   );
