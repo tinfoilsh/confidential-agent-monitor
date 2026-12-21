@@ -159,8 +159,8 @@ export function Agents(props: { expanded?: string; group?: string }) {
             );
           }}
         </For>
-        <For each={joins()} keyed={(request) => request.key}>
-          {(request) => <JoinRequest request={request()} />}
+        <For each={joins()}>
+          {(request) => <JoinRequest request={request} />}
         </For>
         <For each={names()}>
           {(name) => (
@@ -619,7 +619,7 @@ export function AddAgent(props: {
           >
             {withKey()
               ? "Create an invite link instead"
-              : "Add with their SSH public key instead"}
+              : "Pair with public key instead"}
           </button>
         </Show>
         <Show when={kind() !== "bunker"}>
@@ -720,8 +720,14 @@ export function InviteSent(props: {
     (m.view()!.joins ?? []).filter(({ grant }) => grant.name === props.name);
   return (
     <div class="form-fields">
+      <Empty
+        icon={owner.IDENTITY_TYPES.member.icon}
+        title={`Send ${props.name} this link`}
+      >
+        It works for an hour.
+      </Empty>
       <CopyField
-        label={`Send ${props.name} this link. It works for an hour.`}
+        label="Invite link"
         value={props.link}
         copyLabel="Copy invite link"
       />
@@ -731,10 +737,9 @@ export function InviteSent(props: {
           <Loading label={`Waiting for ${props.name} to open the link…`} />
         }
       >
-        <p>Type the code {props.name} sends you to approve them.</p>
         <div class="agent-access">
-          <For each={requests()} keyed={(request) => request.key}>
-            {(request) => <JoinRequest request={request()} />}
+          <For each={requests()}>
+            {(request) => <JoinRequest request={request} />}
           </For>
         </div>
       </Show>
@@ -748,8 +753,7 @@ export function InviteSent(props: {
 function JoinRequest(props: {
   request: { key: string; grant: owner.InviteGrant };
 }) {
-  const m = useMonitor(),
-    [typed, setTyped] = createSignal("");
+  const m = useMonitor();
   const code = (key: string) => m.options.joinCode!(key);
   const plain = (value: string) => value.replace(/[\s-]/g, "").toUpperCase();
   const clashes = () =>
@@ -760,50 +764,45 @@ function JoinRequest(props: {
           other.key !== props.request.key &&
           code(other.key) === code(props.request.key),
       );
+  const approve = async () => {
+    const { key, grant } = props.request;
+    const typed = await askText({
+      title: `Approve ${grant.name}`,
+      description: `Type the code ${grant.name} sent you.`,
+      confirmLabel: "Approve",
+      value: "",
+      validate: (typed) =>
+        plain(typed) === plain(code(key))
+          ? undefined
+          : "That code does not match.",
+    });
+    if (typed !== undefined)
+      await addIdentity(
+        m,
+        grant.name,
+        key,
+        "member",
+        { actions: grant.actions },
+        grant.bunkers,
+        grant.admin,
+      );
+  };
   return (
-    <form
-      class="resource-row waiting-row"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void addIdentity(
-          m,
-          props.request.grant.name,
-          props.request.key,
-          "member",
-          { actions: props.request.grant.actions },
-          props.request.grant.bunkers,
-          props.request.grant.admin,
-        ).catch(m.report);
-      }}
-    >
+    <div class="resource-row waiting-row">
       <Icon name={owner.IDENTITY_TYPES.member.icon} />
       <strong class="collection-name" title={props.request.key}>
         {props.request.grant.name}
       </strong>
-      <Show
-        when={!clashes()}
-        fallback={
-          <span class="collection-description">
-            Another request shows the same code. Decline both.
-          </span>
-        }
-      >
-        <input
-          class="mono"
-          aria-label={`Code ${props.request.grant.name} sent you`}
-          placeholder="Code they sent you"
-          autocomplete="off"
-          value={typed()}
-          onInput={(e) => setTyped(e.currentTarget.value)}
-        />
-      </Show>
+      <span class="collection-description">
+        {clashes()
+          ? "Another request shows the same code. Decline both."
+          : "Asked to join"}
+      </span>
       <button
+        type="button"
         class="primary"
-        disabled={
-          m.busy() ||
-          clashes() ||
-          plain(typed()) !== plain(code(props.request.key))
-        }
+        disabled={m.busy() || clashes()}
+        onClick={() => void approve().catch(m.report)}
       >
         Approve
       </button>
@@ -816,7 +815,7 @@ function JoinRequest(props: {
       >
         Decline
       </button>
-    </form>
+    </div>
   );
 }
 // One compact choice per row, the same width in every row so they line up;
