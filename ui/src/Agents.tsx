@@ -739,7 +739,7 @@ export function InviteSent(props: {
           </Show>
         }
       >
-        <div class="agent-access">
+        <div class="resource-list">
           <For each={requests()}>
             {(request) => <JoinRequest request={request} />}
           </For>
@@ -796,9 +796,7 @@ function JoinRequest(props: {
         {props.request.grant.name}
       </strong>
       <span class="collection-description">
-        {clashes()
-          ? "Another request shows the same code. Decline both."
-          : "Asked to join"}
+        {clashes() && "Another request shows the same code. Decline both."}
       </span>
       <button
         type="button"
