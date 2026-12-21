@@ -102,7 +102,7 @@ func (kinds Kinds) Holder(kind, holder, name string) string {
 	return name[:end]
 }
 
-func (kinds Kinds) holds(holder, kind string) bool {
+func (kinds Kinds) Holds(holder, kind string) bool {
 	for parent := kinds[kind].Parent; parent != ""; parent = kinds[parent].Parent {
 		if parent == holder {
 			return true
@@ -175,7 +175,7 @@ func (kinds Kinds) NameResources(scope map[string]Selector, parameters map[strin
 	}
 	for holder, names := range named {
 		for kind, held := range named {
-			if kinds.holds(holder, kind) {
+			if kinds.Holds(holder, kind) {
 				names = slices.DeleteFunc(names, func(name string) bool {
 					prefix := name + "/"
 					i, _ := slices.BinarySearch(held, prefix)

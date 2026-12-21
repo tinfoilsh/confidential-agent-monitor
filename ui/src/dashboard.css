@@ -685,6 +685,72 @@ button.allow:hover:not(:disabled),
 .approval-card > .decision-buttons {
   margin-top: 10px;
 }
+/* A fixed height, since Sonner fixes a toast's height before the full record fills the path. */
+.scope-path {
+  display: flex;
+  gap: 2px;
+  height: 24px;
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.scope-path > button {
+  display: block;
+  flex: none;
+  max-width: 12em;
+  min-height: 0;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--subtle);
+  color: var(--muted);
+  font-size: var(--font-detail);
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scope-path > :first-child {
+  border-start-start-radius: 4px;
+  border-end-start-radius: 4px;
+}
+.scope-path > :last-child {
+  border-start-end-radius: 4px;
+  border-end-end-radius: 4px;
+}
+.scope-path > button:hover:not(:disabled) {
+  background: var(--subtle);
+  color: var(--scope-text);
+}
+.scope-path > .scope-in,
+.scope-path > .scope-in:hover:not(:disabled) {
+  background: var(--scope-bg);
+  color: var(--scope-text);
+}
+.scope-path > .scope-action {
+  flex-shrink: 1;
+  min-width: 3em;
+}
+.scope-path > [aria-checked="true"] {
+  box-shadow: inset 0 0 0 1px var(--scope-text);
+  font-weight: 600;
+}
+.scope-connection {
+  --scope-bg: light-dark(#dbeafe, #1e3a5f);
+  --scope-text: light-dark(#1e40af, #bfdbfe);
+}
+.scope-action {
+  --scope-bg: light-dark(#ede9fe, #3b2f63);
+  --scope-text: light-dark(#5b21b6, #ddd6fe);
+}
+.scope-resource {
+  --scope-bg: light-dark(#fef3c7, #4a3a12);
+  --scope-text: light-dark(#92400e, #fde68a);
+}
+.scope-request {
+  --scope-bg: light-dark(#d1fae5, #134e3a);
+  --scope-text: light-dark(#065f46, #a7f3d0);
+}
 .icon-button.approval-close {
   position: absolute;
   top: 8px;

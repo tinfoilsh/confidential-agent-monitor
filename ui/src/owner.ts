@@ -70,6 +70,7 @@ export type Cover = {
   action: string;
   operation?: string;
   parameters?: Record<string, Json>;
+  resources?: Record<string, string[]>;
   uses?: number;
 };
 export type Rule = {
@@ -246,6 +247,8 @@ export type RequestRecord = {
   segment?: string;
   changes?: Change[];
   minutes?: number;
+  // What a rule saved from the request may cover, from its whole connection down to its resources.
+  covers?: Cover[];
   facts: {
     kind: "operation" | "admission" | "";
     title?: string;
@@ -315,6 +318,7 @@ export type OwnerApi = {
     decision: Choice,
     gaps?: string[],
     minutes?: number,
+    cover?: Cover,
     signal?: AbortSignal,
   ): Promise<View>;
   push(
@@ -705,11 +709,11 @@ export function ownerApi(
         signal,
       );
     },
-    decide: (id, decision, gaps, minutes, signal) =>
+    decide: (id, decision, gaps, minutes, cover, signal) =>
       snapshot(
         "POST",
         `/requests/${encodeURIComponent(id)}`,
-        { decision, gaps, minutes, revision },
+        { decision, gaps, minutes, cover, revision },
         signal,
       ),
     push: (subscription, remove, signal) =>
@@ -1274,7 +1278,7 @@ export function decisions(
         : {};
 }
 // Every identity has every connection's tree, so any one gives the titles.
-const titlesOf = (view: View, connection: string) =>
+export const titlesOf = (view: View, connection: string) =>
   Object.fromEntries(
     flatten(
       resolvedTree(
@@ -1297,8 +1301,20 @@ export const pathTitle = (
     .join(" › ") || action;
 export function ruleTitle(view: View, r: Cover) {
   const titles = titlesOf(view, r.connection);
-  return pathTitle((action) => titles[action], r.action);
+  return r.action
+    ? pathTitle((action) => titles[action], r.action)
+    : "Any request";
 }
+const resourceText = (resources: Cover["resources"] = {}) =>
+  Object.fromEntries(
+    Object.entries(resources).map(([kind, names]) => [kind, names.join(", ")]),
+  );
+export const coverText = (view: View, c: Cover) => {
+  const [resource] = Object.entries(resourceText(c.resources));
+  return `Allow ${c.action ? ruleTitle(view, c) : "any request"} on ${resource ? resource.join(" ") : c.connection}`;
+};
+export const grantScope = (rule: Rule, grant: Cover) =>
+  rule.scope ?? { ...grant.parameters, ...resourceText(grant.resources) };
 
 const inherited = (s: Setting, holder: Holder) =>
   !s.from.startsWith(`${holder}.`);

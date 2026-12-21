@@ -11,6 +11,7 @@ import (
 	"log"
 	"maps"
 	"net/http"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -49,8 +50,10 @@ type Answer struct {
 	Choice string   `json:"decision"`
 	Reason string   `json:"reason,omitempty"`
 	Gaps   []string `json:"gaps,omitempty"`
-	// A saved rule with minutes covers any request of its operation until it expires.
+	// A saved rule with minutes expires after them.
 	Minutes int `json:"minutes,omitempty"`
+	// What a saved rule covers instead of requests like this one: one of the request's covers.
+	Cover *config.Cover `json:"cover,omitempty"`
 }
 
 type Review struct {
@@ -71,6 +74,7 @@ type record struct {
 	Reviews  []Review           `json:"reviews,omitempty"`
 	Changes  []tomledit.Change  `json:"changes,omitempty"`
 	Minutes  int                `json:"minutes,omitempty"`
+	Covers   []config.Cover     `json:"covers,omitempty"`
 
 	// The facts while the record is live; encoded once, when it is audited.
 	facts *config.Facts
@@ -255,7 +259,7 @@ func (r *record) restore() error {
 	return err
 }
 
-func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomledit.Change, error) {
+func (s held) ruleChange(r *record, scope map[string]any, minutes int, cover *config.Cover) ([]tomledit.Change, error) {
 	f := r.summaryFacts()
 	if f.Kind == config.KindAdmission {
 		return nil, errors.New("an admission cannot be saved as a rule; grant sessions with effects.session")
@@ -273,10 +277,16 @@ func (s held) ruleChange(r *record, scope map[string]any, minutes int) ([]tomled
 	}
 	rule := config.Rule{Version: config.FactsVersion, Connection: f.Connection, Action: f.Operation.Action, Operation: f.Operation.ID,
 		Scope: scope, Requirements: slices.Clone(r.Decision.Gaps)}
-	if minutes != 0 {
-		rule.Scope, rule.Expires = nil, time.Now().Add(time.Duration(minutes)*time.Minute)
-	} else if scope == nil {
+	switch {
+	case cover != nil && !slices.ContainsFunc(s.settings.Load().RuleCovers(f), func(c config.Cover) bool { return reflect.DeepEqual(c, *cover) }):
+		return nil, errors.New("a saved rule can cover only the request's connection, actions or resources")
+	case cover != nil:
+		rule.Cover, rule.Scope, rule.Grants = config.Cover{}, nil, []config.Cover{*cover}
+	case scope == nil:
 		return nil, errors.New("the request's scope is no longer available; save it again")
+	}
+	if minutes != 0 {
+		rule.Expires = time.Now().Add(time.Duration(minutes) * time.Minute)
 	}
 	changes := []tomledit.Change{{Path: []string{"identities", p.Name, "rules", r.ID}, Value: rule}}
 	for id, saved := range identity.Rules {
@@ -409,7 +419,7 @@ func (s *state) answerRequest(ctx context.Context, id string, input Answer, revi
 			if r.facts != nil {
 				scope = r.facts.RuleScope()
 			}
-			return h.ruleChange(r, scope, input.Minutes)
+			return h.ruleChange(r, scope, input.Minutes, input.Cover)
 		}, check: func(h held) error {
 			current, err := h.findAnswerable(id, input, revision)
 			if err == nil && current != saved.record {

@@ -282,6 +282,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 		s.locked(func(h held) {
 			if found := h.findRecord(r.PathValue("id")); found != nil {
 				copied := *found
+				copied.Covers = h.settings.Load().RuleCovers(found.summaryFacts())
 				live = &copied
 			}
 		})
@@ -300,7 +301,7 @@ func (s *state) adminAPI(owner bool) http.Handler {
 			// A review can follow the audit, as when an expired request is saved as a rule.
 			audited, err := s.readAuditRecord(r.Context(), live.segment, live.ID)
 			if err == nil {
-				audited.State, audited.Reviews = live.State, live.Reviews
+				audited.State, audited.Reviews, audited.Covers = live.State, live.Reviews, live.Covers
 			}
 			return audited, err
 		}

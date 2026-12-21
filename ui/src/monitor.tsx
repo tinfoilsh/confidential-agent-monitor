@@ -371,6 +371,7 @@ function createMonitor(options: MonitorOptions) {
     decision: owner.Choice,
     shown?: owner.RequestRecord,
     minutes?: number,
+    cover?: owner.Cover,
   ) =>
     perform(
       (client) =>
@@ -379,6 +380,7 @@ function createMonitor(options: MonitorOptions) {
           decision,
           decision === "deny" ? undefined : owner.gapIds(shown),
           minutes,
+          cover,
         ),
       decision === "save" && owner.stateAt(record, Date.now()) === "expired"
         ? "Rule saved. Retry the request from your bunker."

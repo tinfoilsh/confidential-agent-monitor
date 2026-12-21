@@ -55,6 +55,8 @@ type Cover struct {
 	Action     string         `json:"action,omitempty"`
 	Operation  string         `json:"operation,omitempty"`
 	Parameters map[string]any `json:"parameters,omitempty"`
+	// Only requests that act on these resources, or on resources they hold.
+	Resources facts.Resources `json:"resources,omitempty"`
 	// How many requests it applies to; zero is any number.
 	Uses int `json:"uses,omitempty"`
 }
