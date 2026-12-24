@@ -1,5 +1,4 @@
-import { Verifier } from "@tinfoilsh/verifier";
-import { EnclaveHTTPClient } from "tinfoil";
+import { attestationRelay, EnclaveHTTPClient } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
 import { ownerSSHKey, sshPublicKey, unb64u, type MKBinding } from "./contract";
@@ -17,31 +16,27 @@ const PROTOCOL = "monitor-owner-v1";
 
 // The SDK owns attestation and its refresh; owner sessions use the attested owner-session key.
 export async function attestMonitor(
-  { url, reference, registry }: RegistryTarget,
+  { url, trust }: RegistryTarget,
   signal: AbortSignal,
 ) {
   const relay =
     import.meta.env.DEV && location.origin === "https://local.tinfoil.sh"
       ? location.origin
       : undefined;
-  const client = await EnclaveHTTPClient.create(new URL(url).host, reference, {
-    verifier: await Verifier.create({ configRegistryIDs: [registry] }),
-    attestationFetch: relay
-      ? (input, init) => {
-          const doc = new URL(String(input));
-          doc.searchParams.set("enclave", doc.host);
-          return fetch(relay + doc.pathname + doc.search, init);
-        }
-      : undefined,
+  const client = await EnclaveHTTPClient.create(new URL(url).host, trust, {
+    fetchAttestation: relay ? attestationRelay(relay) : undefined,
     signal,
   });
   signal.throwIfAborted();
   // An attested key's raw bytes, read from the SDK's current verification, which
   // follows a newly verified boot.
-  const hostKey = () => sshPublicKey(attestedHostKey(client.current));
+  const hostKey = () =>
+    sshPublicKey(attestedHostKey(client.currentVerification()?.verifiedFacts));
   const sessionKey = async (at = signal) => {
-    await client.ensureVerified({ signal: AbortSignal.any([signal, at]) });
-    return attestedSessionKey(client.current);
+    const report = await client.ensureVerified({
+      signal: AbortSignal.any([signal, at]),
+    });
+    return attestedSessionKey(report.verifiedFacts);
   };
   hostKey();
   await sessionKey();
@@ -170,7 +165,7 @@ async function attach(
   );
   return {
     pin: pin(row),
-    url: `wss://${row.domain}/owner/ws`,
+    url: `wss://${new URL(target.url).host}/owner/ws`,
     ...(await attestMonitor(target, signal)),
   };
 }

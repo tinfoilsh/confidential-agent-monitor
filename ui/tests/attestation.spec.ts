@@ -1,27 +1,30 @@
-import { afterEach, expect, mock, spyOn, test } from "bun:test";
-import { Verifier } from "@tinfoilsh/verifier";
+import { afterEach, expect, mock, test } from "bun:test";
+import { attestationRelay, type Trust } from "tinfoil";
 
-const create = spyOn(Verifier, "create");
-let created: string[];
+let created: [string, Trust];
 let allowed = true;
 let ownerKey = "01".repeat(32);
 mock.module("tinfoil", () => ({
+  attestationRelay,
   EnclaveHTTPClient: class {
-    static async create(host: string, repo: string) {
-      created = [host, repo];
+    static async create(host: string, trust: Trust) {
+      created = [host, trust];
       return new this();
     }
     async ensureVerified({ signal }: { signal?: AbortSignal } = {}) {
       signal?.throwIfAborted();
       if (!allowed) throw new Error("fresh verification required");
+      return this.currentVerification();
     }
     async reverify() {}
-    get current() {
+    currentVerification() {
       return {
-        cryptoMaterialData: (id: string) =>
-          id === "host-ssh"
-            ? "302a300506032b6570032100" + "02".repeat(32)
-            : "302a300506032b656e032100" + ownerKey,
+        verifiedFacts: {
+          cryptoMaterialData: (id: string) =>
+            id === "host-ssh"
+              ? "302a300506032b6570032100" + "02".repeat(32)
+              : "302a300506032b656e032100" + ownerKey,
+        },
       };
     }
   },
@@ -30,9 +33,12 @@ mock.module("../src/hosted/templates", () => ({ TEMPLATES: {} }));
 const { attestMonitor } = await import("../src/hosted/monitors");
 const target = {
   url: "https://monitor.example",
-  reference: "acme/monitor@release-1@sha256:" + "a".repeat(64),
-  registry: "https://registry.tinfoil.sh/scopes/" + "0".repeat(32),
-};
+  trust: {
+    kind: "projectPin",
+    project: "acme/monitor@release-1@sha256:" + "a".repeat(64),
+    registryIDs: ["https://registry.tinfoil.sh/scopes/" + "0".repeat(32)],
+  },
+} as const;
 afterEach(() => {
   allowed = true;
   ownerKey = "01".repeat(32);
@@ -40,8 +46,7 @@ afterEach(() => {
 
 test("uses registry trust and exact config pins for Monitor attestation", async () => {
   await attestMonitor(target, new AbortController().signal);
-  expect(created).toEqual(["monitor.example", target.reference]);
-  expect(create).toHaveBeenCalledWith({ configRegistryIDs: [target.registry] });
+  expect(created).toEqual(["monitor.example", target.trust]);
 });
 
 test("requires fresh admission before returning a key for another owner session", async () => {

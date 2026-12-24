@@ -22,8 +22,11 @@ const row = {
 test("pins the selected private registry and exact config revision and digest", () => {
   expect(registryTarget(row, config, registry)).toEqual({
     url: row.connections!.production!.url,
-    reference: `acme/monitor@release-1@sha256:${digest}`,
-    registry,
+    trust: {
+      kind: "projectPin",
+      project: `acme/monitor@release-1@sha256:${digest}`,
+      registryIDs: [registry],
+    },
   });
 });
 

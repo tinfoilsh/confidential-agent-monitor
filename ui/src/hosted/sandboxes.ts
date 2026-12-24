@@ -1,6 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { Verifier } from "@tinfoilsh/verifier";
-import { EnclaveHTTPClient } from "tinfoil";
+import { attestationRelay, EnclaveHTTPClient } from "tinfoil";
 import { askText } from "../components";
 import type { BunkerMembers } from "../monitor";
 import type { ShellOpen, ShellOpener, View } from "../owner";
@@ -176,22 +175,30 @@ async function bunkerChannel(
       return true;
     },
   );
-  const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
-    verifier: await Verifier.create(target.verifier),
-    attestationFetch: async (input, init) => {
-      const url = new URL(String(input));
-      const nonce = url.searchParams.get("nonce") ?? "";
-      if (url.pathname !== ATTESTATION || !/^[0-9a-f]{64}$/.test(nonce))
-        throw new Error("Refused bunker attestation request.");
-      return route.attest(nonce, init?.signal ?? undefined);
-    },
+  const host = new URL(target.url).host;
+  const secure = await EnclaveHTTPClient.create(host, target.trust, {
+    fetchAttestation: attestationRelay(target.url, {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const nonce = url.searchParams.get("nonce") ?? "";
+        if (
+          url.origin !== target.url ||
+          url.pathname !== ATTESTATION ||
+          url.searchParams.get("enclave") !== host ||
+          !/^[0-9a-f]{64}$/.test(nonce)
+        )
+          throw new Error("Refused bunker attestation request.");
+        return route.attest(nonce, init?.signal ?? undefined);
+      },
+    }),
     signal,
   });
-  const connect = async (hello: object, signal?: AbortSignal) => {
-    await secure.ensureVerified({ signal });
-    const serverKey = attestedSessionKey(secure.current);
+  const connect = async (hello: object, at = signal) => {
+    const active = AbortSignal.any([signal, at]);
+    const report = await secure.ensureVerified({ signal: active });
+    const serverKey = attestedSessionKey(report.verifiedFacts);
     hello = { key: ownerSSHKey(seed), ...hello };
-    return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, signal);
+    return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, active);
   };
   return { secure, connect };
 }
