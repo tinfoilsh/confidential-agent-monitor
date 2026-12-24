@@ -1,6 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { Verifier } from "@tinfoilsh/verifier";
-import { EnclaveHTTPClient } from "tinfoil";
+import { attestationRelay, EnclaveHTTPClient } from "tinfoil";
 import { askText } from "../components";
 import type { BunkerMembers } from "../monitor";
 import type { ShellOpen, ShellOpener, View } from "../owner";
@@ -24,7 +23,7 @@ import {
   type MKResource,
 } from "./contract";
 import * as keys from "./keys";
-import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
+import { checkHostKey, type OpenedMonitor } from "./monitors";
 import {
   isSandbox,
   monitorOf,
@@ -36,13 +35,11 @@ import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
   OWNER_SOCKET,
-  imagePattern,
+  attestedSessionKey,
   measuredEnv,
-  sandboxImage,
-  sandboxTarget,
-  verifyImage,
+  verifySandbox,
   type SandboxMode,
-} from "./trust";
+} from "@tinfoilsh/bunker-verifier";
 
 const PROTOCOL = "sandbox-owner-v1";
 // The bunker closes a session whose key it does not admit with this reason.
@@ -166,34 +163,42 @@ async function bunkerChannel(
   signal: AbortSignal,
 ) {
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
-  const config = new TextEncoder().encode(row.config ?? "");
-  const image = sandboxImage(TEMPLATES.sandbox, config, {
-    owner,
-    instance_id,
-    mode: route.mode,
-  });
-  const target = sandboxTarget(row, config, route.registry);
-  const built = imagePattern("sandbox").exec(image)?.[1];
-  if (built) await verifyImage("sandbox", built, { signal });
-  else if (localStorage.getItem(approvedImage(owner)) !== image)
-    throw new ApprovalRequired(owner, image);
-  signal.throwIfAborted();
-  const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
-    verifier: await Verifier.create(target.verifier),
-    attestationFetch: async (input, init) => {
-      const url = new URL(String(input));
-      const nonce = url.searchParams.get("nonce") ?? "";
-      if (url.pathname !== ATTESTATION || !/^[0-9a-f]{64}$/.test(nonce))
-        throw new Error("Refused bunker attestation request.");
-      return route.attest(nonce, init?.signal ?? undefined);
+  const target = await verifySandbox(
+    row,
+    TEMPLATES.sandbox,
+    route.registry,
+    { owner, instance_id, mode: route.mode },
+    signal,
+    (image) => {
+      if (localStorage.getItem(approvedImage(owner)) !== image)
+        throw new ApprovalRequired(owner, image);
+      return true;
     },
+  );
+  const host = new URL(target.url).host;
+  const secure = await EnclaveHTTPClient.create(host, target.trust, {
+    fetchAttestation: attestationRelay(target.url, {
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        const nonce = url.searchParams.get("nonce") ?? "";
+        if (
+          url.origin !== target.url ||
+          url.pathname !== ATTESTATION ||
+          url.searchParams.get("enclave") !== host ||
+          !/^[0-9a-f]{64}$/.test(nonce)
+        )
+          throw new Error("Refused bunker attestation request.");
+        return route.attest(nonce, init?.signal ?? undefined);
+      },
+    }),
     signal,
   });
-  const connect = async (hello: object, signal?: AbortSignal) => {
-    await secure.ensureVerified({ signal });
-    const serverKey = attestedKey(secure, "owner-session");
+  const connect = async (hello: object, at = signal) => {
+    const active = AbortSignal.any([signal, at]);
+    const report = await secure.ensureVerified({ signal: active });
+    const serverKey = attestedSessionKey(report.verifiedFacts);
     hello = { key: ownerSSHKey(seed), ...hello };
-    return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, signal);
+    return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, active);
   };
   return { secure, connect };
 }

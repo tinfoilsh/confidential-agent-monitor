@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { Container } from "../src/hosted/session";
-import { registryTarget, verifyImage } from "../src/hosted/trust";
+import { registryTarget, verifyImage } from "@tinfoilsh/bunker-verifier";
 import build from "./fixtures/monitor-build.json";
 
 const registry = "https://registry.tinfoil.sh/scopes/" + "0".repeat(32);
@@ -22,8 +22,11 @@ const row = {
 test("pins the selected private registry and exact config revision and digest", () => {
   expect(registryTarget(row, config, registry)).toEqual({
     url: row.connections!.production!.url,
-    reference: `acme/monitor@release-1@sha256:${digest}`,
-    registry,
+    trust: {
+      kind: "projectPin",
+      project: `acme/monitor@release-1@sha256:${digest}`,
+      registryIDs: [registry],
+    },
   });
 });
 

@@ -1,5 +1,4 @@
-import { Verifier } from "@tinfoilsh/verifier";
-import { EnclaveHTTPClient } from "tinfoil";
+import { attestationRelay, EnclaveHTTPClient } from "tinfoil";
 import { ownerApi, type OwnerApi, type Request, type Snapshot } from "../owner";
 import { openChannel, rpcChannel, type Session } from "./channel";
 import { ownerSSHKey, sshPublicKey, unb64u, type MKBinding } from "./contract";
@@ -7,58 +6,37 @@ import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
 import {
-  monitorDigest,
-  registryTarget,
-  verifyImage,
+  attestedHostKey,
+  attestedSessionKey,
+  verifyMonitor,
   type RegistryTarget,
-} from "./trust";
+} from "@tinfoilsh/bunker-verifier";
 
-const SPKI = "https://tinfoil.sh/key/spki/v1";
 const PROTOCOL = "monitor-owner-v1";
-const ED25519_SPKI = /^302a300506032b6570032100([0-9a-f]{64})$/;
-const X25519_SPKI = /^302a300506032b656e032100([0-9a-f]{64})$/;
-
-const hex = (text: string) =>
-  Uint8Array.from(text.match(/../g)!, (byte) => parseInt(byte, 16));
-
-// An attested key's raw bytes, read from the SDK's current verification, which
-// follows a newly verified boot.
-export function attestedKey(
-  client: EnclaveHTTPClient,
-  id: string,
-  spki = X25519_SPKI,
-) {
-  const key = client.current?.cryptoMaterialData(id, SPKI)?.match(spki)?.[1];
-  if (!key) throw new Error(`The enclave did not attest its ${id} key.`);
-  return hex(key);
-}
 
 // The SDK owns attestation and its refresh; owner sessions use the attested owner-session key.
 export async function attestMonitor(
-  { url, reference, registry }: RegistryTarget,
+  { url, trust }: RegistryTarget,
   signal: AbortSignal,
 ) {
   const relay =
     import.meta.env.DEV && location.origin === "https://local.tinfoil.sh"
       ? location.origin
       : undefined;
-  const client = await EnclaveHTTPClient.create(new URL(url).host, reference, {
-    verifier: await Verifier.create({ configRegistryIDs: [registry] }),
-    attestationFetch: relay
-      ? (input, init) => {
-          const doc = new URL(String(input));
-          doc.searchParams.set("enclave", doc.host);
-          return fetch(relay + doc.pathname + doc.search, init);
-        }
-      : undefined,
+  const client = await EnclaveHTTPClient.create(new URL(url).host, trust, {
+    fetchAttestation: relay ? attestationRelay(relay) : undefined,
     signal,
   });
   signal.throwIfAborted();
+  // An attested key's raw bytes, read from the SDK's current verification, which
+  // follows a newly verified boot.
   const hostKey = () =>
-    sshPublicKey(attestedKey(client, "host-ssh", ED25519_SPKI));
+    sshPublicKey(attestedHostKey(client.currentVerification()?.verifiedFacts));
   const sessionKey = async (at = signal) => {
-    await client.ensureVerified({ signal: AbortSignal.any([signal, at]) });
-    return attestedKey(client, "owner-session");
+    const report = await client.ensureVerified({
+      signal: AbortSignal.any([signal, at]),
+    });
+    return attestedSessionKey(report.verifiedFacts);
   };
   hostKey();
   await sessionKey();
@@ -178,14 +156,16 @@ async function attach(
   signal: AbortSignal,
 ) {
   // The attestation binds these checked bytes through the pinned config digest.
-  const config = new TextEncoder().encode(row.config ?? "");
-  const digest = monitorDigest(TEMPLATES.monitor, config, { owner });
-  await verifyImage("monitor", digest, { signal });
-  signal.throwIfAborted();
-  const target = registryTarget(row, config, registry);
+  const target = await verifyMonitor(
+    row,
+    TEMPLATES.monitor,
+    registry,
+    owner,
+    signal,
+  );
   return {
     pin: pin(row),
-    url: `wss://${row.domain}/owner/ws`,
+    url: `wss://${new URL(target.url).host}/owner/ws`,
     ...(await attestMonitor(target, signal)),
   };
 }

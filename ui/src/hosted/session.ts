@@ -3,7 +3,7 @@ import { createSignal, createStore, flush, reconcile } from "solid-js";
 import { openChannel, type Session as OwnerSession } from "./channel";
 import { PERSONAL, UUID } from "./contract";
 import * as keys from "./keys";
-import { measuredEnv } from "./trust";
+import { measuredEnv } from "@tinfoilsh/bunker-verifier";
 
 export const MONITOR_REPO = "tinfoilsh/confidential-agent-monitor";
 export const SANDBOX_REPO = "tinfoilsh/confidential-agent-sandbox";
