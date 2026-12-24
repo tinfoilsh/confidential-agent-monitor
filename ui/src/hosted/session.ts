@@ -62,24 +62,30 @@ function containers(value: unknown): Container[] {
   return rows.filter((row) => !row.debug);
 }
 
+export function safeMeasuredEnv(
+  config: string | undefined,
+): Record<string, string> {
+  try {
+    return measuredEnv(config);
+  } catch {
+    return Object.create(null);
+  }
+}
+
 // A sandbox deployed from its own config has no repo, so its measured owner
 // key marks it; sandboxImage decides whether to trust it.
 export function isSandbox(row: Container) {
-  try {
-    return (
-      row.repo === SANDBOX_REPO ||
-      !!measuredEnv(row.config)[OWNER_ENV[SANDBOX_REPO]]
-    );
-  } catch {
-    return false;
-  }
+  return (
+    row.repo === SANDBOX_REPO ||
+    !!safeMeasuredEnv(row.config)[OWNER_ENV[SANDBOX_REPO]]
+  );
 }
 export const monitorOf = (sandbox: Container) =>
   sandbox.network_policy?.egress?.[0]?.container_id;
 // The owner key a resource measures.
 export const ownerKey = (row?: Container) =>
   row &&
-  measuredEnv(row.config)[OWNER_ENV[row.repo] ?? OWNER_ENV[SANDBOX_REPO]];
+  safeMeasuredEnv(row.config)[OWNER_ENV[row.repo] ?? OWNER_ENV[SANDBOX_REPO]];
 
 type Read<T> = { value?: T; error?: string; loading?: boolean };
 const message = (cause: unknown) =>
@@ -238,7 +244,12 @@ export function createSession(clerk: Clerk) {
           );
         })
         .then(async (state) => {
-          await keys.rememberedPasskey(state, id, await sign_in, current.signal);
+          await keys.rememberedPasskey(
+            state,
+            id,
+            await sign_in,
+            current.signal,
+          );
           const next = await keys.refreshUnlocked(unlocked(), state);
           if (!live()) return;
           setKeyState({ value: state, loading: false });
