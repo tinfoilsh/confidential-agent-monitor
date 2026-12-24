@@ -24,7 +24,7 @@ import {
   type MKResource,
 } from "./contract";
 import * as keys from "./keys";
-import { attestedKey, checkHostKey, type OpenedMonitor } from "./monitors";
+import { checkHostKey, type OpenedMonitor } from "./monitors";
 import {
   isSandbox,
   monitorOf,
@@ -36,13 +36,11 @@ import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
   OWNER_SOCKET,
-  imagePattern,
+  attestedSessionKey,
   measuredEnv,
-  sandboxImage,
-  sandboxTarget,
-  verifyImage,
+  verifySandbox,
   type SandboxMode,
-} from "./trust";
+} from "@tinfoilsh/bunker-verifier";
 
 const PROTOCOL = "sandbox-owner-v1";
 // The bunker closes a session whose key it does not admit with this reason.
@@ -166,18 +164,18 @@ async function bunkerChannel(
   signal: AbortSignal,
 ) {
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
-  const config = new TextEncoder().encode(row.config ?? "");
-  const image = sandboxImage(TEMPLATES.sandbox, config, {
-    owner,
-    instance_id,
-    mode: route.mode,
-  });
-  const target = sandboxTarget(row, config, route.registry);
-  const built = imagePattern("sandbox").exec(image)?.[1];
-  if (built) await verifyImage("sandbox", built, { signal });
-  else if (localStorage.getItem(approvedImage(owner)) !== image)
-    throw new ApprovalRequired(owner, image);
-  signal.throwIfAborted();
+  const target = await verifySandbox(
+    row,
+    TEMPLATES.sandbox,
+    route.registry,
+    { owner, instance_id, mode: route.mode },
+    signal,
+    (image) => {
+      if (localStorage.getItem(approvedImage(owner)) !== image)
+        throw new ApprovalRequired(owner, image);
+      return true;
+    },
+  );
   const secure = await EnclaveHTTPClient.create(row.domain, target.reference, {
     verifier: await Verifier.create(target.verifier),
     attestationFetch: async (input, init) => {
@@ -191,7 +189,7 @@ async function bunkerChannel(
   });
   const connect = async (hello: object, signal?: AbortSignal) => {
     await secure.ensureVerified({ signal });
-    const serverKey = attestedKey(secure, "owner-session");
+    const serverKey = attestedSessionKey(secure.current);
     hello = { key: ownerSSHKey(seed), ...hello };
     return route.open({ serverKey, prologue: PROTOCOL, seed, hello }, signal);
   };

@@ -7,31 +7,13 @@ import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
 import { TEMPLATES } from "./templates";
 import {
-  monitorDigest,
-  registryTarget,
-  verifyImage,
+  attestedHostKey,
+  attestedSessionKey,
+  verifyMonitor,
   type RegistryTarget,
-} from "./trust";
+} from "@tinfoilsh/bunker-verifier";
 
-const SPKI = "https://tinfoil.sh/key/spki/v1";
 const PROTOCOL = "monitor-owner-v1";
-const ED25519_SPKI = /^302a300506032b6570032100([0-9a-f]{64})$/;
-const X25519_SPKI = /^302a300506032b656e032100([0-9a-f]{64})$/;
-
-const hex = (text: string) =>
-  Uint8Array.from(text.match(/../g)!, (byte) => parseInt(byte, 16));
-
-// An attested key's raw bytes, read from the SDK's current verification, which
-// follows a newly verified boot.
-export function attestedKey(
-  client: EnclaveHTTPClient,
-  id: string,
-  spki = X25519_SPKI,
-) {
-  const key = client.current?.cryptoMaterialData(id, SPKI)?.match(spki)?.[1];
-  if (!key) throw new Error(`The enclave did not attest its ${id} key.`);
-  return hex(key);
-}
 
 // The SDK owns attestation and its refresh; owner sessions use the attested owner-session key.
 export async function attestMonitor(
@@ -54,11 +36,12 @@ export async function attestMonitor(
     signal,
   });
   signal.throwIfAborted();
-  const hostKey = () =>
-    sshPublicKey(attestedKey(client, "host-ssh", ED25519_SPKI));
+  // An attested key's raw bytes, read from the SDK's current verification, which
+  // follows a newly verified boot.
+  const hostKey = () => sshPublicKey(attestedHostKey(client.current));
   const sessionKey = async (at = signal) => {
     await client.ensureVerified({ signal: AbortSignal.any([signal, at]) });
-    return attestedKey(client, "owner-session");
+    return attestedSessionKey(client.current);
   };
   hostKey();
   await sessionKey();
@@ -178,11 +161,13 @@ async function attach(
   signal: AbortSignal,
 ) {
   // The attestation binds these checked bytes through the pinned config digest.
-  const config = new TextEncoder().encode(row.config ?? "");
-  const digest = monitorDigest(TEMPLATES.monitor, config, { owner });
-  await verifyImage("monitor", digest, { signal });
-  signal.throwIfAborted();
-  const target = registryTarget(row, config, registry);
+  const target = await verifyMonitor(
+    row,
+    TEMPLATES.monitor,
+    registry,
+    owner,
+    signal,
+  );
   return {
     pin: pin(row),
     url: `wss://${row.domain}/owner/ws`,
