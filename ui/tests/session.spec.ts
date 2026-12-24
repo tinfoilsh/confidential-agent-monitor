@@ -21,7 +21,8 @@ mock.module("../src/hosted/keys", () => ({
   refreshUnlocked: async (unlocked: unknown) => unlocked,
 }));
 
-const { createSession } = await import("../src/hosted/session");
+const { createSession, isSandbox, ownerKey } =
+  await import("../src/hosted/session");
 const originalFetch = globalThis.fetch;
 const originalAdd = globalThis.addEventListener;
 const originalRemove = globalThis.removeEventListener;
@@ -154,4 +155,25 @@ test("an old account's late result cannot replace the new account's loading stat
   await second;
   expect(session.inventory().loading).toBe(false);
   expect(session.inventory().value).toEqual([]);
+});
+
+test("inventory helpers read legacy YAML and tolerate unreadable rows without throwing", () => {
+  const legacyMonitor = {
+    ...monitor,
+    config:
+      'cvm-version: 0.15.4@sha256:0000000000000000000000000000000000000000000000000000000000000000\ncontainers:\n  - env:\n      - MONITOR_OWNER_PUBLIC_KEY: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOwner1"\n',
+  };
+  expect(ownerKey(legacyMonitor)).toBe(
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOwner1",
+  );
+  for (const config of [
+    undefined,
+    "",
+    "{not valid",
+    '{"cvm-version":"0.15.8@sha256:d1855b33bd0c386abe61693a579f19ecdbada2f052bfa9ebc0cd116b5005f9f4", "cpus": 2}',
+  ]) {
+    const broken = { ...monitor, config };
+    expect(ownerKey(broken)).toBeUndefined();
+    expect(isSandbox({ ...broken, repo: "" })).toBe(false);
+  }
 });

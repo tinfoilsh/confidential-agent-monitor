@@ -28,6 +28,7 @@ import {
   isSandbox,
   monitorOf,
   ownerKey,
+  safeMeasuredEnv,
   type Container,
   type Scope,
 } from "./session";
@@ -36,7 +37,6 @@ import {
   NO_MONITOR,
   OWNER_SOCKET,
   attestedSessionKey,
-  measuredEnv,
   verifySandbox,
   type SandboxMode,
 } from "@tinfoilsh/bunker-verifier";
@@ -286,7 +286,7 @@ async function resolve(
 ) {
   const { scope } = monitor;
   const detail = (await scope.api(`/api/containers/${id}`)) as Container;
-  const env = measuredEnv(detail.config);
+  const env = safeMeasuredEnv(detail.config);
   if (
     detail.id !== id ||
     !isSandbox(detail) ||
@@ -639,7 +639,7 @@ async function grantedSandbox(
     throw new Error(
       "This bunker was not shared with you by the Perimeter's owner.",
     );
-  const instance_id = measuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
+  const instance_id = safeMeasuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
   const { monitor_identity_seed, disk_key } = await openGrant(
     grant.keys,
     instance_id,
@@ -688,7 +688,7 @@ export function memberShell(
     const owner = ownerKey(row);
     if (row.id !== id || !isSandbox(row) || !owner)
       throw new Error("This bunker changed since its owner added you.");
-    const instance_id = measuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
+    const instance_id = safeMeasuredEnv(row.config).SANDBOX_INSTANCE_ID ?? "";
     const route = viaPerimeter(monitor, instance_id);
     const { secure, connect } = await bunkerChannel(
       route,
