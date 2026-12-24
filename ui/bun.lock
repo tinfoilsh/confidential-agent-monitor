@@ -13,7 +13,7 @@
         "@solidjs/router": "2.0.1",
         "@solidjs/web": "2.0.5",
         "@tanstack/virtual-core": "3.19.17",
-        "@tinfoilsh/bunker-verifier": "https://codeload.github.com/tinfoilsh/bunker-verifier/tar.gz/50717c231401b10cfe9d0dd0a8ce40deec15aac8",
+        "@tinfoilsh/bunker-verifier": "https://codeload.github.com/tinfoilsh/bunker-verifier/tar.gz/refs/tags/v0.0.1",
         "@tinfoilsh/noise": "https://github.com/tinfoilsh/noise/releases/download/v0.1.0-rc.1/tinfoilsh-noise-0.1.0-rc.1.tgz",
         "@tinfoilsh/passkey-kit": "0.2.4",
         "@xterm/addon-fit": "0.11.0",
@@ -157,7 +157,7 @@
 
     "@tanstack/virtual-core": ["@tanstack/virtual-core@3.19.17", "", {}, "sha512-oPqgWxdEaEVPdksi76yQ0IuLWA/mPv/ThES3pbTVicrnHOhDAYJMWOrigfPwgTZO0LrebMM/TEW8/VqZWpNCrw=="],
 
-    "@tinfoilsh/bunker-verifier": ["@tinfoilsh/bunker-verifier@https://codeload.github.com/tinfoilsh/bunker-verifier/tar.gz/50717c231401b10cfe9d0dd0a8ce40deec15aac8", { "dependencies": { "@freedomofpress/sigstore-browser": "0.3.1", "@noble/hashes": "2.4.0", "@tinfoilsh/verifier": "2.1.0", "canonicalize": "5.1.0", "yaml": "2.9.1" } }],
+    "@tinfoilsh/bunker-verifier": ["@tinfoilsh/bunker-verifier@https://codeload.github.com/tinfoilsh/bunker-verifier/tar.gz/refs/tags/v0.0.1", { "dependencies": { "@freedomofpress/sigstore-browser": "0.3.1", "@noble/hashes": "2.4.0", "@tinfoilsh/verifier": "2.1.0", "canonicalize": "5.1.0", "yaml": "2.9.1" } }],
 
     "@tinfoilsh/noise": ["@tinfoilsh/noise@https://github.com/tinfoilsh/noise/releases/download/v0.1.0-rc.1/tinfoilsh-noise-0.1.0-rc.1.tgz", { "dependencies": { "@noble/ciphers": "2.4.0", "@noble/curves": "2.4.0", "@noble/hashes": "2.4.0" } }],
 
