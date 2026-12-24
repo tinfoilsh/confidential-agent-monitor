@@ -23,7 +23,7 @@
     "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.5",
     "@tanstack/virtual-core": "3.19.17",
-    "@tinfoilsh/bunker-verifier": "github:tinfoilsh/bunker-verifier#0300ffaaeb8089480dc654d1e31e4cc5bfd8fe8d",
+    "@tinfoilsh/bunker-verifier": "https://codeload.github.com/tinfoilsh/bunker-verifier/tar.gz/b0996f5d62e589183e0b643b86517419efdaa88d",
     "@tinfoilsh/noise": "https://github.com/tinfoilsh/noise/releases/download/v0.1.0-rc.1/tinfoilsh-noise-0.1.0-rc.1.tgz",
     "@tinfoilsh/passkey-kit": "0.2.4",
     "@tinfoilsh/verifier": "2.0.0-rc.1",
