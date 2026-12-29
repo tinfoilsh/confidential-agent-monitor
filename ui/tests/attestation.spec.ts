@@ -29,7 +29,6 @@ mock.module("tinfoil", () => ({
     }
   },
 }));
-mock.module("../src/hosted/templates", () => ({ TEMPLATES: {} }));
 const { attestMonitor } = await import("../src/hosted/monitors");
 const target = {
   url: "https://monitor.example",
