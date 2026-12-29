@@ -32,7 +32,6 @@ import {
   type Container,
   type Scope,
 } from "./session";
-import { TEMPLATES } from "./templates";
 import {
   NO_MONITOR,
   OWNER_SOCKET,
@@ -165,7 +164,6 @@ async function bunkerChannel(
   if (!HOST.test(row.domain)) throw new Error("This bunker has no address.");
   const target = await verifySandbox(
     row,
-    TEMPLATES.sandbox,
     route.registry,
     { owner, instance_id, mode: route.mode },
     signal,

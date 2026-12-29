@@ -4,7 +4,6 @@ import { openChannel, rpcChannel, type Session } from "./channel";
 import { ownerSSHKey, sshPublicKey, unb64u, type MKBinding } from "./contract";
 import * as keys from "./keys";
 import { MONITOR_REPO, ownerKey, type Container, type Scope } from "./session";
-import { TEMPLATES } from "./templates";
 import {
   attestedHostKey,
   attestedSessionKey,
@@ -156,13 +155,7 @@ async function attach(
   signal: AbortSignal,
 ) {
   // The attestation binds these checked bytes through the pinned config digest.
-  const target = await verifyMonitor(
-    row,
-    TEMPLATES.monitor,
-    registry,
-    owner,
-    signal,
-  );
+  const target = await verifyMonitor(row, registry, owner, signal);
   return {
     pin: pin(row),
     url: `wss://${new URL(target.url).host}/owner/ws`,
